@@ -99,6 +99,17 @@ Song Song::makeDemo()
     return s;
 }
 
+void Song::clear()
+{
+    patterns.clear();
+    clips.clear();
+    tracks.clear();
+    bpm = 120.0;
+    const Color grey{86, 103, 109};
+    while (int(tracks.size()) < kTracks) tracks.push_back({"Track " + std::to_string(tracks.size() + 1), grey});
+    addPattern(0);
+}
+
 /* ------------------------------------------------------------ file */
 // Line based text format; names are the rest of the line.
 

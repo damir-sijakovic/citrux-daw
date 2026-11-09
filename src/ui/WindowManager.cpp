@@ -340,7 +340,7 @@ bool WindowManager::OnKey(Rml::Input::KeyIdentifier key, int modifiers)
     case KI_F8: ToggleSidebar(); return true;
     case KI_F9: ToggleWindow("mixer"); return true;
     case KI_SPACE: if (typing) return false; TogglePlay(); return true;
-    case KI_ESCAPE: Audio().AllNotesOff(); return !typing;
+    case KI_ESCAPE: ShowMenu(false); Audio().AllNotesOff(); return !typing;
     case KI_PRIOR: SetOctave(State().octave + 1); return true;
     case KI_NEXT: SetOctave(State().octave - 1); return true;
     case KI_UP: if (typing) return false; if (ctrl && pr) pr->Transpose(modifiers & KM_SHIFT ? 12 : 1); else SelectChannel(State().channel - 1); return true;
@@ -439,6 +439,18 @@ void WindowManager::Update(double dt)
     }
 }
 
+void WindowManager::ShowMenu(bool show)
+{
+    if (Rml::Element* m = doc_->GetElementById("appmenu")) m->SetClass("open", show);
+    if (Rml::Element* l = doc_->GetElementById("logo")) l->SetClass("on", show);
+    if (Rml::Element* item = doc_->GetElementById("mi-new")) { // back to the unconfirmed state
+        if (item->IsClassSet("warn")) {
+            item->SetClass("warn", false);
+            item->SetInnerRML("New Song");
+        }
+    }
+}
+
 /* ------------------------------------------------------------ events */
 
 void WindowManager::ProcessEvent(Rml::Event& e)
@@ -461,7 +473,21 @@ void WindowManager::ProcessEvent(Rml::Event& e)
         break;
 
     case Rml::EventId::Click:
-        if (verb == "sidebar") ToggleSidebar();
+        if (verb != "menu" && verb != "newsong") ShowMenu(false); // any other click closes the menu
+        if (verb == "menu") {
+            Rml::Element* m = doc_->GetElementById("appmenu");
+            ShowMenu(!(m && m->IsClassSet("open")));
+        } else if (verb == "newsong") {
+            // two clicks: the first one asks for confirmation
+            Rml::Element* item = doc_->GetElementById("mi-new");
+            if (item && item->IsClassSet("warn")) {
+                ShowMenu(false);
+                NewSong();
+            } else if (item) {
+                item->SetClass("warn", true);
+                item->SetInnerRML("Clear everything? Click again");
+            }
+        } else if (verb == "sidebar") ToggleSidebar();
         else if (verb == "win") ToggleWindow(arg);
         else if (verb == "close") ShowWindow(arg, false);
         else if (verb == "play") TogglePlay();

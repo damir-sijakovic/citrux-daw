@@ -70,6 +70,7 @@ The session (SoundFont, programs, samples + sampler settings, mixer) is saved to
 | PgUp / PgDn | octave |
 | Esc | panic |
 | F12 | RmlUi debugger |
+| Click the logo | menu: **New Song** (click twice: empties the song, resets rack + mixer, keeps the SoundFont) |
 
 ## Layout
 

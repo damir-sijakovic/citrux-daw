@@ -6,7 +6,7 @@
 <body>
 
 <div id="topbar" class="metal">
-	<span class="logo">DS·DAW 2</span>
+	<span class="logo" id="logo" act="menu" title="Menu">DS·DAW 2<span class="caret">▾</span></span>
 	<div class="tbtn on" id="btn-sidebar" act="sidebar" title="Toggle browser (F8)"><icon kind="sidebar"/></div>
 	<div class="tsep"/>
 	<div class="tbtn" id="btn-play" act="play" title="Play / pause (Space)"><icon kind="play"/></div>
@@ -41,6 +41,10 @@
 	<div class="tbtn" id="btn-channels" act="win:channels" title="Channel rack (F6)"><icon kind="channels"/></div>
 	<div class="tbtn" id="btn-keyboard" act="win:keyboard" title="Keyboard (F4)"><icon kind="keyboard"/></div>
 	<div class="tbtn" id="btn-mixer" act="win:mixer" title="Mixer (F9)"><icon kind="mixer"/></div>
+</div>
+
+<div id="appmenu" class="menu metal">
+	<div class="mitem" id="mi-new" act="newsong" title="Empty the song, reset the rack and mixer">New Song</div>
 </div>
 
 <div id="main">

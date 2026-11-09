@@ -50,6 +50,32 @@ void AssignPreset(int ch, int bank, int program)
     Audio().SetProgram(ch, bank, program);
 }
 
+void NewSong()
+{
+    Engine& eng = Audio();
+    AppState& st = State();
+    eng.SetRecording(false);
+    eng.Stop();
+    eng.AllNotesOff();
+    st.song.clear();
+    st.currentPattern = st.song.patterns[0].id;
+    st.songMode = true;
+    for (int c = 0; c < kChannels; ++c) {
+        AssignPreset(c, c == kDrumChannel ? 128 : 0, DefaultProgram(c));
+        eng.sampler[c].Reset();
+        Strip& s = eng.strip[c];
+        s.gain = 1.f;
+        s.pan = 0.f;
+        s.mute = false;
+        s.solo = false;
+    }
+    eng.master.gain = 0.8f;
+    eng.master.mute = false;
+    st.selectChannel(0);
+    st.touch();
+    st.notify("NEW SONG");
+}
+
 void AppState::selectPattern(int id)
 {
     if (id == currentPattern) return;

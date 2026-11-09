@@ -50,6 +50,10 @@ bool AssignSample(int ch, const std::string& path);
 // Back to a SoundFont preset (also drops the channel's sample).
 void AssignPreset(int ch, int bank, int program);
 
+// New song: stops the transport, empties the song, resets the rack to the GM defaults
+// (drops all samples) and the mixer. The main SoundFont stays loaded.
+void NewSong();
+
 // Compile the song (or the current pattern in pattern mode) and hand it to the sequencer.
 void PublishSequence();
 

@@ -41,7 +41,15 @@ icon { display: block; width: 16dp; height: 16dp; }
 
 /* ---------- top bar ---------- */
 #topbar { height: 32dp; display: flex; align-items: center; padding: 0 8dp; gap: 4dp; }
-.logo { font-size: 13dp; color: #b7dea7; margin-right: 8dp; }
+.logo { font-size: 13dp; color: #b7dea7; margin-right: 8dp; padding: 2dp 4dp; cursor: pointer; }
+.logo:hover, .logo.on { color: #ffffff; background-color: #ffffff18; }
+.caret { font-family: "JetBrains Mono"; font-weight: normal; font-size: 11dp; margin-left: 4dp; color: #9ba4ae; }
+.menu { display: none; position: absolute; left: 6dp; top: 30dp; z-index: 10000; min-width: 170dp; padding: 3dp;
+	box-shadow: #0000008c 3dp 4dp 10dp 0dp; }
+.menu.open { display: block; }
+.mitem { height: 20dp; padding: 0 8dp; line-height: 20dp; font-size: 10dp; text-transform: uppercase; white-space: nowrap; }
+.mitem:hover { decorator: linear-gradient(180deg, #51697f, #3c5266); }
+.mitem.warn { color: #ffb0a0; decorator: linear-gradient(180deg, #8a3a30, #6a2820); }
 .tbtn {
 	width: 26dp; height: 22dp; display: flex; align-items: center; justify-content: center;
 	decorator: linear-gradient(180deg, #74868b, #56676d 45%, #44535a);

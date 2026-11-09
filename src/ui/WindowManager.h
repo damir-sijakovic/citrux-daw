@@ -35,6 +35,7 @@ public:
     void Stop();
     void ToggleRecord();
     void SetSongMode(bool song);
+    void ShowMenu(bool show);
 
 private:
     struct Win {
