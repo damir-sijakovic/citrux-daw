@@ -19,8 +19,7 @@ float meterPos(float peak) { return GainToFader(peak); } // same scale as the fa
 
 std::string presetName(int ch)
 {
-    const Preset* p = Audio().FindPreset(Audio().ChannelBank(ch), Audio().ChannelProgram(ch));
-    return p ? p->name : std::string("---");
+    return Audio().ChannelName(ch);
 }
 } // namespace
 
@@ -101,7 +100,7 @@ void MixerView::Tick(double dt)
         char b[64];
         std::snprintf(b, sizeof b, "%.4f,%.3f,%d%d", s.gain.load(), s.pan.load(), int(s.mute.load()), int(s.solo.load()));
         sig += b;
-        if (i < kChannels) sig += std::to_string(Audio().ChannelBank(i) * 128 + Audio().ChannelProgram(i));
+        if (i < kChannels) sig += Audio().ChannelName(i);
     }
     if (sig != lastSig_) { lastSig_ = sig; dirty = true; }
     if (dirty) MarkDirty();

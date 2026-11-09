@@ -4,6 +4,8 @@
 //   ds-daw2 [main.sf2] [--screenshot out.png] [--frames N] [--size WxH] [--open channels,keyboard,mixer]
 //           [--notes 60,64,67]   (debug: hold these notes on the selected channel)
 //           [--play]             (start the transport)
+//           [--channel N]        (select rack channel N, 1-based)
+//           [--browser presets|files|samples]
 #define GLFW_INCLUDE_NONE
 #include "ui/Nvg.h"
 #include "RmlUi_Platform_GLFW.h"
@@ -64,6 +66,17 @@ public:
     {
         if (daw::NvgView::IsViewTexture(handle)) return;
         RenderInterface_GL3::ReleaseTexture(handle);
+    }
+};
+
+// GLFW system interface that prints RmlUi warnings and errors to stderr.
+class UiSystem : public SystemInterface_GLFW {
+public:
+    using SystemInterface_GLFW::SystemInterface_GLFW;
+    bool LogMessage(Rml::Log::Type type, const Rml::String& message) override
+    {
+        if (type != Rml::Log::LT_ALWAYS && type <= Rml::Log::LT_WARNING) std::fprintf(stderr, "rmlui: %s\n", message.c_str());
+        return true;
     }
 };
 
@@ -153,6 +166,7 @@ void setupCallbacks(GLFWwindow* w)
             std::string p = paths[i], ext = std::filesystem::path(p).extension().string();
             for (char& c : ext) c = char(std::tolower(static_cast<unsigned char>(c)));
             if (ext == ".sf2") { daw::State().pendingSf = p; break; }
+            if (ext == ".wav") { daw::AssignSample(daw::State().channel, p); break; }
         }
     });
     glfwSetWindowContentScaleCallback(w, [](GLFWwindow*, float xs, float) { RmlGLFW::ProcessContentScaleCallback(app.context, xs); });
@@ -192,7 +206,8 @@ int main(int argc, char** argv)
     st.root = findRoot();
 
     bool autoPlay = false;
-    std::string screenshot, openList = "playlist,channels,pianoroll", sfArg, debugNotes;
+    std::string screenshot, openList = "playlist,channels,pianoroll", sfArg, debugNotes, browserTab;
+    int debugChannel = 0;
     int frames = 0, winW = 1440, winH = 900;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
@@ -202,6 +217,8 @@ int main(int argc, char** argv)
         else if (a == "--size" && i + 1 < argc) std::sscanf(argv[++i], "%dx%d", &winW, &winH);
         else if (a == "--notes" && i + 1 < argc) debugNotes = argv[++i];
         else if (a == "--play") autoPlay = true;
+        else if (a == "--channel" && i + 1 < argc) debugChannel = std::atoi(argv[++i]);
+        else if (a == "--browser" && i + 1 < argc) browserTab = argv[++i];
         else if (a.rfind("--", 0) != 0) sfArg = a;
     }
     if (!screenshot.empty() && frames <= 0) frames = 30;
@@ -235,7 +252,7 @@ int main(int argc, char** argv)
     if (!RmlGL3::Initialize(&glMessage)) { std::fprintf(stderr, "OpenGL init failed\n"); return 1; }
     std::printf("%s | %s\n", glMessage.c_str(), daw::Audio().AudioInfo().c_str());
 
-    auto systemOwner = std::make_unique<SystemInterface_GLFW>(app.window);
+    auto systemOwner = std::make_unique<UiSystem>(app.window);
     auto rendererOwner = std::make_unique<UiRenderer>();
     UiRenderer& renderer = *rendererOwner;
     if (!renderer) { std::fprintf(stderr, "RmlUi GL3 renderer failed\n"); return 1; }
@@ -293,6 +310,8 @@ int main(int argc, char** argv)
     for (std::string id; std::getline(ss, id, ',');)
         if (!id.empty()) app.wm.ShowWindow(id, true);
 
+    if (debugChannel > 0) st.selectChannel(debugChannel - 1);
+    if (!browserTab.empty()) app.browser.SetTab(browserTab);
     if (!debugNotes.empty()) {
         std::stringstream ns(debugNotes);
         for (std::string n; std::getline(ns, n, ',');) daw::Audio().NoteOn(st.channel, std::atoi(n.c_str()), st.velocity);

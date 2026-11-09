@@ -279,15 +279,14 @@ void WindowManager::syncSelects()
     // channel list of the piano roll (shows each channel's instrument)
     const Pattern* p = st.pattern();
     std::string csig = std::to_string(p ? p->channel : -1) + "/" + std::to_string(st.sfRevision);
-    for (int c = 0; c < kChannels; ++c) csig += "," + std::to_string(eng.ChannelBank(c) * 128 + eng.ChannelProgram(c));
+    for (int c = 0; c < kChannels; ++c) csig += "," + eng.ChannelName(c);
     if (csig != chSig_) {
         chSig_ = csig;
         if (auto* sel = dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("pr-ch"))) {
             sel->RemoveAll();
             char b[96];
             for (int c = 0; c < kChannels; ++c) {
-                const Preset* pr = eng.FindPreset(eng.ChannelBank(c), eng.ChannelProgram(c));
-                std::snprintf(b, sizeof b, "%02d %s", c + 1, pr ? pr->name.c_str() : "---");
+                std::snprintf(b, sizeof b, "%02d %s", c + 1, eng.ChannelName(c).c_str());
                 sel->Add(esc(b), std::to_string(c));
             }
             if (p) sel->SetValue(std::to_string(p->channel));
@@ -406,24 +405,27 @@ void WindowManager::Update(double dt)
     setText("sf-name", !st.status.empty() ? st.status : sf.empty() ? "no SoundFont" : std::filesystem::path(sf).filename().string());
     std::snprintf(b, sizeof b, "%02d", st.channel + 1);
     setText("ch-num", b);
-    const Preset* pr = eng.FindPreset(eng.ChannelBank(st.channel), eng.ChannelProgram(st.channel));
-    setText("ch-preset", pr ? pr->name : "---");
+    const std::string chName = eng.ChannelName(st.channel);
+    setText("ch-preset", chName);
     setText("oct", std::to_string(st.octave));
     setText("vel", std::to_string(st.velocity));
-    std::snprintf(b, sizeof b, "Keyboard - CH %02d - %s", st.channel + 1, pr ? pr->name.c_str() : "---");
+    std::snprintf(b, sizeof b, "Keyboard - CH %02d - %s", st.channel + 1, chName.c_str());
     setText("kb-title", b);
     setText("i-audio", eng.AudioInfo());
 
     if (const Pattern* p = st.pattern()) {
-        const Preset* pp = eng.FindPreset(eng.ChannelBank(p->channel), eng.ChannelProgram(p->channel));
-        std::snprintf(b, sizeof b, "Piano roll - %s - CH %02d %s", p->name.c_str(), p->channel + 1, pp ? pp->name.c_str() : "");
+        std::snprintf(b, sizeof b, "Piano roll - %s - CH %02d %s", p->name.c_str(), p->channel + 1, eng.ChannelName(p->channel).c_str());
         setText("pr-title", b);
         std::snprintf(b, sizeof b, "%g", p->length / 4);
         setText("pr-bars", b);
     } else setText("pr-title", "Piano roll");
 
     statTimer_ -= dt;
-    if (statTimer_ <= 0) {
+    if (st.noticeTime > 0) {
+        st.noticeTime -= dt;
+        setText("stat", st.notice);
+        if (st.noticeTime <= 0) statTimer_ = 0;
+    } else if (statTimer_ <= 0) {
         statTimer_ = .25;
         std::snprintf(b, sizeof b, "VOX %3d  CPU %3d%%", eng.ActiveVoices(), int(eng.CpuLoad() * 100 + .5f));
         setText("stat", b);

@@ -62,12 +62,25 @@ void BrowserPanel::RescanFiles()
     const std::string& cur = Audio().SoundFontPath();
     if (!cur.empty() && std::find(files_.begin(), files_.end(), cur) == files_.end()) files_.push_back(cur);
     std::sort(files_.begin(), files_.end());
+
+    samples_.clear();
+    const fs::path sdir = fs::path(State().root) / "resources" / "samples";
+    for (auto it = fs::recursive_directory_iterator(sdir, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
+        if (!it->is_regular_file(ec) || lower(it->path().extension().string()) != ".wav") continue;
+        std::string dir = fs::relative(it->path().parent_path(), sdir, ec).generic_string();
+        if (dir.empty() || dir == ".") dir = "/";
+        samples_.push_back({it->path().string(), dir, it->path().filename().string()});
+    }
+    std::sort(samples_.begin(), samples_.end(), [](const SampleFile& a, const SampleFile& b) {
+        return a.dir != b.dir ? a.dir < b.dir : lower(a.name) < lower(b.name);
+    });
 }
 
 void BrowserPanel::Update()
 {
     const AppState& st = State();
-    const int preset = Audio().ChannelBank(st.channel) * 128 + Audio().ChannelProgram(st.channel);
+    auto smp = Audio().ChannelSample(st.channel);
+    const std::string instrument = smp ? smp->path : std::to_string(Audio().ChannelBank(st.channel) * 128 + Audio().ChannelProgram(st.channel));
     if (st.sfRevision != lastSfRev_) {
         lastSfRev_ = st.sfRevision;
         openBanks_.clear();
@@ -75,10 +88,13 @@ void BrowserPanel::Update()
         RescanFiles();
         lastChannel_ = -1;
     }
-    if (st.channel != lastChannel_ || preset != lastPreset_) {
+    if (st.channel != lastChannel_ || instrument != lastInstrument_) {
         if (st.channel != lastChannel_) openBanks_.insert(Audio().ChannelBank(st.channel));
+        if (smp) // open the folder of the channel's sample
+            for (const SampleFile& f : samples_)
+                if (f.path == smp->path) openDirs_.insert(f.dir);
         lastChannel_ = st.channel;
-        lastPreset_ = preset;
+        lastInstrument_ = instrument;
         render();
         updateInfo();
     }
@@ -89,12 +105,27 @@ void BrowserPanel::updateInfo()
     Engine& eng = Audio();
     const AppState& st = State();
     auto set = [&](const char* id, const std::string& v) { if (auto* e = doc_->GetElementById(id)) e->SetInnerRML(esc(v)); };
-    const std::string& path = eng.SoundFontPath();
-    std::error_code ec;
-    set("i-file", path.empty() ? "-" : fileName(path));
-    set("i-size", path.empty() ? "-" : sizeStr(fs::file_size(path, ec)));
-    set("i-presets", std::to_string(eng.Presets().size()));
-    char d[32];
+    char d[64];
+    if (tab_ == "samples") {
+        auto s = eng.ChannelSample(st.channel);
+        set("i-hdr", "CHANNEL SAMPLE");
+        set("i-l2", "Len");
+        set("i-l3", "Fmt");
+        set("i-file", s ? fileName(s->path) : "- (SoundFont channel)");
+        if (s) std::snprintf(d, sizeof d, "%.3f s", s->Seconds());
+        set("i-size", s ? d : "-");
+        if (s) std::snprintf(d, sizeof d, "%dk %s", (s->rate + 500) / 1000, s->channels == 2 ? "ST" : "M");
+        set("i-presets", s ? d : "-");
+    } else {
+        const std::string& path = eng.SoundFontPath();
+        std::error_code ec;
+        set("i-hdr", "MAIN SOUNDFONT");
+        set("i-l2", "Size");
+        set("i-l3", "Pres");
+        set("i-file", path.empty() ? "-" : fileName(path));
+        set("i-size", path.empty() ? "-" : sizeStr(fs::file_size(path, ec)));
+        set("i-presets", std::to_string(eng.Presets().size()));
+    }
     std::snprintf(d, sizeof d, "CH %02d", st.channel + 1);
     set("i-dest", d);
 }
@@ -140,6 +171,35 @@ void BrowserPanel::render()
             i = j;
         }
         if (ps.empty()) rml = "<div class=\"row empty\"><span class=\"tw\"/>no SoundFont loaded</div>";
+    } else if (tab_ == "samples") {
+        auto smp = eng.ChannelSample(st.channel);
+        const std::string cur = smp ? smp->path : std::string();
+        for (size_t i = 0; i < samples_.size();) {
+            const std::string& dir = samples_[i].dir;
+            size_t j = i;
+            int matches = 0;
+            for (; j < samples_.size() && samples_[j].dir == dir; ++j)
+                if (q.empty() || lower(samples_[j].name).find(q) != std::string::npos) ++matches;
+            if (matches) {
+                const bool open = !q.empty() || openDirs_.count(dir);
+                rml += "<div class=\"row cat\" folder=\"" + esc(dir) + "\"><span class=\"tw\">" + (open ? "▾" : "▸") +
+                       "</span><div class=\"ic ic-cat" + (open ? " open" : "") + "\"/><span class=\"nm\">" + esc(dir) +
+                       "</span><span class=\"mt\">" + std::to_string(matches) + "</span></div>";
+                if (open)
+                    for (size_t k = i; k < j; ++k) {
+                        const SampleFile& f = samples_[k];
+                        if (!q.empty() && lower(f.name).find(q) == std::string::npos) continue;
+                        const bool isCur = f.path == cur;
+                        std::error_code ec;
+                        rml += std::string("<div class=\"row") + (isCur ? " cur sel" : "") + "\" smp=\"" + esc(f.path) + "\" title=\"" +
+                               esc(f.path) + "\"><span class=\"tw\"/><div class=\"ic ic-wav" + (isCur ? " cur" : "") +
+                               "\"/><span class=\"nm\">" + esc(f.name) + "</span><span class=\"mt\">" + sizeStr(fs::file_size(f.path, ec)) +
+                               "</span></div>";
+                    }
+            }
+            i = j;
+        }
+        if (samples_.empty()) rml += "<div class=\"row empty\"><span class=\"tw\"/>no .wav in resources/samples</div>";
     } else {
         const std::string& cur = eng.SoundFontPath();
         rml += "<div class=\"row cat\" act=\"sfopen\"><span class=\"tw\">+</span><div class=\"ic ic-cat\"/><span class=\"nm\">Open file...</span></div>";
@@ -156,6 +216,21 @@ void BrowserPanel::render()
     tree_->SetInnerRML(rml);
 }
 
+void BrowserPanel::SetTab(const std::string& tab)
+{
+    tab_ = tab == "files" || tab == "samples" ? tab : "presets";
+    if (Rml::Element* tabs = doc_->GetElementById("tabs"))
+        for (int i = 0; i < tabs->GetNumChildren(); ++i) {
+            Rml::Element* b = tabs->GetChild(i);
+            b->SetClass("on", b->GetAttribute<Rml::String>("f", "") == tab_);
+        }
+    if (auto* el = doc_->GetElementById("browser-title"))
+        el->SetInnerRML(tab_ == "presets" ? "Browser - Presets" : tab_ == "samples" ? "Browser - Samples" : "Browser - SoundFonts");
+    if (tab_ != "presets") RescanFiles();
+    render();
+    updateInfo();
+}
+
 void BrowserPanel::ProcessEvent(Rml::Event& e)
 {
     Rml::Element* t = e.GetTargetElement();
@@ -168,8 +243,14 @@ void BrowserPanel::ProcessEvent(Rml::Event& e)
             const int bank = row->GetAttribute<int>("bank", 0);
             if (openBanks_.count(bank)) openBanks_.erase(bank); else openBanks_.insert(bank);
             render();
+        } else if (row->HasAttribute("folder")) {
+            const std::string dir = row->GetAttribute<Rml::String>("folder", "");
+            if (openDirs_.count(dir)) openDirs_.erase(dir); else openDirs_.insert(dir);
+            render();
+        } else if (row->HasAttribute("smp")) {
+            AssignSample(State().channel, row->GetAttribute<Rml::String>("smp", ""));
         } else if (row->HasAttribute("pb")) {
-            Audio().SetProgram(State().channel, row->GetAttribute<int>("pb", 0), row->GetAttribute<int>("pp", 0));
+            AssignPreset(State().channel, row->GetAttribute<int>("pb", 0), row->GetAttribute<int>("pp", 0));
         } else if (row->HasAttribute("sf")) {
             const std::string path = row->GetAttribute<Rml::String>("sf", "");
             if (path != Audio().SoundFontPath()) State().pendingSf = path;
@@ -183,18 +264,8 @@ void BrowserPanel::ProcessEvent(Rml::Event& e)
         }
         break;
     case Rml::EventId::Click:
-        if (t->GetId() == "collapse-all") { openBanks_.clear(); render(); break; }
-        if (t->HasAttribute("f")) {
-            tab_ = t->GetAttribute<Rml::String>("f", "presets");
-            for (int i = 0; i < t->GetParentNode()->GetNumChildren(); ++i) {
-                Rml::Element* b = t->GetParentNode()->GetChild(i);
-                b->SetClass("on", b == t);
-            }
-            if (auto* el = doc_->GetElementById("browser-title"))
-                el->SetInnerRML(tab_ == "presets" ? "Browser - Presets" : "Browser - SoundFonts");
-            if (tab_ == "files") RescanFiles();
-            render();
-        }
+        if (t->GetId() == "collapse-all") { openBanks_.clear(); openDirs_.clear(); render(); break; }
+        if (t->HasAttribute("f")) SetTab(t->GetAttribute<Rml::String>("f", "presets"));
         break;
     default: break;
     }

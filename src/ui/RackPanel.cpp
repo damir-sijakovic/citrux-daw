@@ -6,8 +6,11 @@
 #include <RmlUi/Core/ElementDocument.h>
 #include <RmlUi/Core/Elements/ElementFormControlSelect.h>
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
+#include <vector>
 
 namespace daw {
 
@@ -24,6 +27,41 @@ std::string esc(const std::string& s)
     return o;
 }
 std::string presetValue(int bank, int prog) { return std::to_string(bank) + ":" + std::to_string(prog); }
+
+const char* kNoteNames[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+std::string noteName(int key) { return std::string(kNoteNames[key % 12]) + std::to_string(key / 12 - 1); }
+
+// attack / release steps, seconds
+constexpr float kTimes[] = {0, .001f, .002f, .005f, .01f, .02f, .03f, .05f, .075f, .1f, .15f, .2f, .3f,
+                            .5f, .75f, 1, 1.5f, 2, 3, 5};
+float stepTime(float v, int dir)
+{
+    const int n = int(std::size(kTimes));
+    int i = 0;
+    for (int k = 0; k < n; ++k)
+        if (std::fabs(kTimes[k] - v) < std::fabs(kTimes[i] - v)) i = k;
+    return kTimes[std::clamp(i + dir, 0, n - 1)];
+}
+std::string fmtTime(float s)
+{
+    char b[16];
+    if (s < .001f) return "0ms";
+    if (s < 1) std::snprintf(b, sizeof b, "%.0fms", s * 1000);
+    else std::snprintf(b, sizeof b, "%.1fs", s);
+    return b;
+}
+std::string fmtPct(float f)
+{
+    char b[16];
+    std::snprintf(b, sizeof b, f > 0 && f < .1f ? "%.1f%%" : "%.0f%%", f * 100);
+    return b;
+}
+bool isWav(const std::filesystem::path& p)
+{
+    std::string e = p.extension().string();
+    for (char& c : e) c = char(std::tolower(static_cast<unsigned char>(c)));
+    return e == ".wav";
+}
 } // namespace
 
 void RackPanel::Attach(Rml::ElementDocument* doc)
@@ -61,6 +99,7 @@ void RackPanel::Attach(Rml::ElementDocument* doc)
     Rml::Element* win = doc->GetElementById("win-channels");
     win->AddEventListener(Rml::EventId::Click, this);
     win->AddEventListener(Rml::EventId::Change, this);
+    win->AddEventListener(Rml::EventId::Mousescroll, this);
 }
 
 void RackPanel::fillPresetSelect()
@@ -88,10 +127,13 @@ void RackPanel::Update(double dt)
     for (int c = 0; c < kChannels; ++c) {
         Row& r = rows_[c];
         const int bank = eng.ChannelBank(c), prog = eng.ChannelProgram(c);
-        const Preset* p = eng.FindPreset(bank, prog);
-        const std::string name = p ? p->name : "---";
+        const bool smp = eng.IsSampler(c);
+        const std::string name = eng.ChannelName(c);
         if (name != r.name_) { r.name_ = name; r.name->SetInnerRML(esc(name)); }
-        std::snprintf(b, sizeof b, "%03d:%03d", bank, prog);
+        r.name->SetClass("smp", smp);
+        r.name->SetClass("drum", c == kDrumChannel && !smp);
+        if (smp) std::snprintf(b, sizeof b, "SAMPLE");
+        else std::snprintf(b, sizeof b, "%03d:%03d", bank, prog);
         if (r.bp_ != b) { r.bp_ = b; r.bp->SetInnerRML(b); }
         const float db = GainToDb(eng.strip[c].gain.load());
         if (db < -90) std::snprintf(b, sizeof b, "-inf");
@@ -106,6 +148,8 @@ void RackPanel::Update(double dt)
         r.led->SetClass("on", r.flash > 0);
     }
 
+    updateSampler();
+
     // instrument drop-down follows the selected channel
     const std::string v = presetValue(eng.ChannelBank(st.channel), eng.ChannelProgram(st.channel));
     if (v != selValue_) {
@@ -118,9 +162,72 @@ void RackPanel::Update(double dt)
     }
 }
 
+void RackPanel::updateSampler()
+{
+    Engine& eng = Audio();
+    const int ch = State().channel;
+    auto sample = eng.ChannelSample(ch);
+    const SamplerParams& p = eng.sampler[ch];
+    char b[160];
+    std::snprintf(b, sizeof b, "%d|%p|%d%d%d|%g|%g|%g|%g", ch, (const void*)sample.get(), p.root.load(), int(p.oneShot.load()),
+                  int(p.reverse.load()), p.attack.load(), p.release.load(), p.start.load(), p.end.load());
+    if (smpSig_ == b) return;
+    smpSig_ = b;
+    auto show = [&](const char* id, bool on, const char* disp) {
+        if (auto* e = doc_->GetElementById(id)) e->SetProperty("display", on ? disp : "none");
+    };
+    const bool smp = sample != nullptr;
+    show("rack-preset", !smp, "inline-block");
+    show("rack-sample", smp, "block");
+    show("rack-tosf", smp, "block");
+    show("rack-sampler", smp, "flex");
+    if (!smp) return;
+    auto set = [&](const char* id, const std::string& v) { if (auto* e = doc_->GetElementById(id)) e->SetInnerRML(esc(v)); };
+    std::snprintf(b, sizeof b, "%s  %.2fs %s %dk", sample->name.c_str(), sample->Seconds(), sample->channels == 2 ? "ST" : "M",
+                  (sample->rate + 500) / 1000);
+    set("rack-sample", b);
+    set("smp-root", noteName(p.root));
+    set("smp-attack", fmtTime(p.attack));
+    set("smp-release", fmtTime(p.release));
+    set("smp-start", fmtPct(p.start));
+    set("smp-end", fmtPct(p.end));
+    if (auto* e = doc_->GetElementById("smp-oneshot")) e->SetClass("on", p.oneShot.load());
+    if (auto* e = doc_->GetElementById("smp-reverse")) e->SetClass("on", p.reverse.load());
+}
+
+void RackPanel::stepParam(const std::string& name, int dir, bool fine)
+{
+    SamplerParams& p = Audio().sampler[State().channel];
+    const float pct = fine ? .001f : .01f;
+    if (name == "root") p.root = std::clamp(p.root + dir, 0, 127);
+    else if (name == "attack") p.attack = stepTime(p.attack, dir);
+    else if (name == "release") p.release = stepTime(p.release, dir);
+    else if (name == "start") p.start = std::clamp(p.start + dir * pct, 0.f, p.end - .001f);
+    else if (name == "end") p.end = std::clamp(p.end + dir * pct, p.start + .001f, 1.f);
+}
+
+void RackPanel::StepSample(int ch, int delta)
+{
+    namespace fs = std::filesystem;
+    auto cur = Audio().ChannelSample(ch);
+    if (!cur) return;
+    std::vector<fs::path> files;
+    std::error_code ec;
+    for (const auto& e : fs::directory_iterator(fs::path(cur->path).parent_path(), ec))
+        if (e.is_regular_file(ec) && isWav(e.path())) files.push_back(e.path());
+    if (files.empty()) return;
+    std::sort(files.begin(), files.end());
+    int idx = 0;
+    for (size_t i = 0; i < files.size(); ++i)
+        if (files[i] == fs::path(cur->path)) { idx = int(i); break; }
+    idx = (idx + delta + int(files.size())) % int(files.size());
+    AssignSample(ch, files[idx].string());
+}
+
 void RackPanel::StepProgram(int ch, int delta)
 {
     Engine& eng = Audio();
+    if (eng.IsSampler(ch)) { StepSample(ch, delta); return; }
     const auto& ps = eng.Presets();
     if (ps.empty()) return;
     const int bank = eng.ChannelBank(ch), prog = eng.ChannelProgram(ch);
@@ -133,7 +240,7 @@ void RackPanel::StepProgram(int ch, int delta)
 
 void RackPanel::ResetGM()
 {
-    for (int c = 0; c < kChannels; ++c) Audio().SetProgram(c, c == kDrumChannel ? 128 : 0, DefaultProgram(c));
+    for (int c = 0; c < kChannels; ++c) AssignPreset(c, c == kDrumChannel ? 128 : 0, DefaultProgram(c));
 }
 
 void RackPanel::ProcessEvent(Rml::Event& e)
@@ -145,9 +252,16 @@ void RackPanel::ProcessEvent(Rml::Event& e)
             int bank = 0, prog = 0;
             if (std::sscanf(v.c_str(), "%d:%d", &bank, &prog) == 2) {
                 selValue_ = v;
-                Audio().SetProgram(State().channel, bank, prog);
+                AssignPreset(State().channel, bank, prog);
             }
         }
+        return;
+    }
+    if (e.GetId() == Rml::EventId::Mousescroll) {
+        if (!t->HasAttribute("sv") || !Audio().IsSampler(State().channel)) return;
+        const int dir = e.GetParameter<float>("wheel_delta_y", 0.f) < 0 ? 1 : -1;
+        stepParam(t->GetAttribute<Rml::String>("sv", ""), dir, e.GetParameter<int>("shift_key", 0) != 0);
+        e.StopPropagation();
         return;
     }
     Rml::Element* a = t;
@@ -159,6 +273,18 @@ void RackPanel::ProcessEvent(Rml::Event& e)
     const int ch = colon == std::string::npos ? -1 : std::atoi(act.c_str() + colon + 1);
     Engine& eng = Audio();
     if (verb == "resetrack") { ResetGM(); return; }
+    if (verb == "smpclear") { eng.ClearSample(State().channel); return; }
+    if (verb == "smp") { // smp:<param>[:+|-]
+        if (!eng.IsSampler(State().channel)) return;
+        const std::string rest = act.substr(colon + 1);
+        const size_t c2 = rest.find(':');
+        const std::string name = rest.substr(0, c2);
+        SamplerParams& p = eng.sampler[State().channel];
+        if (name == "oneshot") p.oneShot = !p.oneShot.load();
+        else if (name == "reverse") p.reverse = !p.reverse.load();
+        else if (c2 != std::string::npos) stepParam(name, rest.substr(c2 + 1) == "+" ? 1 : -1, false);
+        return;
+    }
     if (ch < 0 || ch >= kChannels) return;
     if (verb == "chsel") { State().channel = ch; Midi().selectedChannel = ch; }
     else if (verb == "prog+") StepProgram(ch, 1);

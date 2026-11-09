@@ -24,6 +24,32 @@ void AppState::selectChannel(int ch)
     Midi().selectedChannel = channel;
 }
 
+void AppState::notify(const std::string& msg)
+{
+    notice = msg;
+    noticeTime = 4;
+    std::fprintf(stderr, "%s\n", msg.c_str());
+}
+
+bool AssignSample(int ch, const std::string& path)
+{
+    Engine& eng = Audio();
+    const bool wasSampler = eng.IsSampler(ch);
+    std::string err;
+    if (!eng.LoadSample(ch, path, err)) { State().notify(err); return false; }
+    SamplerParams& p = eng.sampler[ch];
+    if (!wasSampler) p.Reset();
+    p.start = 0.f;
+    p.end = 1.f;
+    return true;
+}
+
+void AssignPreset(int ch, int bank, int program)
+{
+    Audio().ClearSample(ch);
+    Audio().SetProgram(ch, bank, program);
+}
+
 void AppState::selectPattern(int id)
 {
     if (id == currentPattern) return;
@@ -131,6 +157,25 @@ void LoadSession()
         int bank = 0, prog = 0;
         if (it != v.end() && std::sscanf(it->second.c_str(), "%d,%d", &bank, &prog) == 2) eng.SetProgram(c, bank, prog);
         strip("strip" + n, eng.strip[c]);
+        it = v.find("sample" + n);
+        if (it != v.end() && !it->second.empty()) {
+            std::string err;
+            if (eng.LoadSample(c, it->second, err)) {
+                SamplerParams& sp = eng.sampler[c];
+                int root = 60, one = 1, rev = 0;
+                float att = 0, rel = .05f, a = 0, b = 1;
+                auto s = v.find("sampler" + n);
+                if (s != v.end() && std::sscanf(s->second.c_str(), "%d,%d,%d,%f,%f,%f,%f", &root, &one, &rev, &att, &rel, &a, &b) == 7) {
+                    sp.root = std::clamp(root, 0, 127);
+                    sp.oneShot = one != 0;
+                    sp.reverse = rev != 0;
+                    sp.attack = std::clamp(att, 0.f, 10.f);
+                    sp.release = std::clamp(rel, 0.f, 10.f);
+                    sp.start = std::clamp(a, 0.f, 1.f);
+                    sp.end = std::clamp(b, 0.f, 1.f);
+                }
+            } else std::fprintf(stderr, "session: %s\n", err.c_str());
+        }
     }
     strip("master", eng.master);
 }
@@ -158,6 +203,13 @@ void SaveSession()
     for (int c = 0; c < kChannels; ++c) {
         out << "program" << c + 1 << "=" << eng.ChannelBank(c) << "," << eng.ChannelProgram(c) << "\n";
         out << "strip" << c + 1 << "=" << strip(eng.strip[c]) << "\n";
+        if (auto s = eng.ChannelSample(c)) {
+            const SamplerParams& sp = eng.sampler[c];
+            char b[128];
+            std::snprintf(b, sizeof b, "%d,%d,%d,%.4f,%.4f,%.5f,%.5f", sp.root.load(), sp.oneShot ? 1 : 0, sp.reverse ? 1 : 0,
+                          sp.attack.load(), sp.release.load(), sp.start.load(), sp.end.load());
+            out << "sample" << c + 1 << "=" << s->path << "\nsampler" << c + 1 << "=" << b << "\n";
+        }
     }
     out << "master=" << strip(eng.master) << "\n";
 }

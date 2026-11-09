@@ -15,6 +15,9 @@ struct AppState {
     std::string root;      // project root (assets/, resources/)
     std::string pendingSf; // SoundFont to load at the start of the next frame
     std::string status;    // short message for the status display
+    std::string notice;    // message shown in the stat display for a few seconds
+    double noticeTime = 0;
+    void notify(const std::string& msg);
 
     // song
     Song song = Song::makeDemo();
@@ -40,6 +43,12 @@ AppState& State();
 void LoadSession();
 void SaveSession();
 std::string SessionSoundFont(); // main SF2 from the session ("" if none)
+
+// Load a WAV into a rack channel (it becomes a sampler channel). A new sample keeps the
+// channel's sampler settings except the trim; a SoundFont channel starts from the defaults.
+bool AssignSample(int ch, const std::string& path);
+// Back to a SoundFont preset (also drops the channel's sample).
+void AssignPreset(int ch, int bank, int program);
 
 // Compile the song (or the current pattern in pattern mode) and hand it to the sequencer.
 void PublishSequence();

@@ -44,6 +44,7 @@ Engine::Engine()
         noteCount_[c] = 0;
         for (auto& k : keys_[c]) k = 0;
     }
+    for (int c = 0; c < kChannels; ++c) samplers_[c].SetParams(&sampler[c]);
     master.gain = 0.8f;
     queue_.reserve(1024);
     active_.reserve(2048);
@@ -127,6 +128,54 @@ void Engine::applyProgram(int ch, int bank, int program)
     chProgram_[ch] = tsf_channel_get_preset_number(t, ch);
 }
 
+/* ------------------------------------------------------------ sampler */
+
+bool Engine::LoadSample(int ch, const std::string& path, std::string& error)
+{
+    if (!validCh(ch)) { error = "bad channel"; return false; }
+    std::shared_ptr<const SampleData> s = LoadWav(path, error);
+    if (!s) return false;
+    {
+        std::lock_guard<std::mutex> lock(synthMutex_);
+        if (synth_[ch]) tsf_channel_sounds_off_all(synth_[ch], ch);
+        samplers_[ch].SetSample(s);
+        std::fill(std::begin(keys_[ch]), std::end(keys_[ch]), 0);
+    }
+    uiSample_[ch] = std::move(s); // the previous sample is freed here, on the UI thread
+    return true;
+}
+
+void Engine::ClearSample(int ch)
+{
+    if (!IsSampler(ch)) return;
+    {
+        std::lock_guard<std::mutex> lock(synthMutex_);
+        samplers_[ch].SetSample(nullptr);
+        std::fill(std::begin(keys_[ch]), std::end(keys_[ch]), 0);
+    }
+    uiSample_[ch].reset();
+}
+
+std::string Engine::ChannelName(int ch) const
+{
+    if (IsSampler(ch)) return uiSample_[ch]->name;
+    const Preset* p = FindPreset(ChannelBank(ch), ChannelProgram(ch));
+    return p ? p->name : std::string("---");
+}
+
+// synthMutex_ held
+void Engine::chNoteOn(int ch, int key, int vel)
+{
+    if (samplers_[ch].Loaded()) samplers_[ch].NoteOn(key, vel / 127.f, sampleRate_);
+    else if (synth_[ch]) tsf_channel_note_on(synth_[ch], ch, key, vel / 127.f);
+}
+
+void Engine::chNoteOff(int ch, int key)
+{
+    if (samplers_[ch].Loaded()) samplers_[ch].NoteOff(key, sampleRate_);
+    else if (synth_[ch]) tsf_channel_note_off(synth_[ch], ch, key);
+}
+
 /* ------------------------------------------------------------ events */
 
 void Engine::push(const Event& e)
@@ -179,15 +228,14 @@ void Engine::Locate(double beat) { seekTo_ = std::max(0.0, beat); position_ = st
 // audio thread, synthMutex_ held
 void Engine::seqNoteOn(const SeqNote& n, double offAt)
 {
-    tsf* t = synth_[n.ch];
     for (size_t i = 0; i < active_.size(); ++i) // retrigger: end the previous note on that key first
         if (active_[i].ch == n.ch && active_[i].key == n.key) {
-            if (t) tsf_channel_note_off(t, n.ch, n.key);
+            chNoteOff(n.ch, n.key);
             active_[i] = active_.back();
             active_.pop_back();
             break;
         }
-    if (t) tsf_channel_note_on(t, n.ch, n.key, n.vel / 127.f);
+    chNoteOn(n.ch, n.key, n.vel);
     keys_[n.ch][n.key] = n.vel;
     noteCount_[n.ch].fetch_add(1, std::memory_order_relaxed);
     if (active_.size() < active_.capacity()) active_.push_back({n.ch, n.key, offAt});
@@ -196,7 +244,7 @@ void Engine::seqNoteOn(const SeqNote& n, double offAt)
 void Engine::seqAllOff()
 {
     for (const Active& a : active_) {
-        if (synth_[a.ch]) tsf_channel_note_off(synth_[a.ch], a.ch, a.key);
+        chNoteOff(a.ch, a.key);
         keys_[a.ch][a.key] = 0;
     }
     active_.clear();
@@ -223,7 +271,7 @@ void Engine::sequence(int frames)
     // note-offs that fall in this block
     for (size_t i = 0; i < active_.size();) {
         if (active_[i].offAt < elapsed_ + dt) {
-            if (synth_[active_[i].ch]) tsf_channel_note_off(synth_[active_[i].ch], active_[i].ch, active_[i].key);
+            chNoteOff(active_[i].ch, active_[i].key);
             keys_[active_[i].ch][active_[i].key] = 0;
             active_[i] = active_.back();
             active_.pop_back();
@@ -265,16 +313,18 @@ void Engine::apply(const Event& e)
     tsf* t = synth_[ch];
     switch (e.type) {
     case Ev::NoteOn:
-        if (t) tsf_channel_note_on(t, ch, e.a, e.b / 127.f);
+        chNoteOn(ch, e.a, e.b);
         keys_[ch][e.a] = uint8_t(e.b);
         noteCount_[ch].fetch_add(1, std::memory_order_relaxed);
         break;
     case Ev::NoteOff:
-        if (t) tsf_channel_note_off(t, ch, e.a);
+        chNoteOff(ch, e.a);
         keys_[ch][e.a] = 0;
         break;
     case Ev::CC:
         if (t && e.a != 0 && e.a != 32) tsf_channel_midi_control(t, ch, e.a, e.b); // bank select handled by the caller
+        if (e.a == 120) samplers_[ch].Kill();               // all sound off
+        if (e.a == 123) samplers_[ch].ReleaseAll(sampleRate_); // all notes off
         if (e.a == 120 || e.a == 123) std::fill(std::begin(keys_[ch]), std::end(keys_[ch]), 0);
         break;
     case Ev::Bend:
@@ -287,6 +337,7 @@ void Engine::apply(const Event& e)
         active_.clear();
         for (int c = 0; c < kChannels; ++c) {
             if (synth_[c]) { tsf_channel_sounds_off_all(synth_[c], c); tsf_channel_set_sustain(synth_[c], c, 0); }
+            samplers_[c].Kill();
             std::fill(std::begin(keys_[c]), std::end(keys_[c]), 0);
         }
         break;
@@ -317,10 +368,15 @@ void Engine::render(float* out, int frames)
     for (int c = 0; c < kChannels; ++c) {
         Strip& s = strip[c];
         tsf* t = synth_[c];
+        Sampler& sp = samplers_[c];
         float pkL = 0, pkR = 0;
-        if (t && tsf_active_voice_count(t) > 0) {
-            voices += tsf_active_voice_count(t);
-            tsf_render_float(t, chBuf_.data(), frames, 0);
+        const int nv = sp.Loaded() ? sp.Active() : t ? tsf_active_voice_count(t) : 0;
+        if (nv > 0) {
+            voices += nv;
+            if (sp.Loaded()) {
+                std::fill(chBuf_.begin(), chBuf_.begin() + size_t(frames) * 2, 0.f);
+                sp.Render(chBuf_.data(), frames);
+            } else tsf_render_float(t, chBuf_.data(), frames, 0);
             const bool audible = !s.mute.load(std::memory_order_relaxed) && (!anySolo || s.solo.load(std::memory_order_relaxed));
             const float g = s.gain.load(std::memory_order_relaxed);
             const float p = s.pan.load(std::memory_order_relaxed);

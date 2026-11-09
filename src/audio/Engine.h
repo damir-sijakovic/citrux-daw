@@ -1,11 +1,13 @@
 #pragma once
-// SoundFont engine: one main .sf2, 16 MIDI channels, one mixer strip per channel.
+// SoundFont engine: one main .sf2, 32 rack channels, one mixer strip per channel.
 //
 // Every channel has its own TinySoundFont instance (tsf_copy shares the sample data),
+// or, when a sample is loaded into it, a Sampler that plays instead of the SoundFont,
 // so each channel renders into its own buffer -> fader / pan / mute / solo / meter ->
 // master bus -> ALSA. UI and MIDI threads only push events; the audio thread applies
 // them at the start of each period.
 #include <array>
+#include "audio/Sampler.h"
 #include <atomic>
 #include <memory>
 #include <mutex>
@@ -75,6 +77,15 @@ public:
     void SetProgram(int ch, int bank, int program);
     void AllNotesOff(); // panic
 
+    // Sampler (UI thread). A channel with a sample plays it instead of its SoundFont preset;
+    // ClearSample turns it back into a SoundFont channel.
+    bool LoadSample(int ch, const std::string& path, std::string& error);
+    void ClearSample(int ch);
+    bool IsSampler(int ch) const { return ch >= 0 && ch < kChannels && uiSample_[ch] != nullptr; }
+    std::shared_ptr<const SampleData> ChannelSample(int ch) const { return IsSampler(ch) ? uiSample_[ch] : nullptr; }
+    std::string ChannelName(int ch) const; // sample name or preset name ("---" if none)
+    SamplerParams sampler[kChannels];
+
     // Channel state as applied by the audio thread (resolved after preset fallback).
     int ChannelBank(int ch) const { return chBank_[ch].load(); }
     int ChannelProgram(int ch) const { return chProgram_[ch].load(); }
@@ -121,12 +132,16 @@ private:
     void apply(const Event& e);
     void applyProgram(int ch, int bank, int program);
     void setupInstance(tsf* t, int ch);
+    void chNoteOn(int ch, int key, int vel);  // sampler or SoundFont, synthMutex_ held
+    void chNoteOff(int ch, int key);
 
     // synth (guarded by synthMutex_: audio thread while rendering, UI while swapping)
     std::mutex synthMutex_;
     std::array<tsf*, kChannels> synth_{};
     std::string sfPath_;
     std::vector<Preset> presets_;
+    std::array<Sampler, kChannels> samplers_;                   // audio side, guarded by synthMutex_
+    std::shared_ptr<const SampleData> uiSample_[kChannels];     // UI side copy
 
     // pending events
     std::mutex queueMutex_;

@@ -1,0 +1,80 @@
+#pragma once
+// Simple sampler: one WAV per rack channel, played across the keyboard.
+//
+// The root key plays the sample at its own pitch and rate; other keys are resampled
+// (linear interpolation). Options: root key, one-shot / gated, attack, release,
+// start / end trim and reverse. Velocity scales the volume.
+#include <atomic>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace daw {
+
+// Decoded audio, read-only once loaded (shared between the UI and the audio thread).
+struct SampleData {
+    std::string path, name; // name = file name without the extension
+    int rate = 44100;
+    int channels = 1;       // 1 or 2
+    size_t frames = 0;
+    std::vector<float> data; // interleaved, channels * frames
+
+    double Seconds() const { return rate > 0 ? double(frames) / rate : 0; }
+};
+
+// Reads PCM 8/16/24/32-bit and float 32/64-bit WAV files (mono, stereo; more channels keep the first two).
+std::shared_ptr<SampleData> LoadWav(const std::string& path, std::string& error);
+
+// Per-channel settings. Written by the UI, read by the audio thread at note-on / note-off.
+struct SamplerParams {
+    std::atomic<int> root{60};          // MIDI key that plays the sample unchanged (60 = C4)
+    std::atomic<bool> oneShot{true};    // true: play to the end, ignore note-off
+    std::atomic<bool> reverse{false};
+    std::atomic<float> attack{0.f};     // seconds
+    std::atomic<float> release{0.05f};  // seconds (gated mode)
+    std::atomic<float> start{0.f};      // 0..1 of the sample
+    std::atomic<float> end{1.f};        // 0..1, > start
+
+    void Reset();
+};
+
+// The voices of one channel. Audio thread only (the engine swaps the sample under its lock).
+class Sampler {
+public:
+    static constexpr int kMaxVoices = 32;
+
+    void SetParams(const SamplerParams* p) { params_ = p; }
+    void SetSample(std::shared_ptr<const SampleData> s); // stops all voices
+    bool Loaded() const { return sample_ != nullptr; }
+
+    void NoteOn(int key, float velocity, int outRate);
+    void NoteOff(int key, int outRate);
+    void ReleaseAll(int outRate); // note-off for every held voice
+    void Kill();                  // silence now
+    int Active() const;
+
+    // Adds the voices into an interleaved stereo buffer.
+    void Render(float* out, int frames);
+
+private:
+    enum class Stage : uint8_t { Off, Attack, Sustain, Release };
+    struct Voice {
+        Stage stage = Stage::Off;
+        uint8_t key = 0;
+        bool held = false;
+        double pos = 0, step = 1; // frames into the sample, frames per output frame
+        double lo = 0, hi = 0;    // playable frames [lo, hi]
+        int dir = 1;              // +1 forward, -1 reverse
+        float gain = 1, env = 0, attackInc = 1, releaseDec = 1;
+        uint32_t age = 0;
+    };
+    void release(Voice& v, int outRate);
+
+    std::shared_ptr<const SampleData> sample_;
+    const SamplerParams* params_ = nullptr;
+    Voice voices_[kMaxVoices];
+    uint32_t counter_ = 0;
+};
+
+} // namespace daw
