@@ -1,0 +1,412 @@
+#include "ui/PlaylistView.h"
+#include "AppState.h"
+#include "audio/Engine.h"
+#include "ui/Theme.h"
+#include <RmlUi/Core/Event.h>
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+
+namespace daw {
+using namespace theme;
+
+/* ------------------------------------------------------------ geometry */
+
+PlaylistView::Layout PlaylistView::layout() const
+{
+    const Rml::Vector2f s = ContentSize();
+    const float lw = std::max(0.f, s.x - kHeadW - kScrollW), lh = std::max(0.f, s.y - kRulerH - kScrollW);
+    return {{kHeadW, 0, lw, kRulerH},
+            {0, kRulerH, kHeadW, lh},
+            {kHeadW, kRulerH, lw, lh},
+            {kHeadW + lw, kRulerH, kScrollW, lh},
+            {kHeadW, kRulerH + lh, lw, kScrollW}};
+}
+
+float PlaylistView::contentW() const
+{
+    const double bars = std::max(32.0, State().song.endBeat() / 4 + 16);
+    return float(bars * 4 * ppb_);
+}
+
+float PlaylistView::contentH() const { return float(State().song.tracks.size()) * kTrackH; }
+
+void PlaylistView::clampScroll()
+{
+    const Layout L = layout();
+    scrollX_ = std::clamp(scrollX_, 0.f, std::max(0.f, contentW() - L.lanes.w));
+    scrollY_ = std::clamp(scrollY_, 0.f, std::max(0.f, contentH() - L.lanes.h));
+}
+
+double PlaylistView::beatAt(float x) const { return std::max(0.0, double(x - kHeadW + scrollX_) / ppb_); }
+
+int PlaylistView::trackAt(float y) const
+{
+    const int n = int(State().song.tracks.size());
+    return std::clamp(int(std::floor((y - kRulerH + scrollY_) / kTrackH)), 0, n - 1);
+}
+
+int PlaylistView::clipAt(Rml::Vector2f p) const
+{
+    const auto& clips = State().song.clips;
+    const double b = beatAt(p.x);
+    const int t = int(std::floor((p.y - kRulerH + scrollY_) / kTrackH));
+    for (auto it = clips.rbegin(); it != clips.rend(); ++it)
+        if (it->track == t && b >= it->start && b < it->start + it->length) return it->id;
+    return 0;
+}
+
+double PlaylistView::snapped(double beat, bool floor) const
+{
+    const double s = State().snap;
+    if (s <= 0) return beat;
+    return (floor ? std::floor(beat / s + 1e-9) : std::round(beat / s)) * s;
+}
+
+void PlaylistView::Zoom(float factor, float anchorX)
+{
+    const Layout L = layout();
+    const float ax = anchorX < 0 ? L.lanes.w / 2 : anchorX - kHeadW;
+    const float beat = (scrollX_ + ax) / ppb_;
+    ppb_ = std::clamp(ppb_ * factor, 4.f, 96.f);
+    scrollX_ = beat * ppb_ - ax;
+    clampScroll();
+    MarkDirty();
+}
+
+/* ------------------------------------------------------------ drawing */
+
+void PlaylistView::Tick(double)
+{
+    const AppState& st = State();
+    const double pos = Audio().Position();
+    if (pos != lastPos_ || st.songRevision != lastRev_) {
+        // follow the playhead while playing (song mode)
+        if (Audio().Playing() && st.songMode) {
+            const Layout L = layout();
+            const float x = float(pos * ppb_);
+            if (x > scrollX_ + L.lanes.w - 30 || x < scrollX_) { scrollX_ = x - 40; clampScroll(); }
+        }
+        lastPos_ = pos;
+        lastRev_ = st.songRevision;
+        MarkDirty();
+    }
+}
+
+void PlaylistView::Draw(NVGcontext* vg, float w, float h)
+{
+    clampScroll();
+    const Layout L = layout();
+
+    nvgBeginPath(vg); nvgRect(vg, 0, 0, w, h); nvgFillColor(vg, metalLo()); nvgFill(vg);
+
+    // corner
+    metalPanel(vg, 0, 0, kHeadW - 2, kRulerH - 2);
+    nvgFontFace(vg, kLabelFont); nvgFontSize(vg, 8.5f); nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
+    nvgFillColor(vg, text3()); nvgText(vg, 8, kRulerH / 2 - 1, "TRACKS", nullptr);
+
+    drawRuler(vg, L.ruler);
+    drawHeads(vg, L.heads);
+    drawLanes(vg, L.lanes);
+    drawScrollbars(vg, L);
+}
+
+void PlaylistView::drawRuler(NVGcontext* vg, const Rect& r)
+{
+    const AppState& st = State();
+    nvgSave(vg);
+    nvgScissor(vg, r.x, r.y, r.w, r.h);
+    nvgBeginPath(vg); nvgRect(vg, r.x, r.y, r.w, r.h); nvgFillColor(vg, screen()); nvgFill(vg);
+
+    const float bar = 4 * ppb_;
+    const int every = bar < 24 ? 4 : bar < 44 ? 2 : 1;
+    const int first = int(scrollX_ / bar), last = int((scrollX_ + r.w) / bar) + 1;
+    nvgFontFace(vg, kMonoFont); nvgFontSize(vg, 11); nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
+    char buf[16];
+    for (int i = first; i <= last; ++i) {
+        const float x = std::floor(r.x + i * bar - scrollX_) + .5f;
+        const bool major = i % every == 0;
+        nvgBeginPath(vg); nvgMoveTo(vg, x, major ? r.y : r.y + r.h * .6f); nvgLineTo(vg, x, r.y + r.h);
+        nvgStrokeColor(vg, major ? gridBar() : grid()); nvgStrokeWidth(vg, 1); nvgStroke(vg);
+        if (major) { std::snprintf(buf, sizeof buf, "%d", i + 1); nvgFillColor(vg, text2()); nvgText(vg, x + 3, r.y + 3, buf, nullptr); }
+    }
+    // song loop region
+    const float endX = r.x + float(st.song.endBeat() * ppb_) - scrollX_;
+    nvgBeginPath(vg); nvgRect(vg, r.x - scrollX_, r.y, endX - (r.x - scrollX_), 4);
+    nvgFillColor(vg, rgb(183, 222, 167, 90)); nvgFill(vg);
+    nvgBeginPath(vg); nvgRect(vg, r.x - scrollX_, r.y + 4, endX - (r.x - scrollX_), 1); nvgFillColor(vg, points()); nvgFill(vg);
+
+    // playhead marker
+    const float px = r.x + float((st.songMode ? Audio().Position() : -1.0) * ppb_) - scrollX_;
+    nvgBeginPath(vg); nvgMoveTo(vg, px - 5, r.y); nvgLineTo(vg, px + 5, r.y); nvgLineTo(vg, px, r.y + 8); nvgClosePath(vg);
+    nvgFillColor(vg, led()); nvgFill(vg);
+    nvgRestore(vg);
+}
+
+void PlaylistView::drawHeads(NVGcontext* vg, const Rect& r)
+{
+    const auto& tracks = State().song.tracks;
+    nvgSave(vg);
+    nvgScissor(vg, r.x, r.y, r.w, r.h);
+    for (size_t i = 0; i < tracks.size(); ++i) {
+        const Track& t = tracks[i];
+        const float y = r.y + i * kTrackH - scrollY_;
+        if (y + kTrackH < r.y || y > r.y + r.h) continue;
+        metalPanel(vg, r.x, y, r.w - 2, kTrackH - 1);
+        nvgBeginPath(vg); nvgRect(vg, r.x + 1, y + 1, 5, kTrackH - 3); nvgFillColor(vg, col(t.color)); nvgFill(vg);
+        for (int g = 0; g < 4; ++g) { // grip
+            nvgBeginPath(vg); nvgRect(vg, r.x + 11, y + kTrackH / 2 - 5 + g * 3, 6, 1);
+            nvgFillColor(vg, rgb(255, 255, 255, 64)); nvgFill(vg);
+        }
+        nvgFontFace(vg, kLabelFont); nvgFontSize(vg, 11); nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
+        shadowText(vg, r.x + 23, y + kTrackH / 2, t.name.c_str(), text());
+        ledDot(vg, r.x + r.w - 14, y + kTrackH / 2, 4.5f, !t.muted);
+    }
+    nvgRestore(vg);
+}
+
+
+void PlaylistView::drawClip(NVGcontext* vg, const Clip& c, float x, float y, float w, float h)
+{
+    AppState& st = State();
+    const Pattern* pat = st.song.findPattern(c.patternId);
+    const Color base = pat ? pat->color : Color{143, 184, 216};
+    const float headH = 13;
+
+    nvgSave(vg);
+    if (c.muted) nvgGlobalAlpha(vg, .45f);
+    nvgBeginPath(vg); nvgRoundedRect(vg, x, y, w, h, 2);
+    nvgFillPaint(vg, nvgLinearGradient(vg, x, y, x, y + h, col(base, 85), col(base, 34)));
+    nvgFill(vg);
+
+    nvgIntersectScissor(vg, x, y, w, h);
+    nvgBeginPath(vg); nvgRect(vg, x, y, w, headH); nvgFillColor(vg, col(base)); nvgFill(vg);
+    nvgFontFace(vg, kLabelFont); nvgFontSize(vg, 9.5f); nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
+    nvgFillColor(vg, rgb(13, 20, 16));
+    char label[96];
+    std::snprintf(label, sizeof label, "%s  ·  CH %02d", pat ? pat->name.c_str() : "?", pat ? pat->channel + 1 : 0);
+    nvgText(vg, x + 4, y + headH / 2 + .5f, label, nullptr);
+
+    const float by = y + headH, bh = h - headH;
+    if (pat && !pat->notes.empty()) {
+        int lo = 127, hi = 0;
+        for (const Note& n : pat->notes) { lo = std::min(lo, n.key); hi = std::max(hi, n.key); }
+        const float span = float(std::max(hi - lo, 8)), mid = (hi + lo) / 2.f;
+        nvgFillColor(vg, col(base));
+        for (int m = 0; m * pat->length < c.length; ++m) {
+            const float ox = x + float(m * pat->length * ppb_);
+            if (m) { nvgBeginPath(vg); nvgRect(vg, std::floor(ox), by, 1, bh); nvgFillColor(vg, rgb(0, 0, 0, 100)); nvgFill(vg); nvgFillColor(vg, col(base)); }
+            nvgBeginPath(vg);
+            for (const Note& n : pat->notes) {
+                if (n.start >= pat->length) continue;
+                const float nx = ox + float(n.start * ppb_);
+                if (nx >= x + w) continue;
+                const float ny = by + bh / 2 - (n.key - mid) / span * (bh - 8);
+                nvgRect(vg, nx, std::round(ny - 1), std::max(1.f, std::min(float(n.length * ppb_) - 1, x + w - nx)), 2);
+            }
+            nvgFill(vg);
+        }
+    }
+    nvgRestore(vg);
+
+    nvgBeginPath(vg); nvgRoundedRect(vg, x + .5f, y + .5f, w - 1, h - 1, 2);
+    nvgStrokeColor(vg, c.id == selectedClip_ ? rgb(255, 255, 255) : rgb(0, 0, 0, 190)); nvgStrokeWidth(vg, 1); nvgStroke(vg);
+}
+
+void PlaylistView::drawLanes(NVGcontext* vg, const Rect& r)
+{
+    AppState& st = State();
+    nvgSave(vg);
+    nvgScissor(vg, r.x, r.y, r.w, r.h);
+    nvgBeginPath(vg); nvgRect(vg, r.x, r.y, r.w, r.h); nvgFillColor(vg, screen()); nvgFill(vg);
+
+    const float bar = 4 * ppb_, ox = r.x - scrollX_, oy = r.y - scrollY_;
+    // alternating 4-bar blocks
+    for (int b = int(scrollX_ / (bar * 8)) * 8; b * bar < scrollX_ + r.w; b += 8) {
+        nvgBeginPath(vg); nvgRect(vg, ox + b * bar, r.y, bar * 4, r.h); nvgFillColor(vg, rgb(183, 222, 167, 10)); nvgFill(vg);
+    }
+    // muted lanes
+    for (size_t i = 0; i < st.song.tracks.size(); ++i)
+        if (st.song.tracks[i].muted) { nvgBeginPath(vg); nvgRect(vg, r.x, oy + i * kTrackH, r.w, kTrackH); nvgFillColor(vg, rgb(0, 0, 0, 90)); nvgFill(vg); }
+    // beat / bar lines
+    if (ppb_ >= 6) {
+        nvgBeginPath(vg);
+        for (int b = int(scrollX_ / ppb_); b * ppb_ < scrollX_ + r.w; ++b)
+            if (b % 4) nvgRect(vg, std::floor(ox + b * ppb_), r.y, 1, r.h);
+        nvgFillColor(vg, grid()); nvgFill(vg);
+    }
+    nvgBeginPath(vg);
+    for (int b = int(scrollX_ / bar); b * bar < scrollX_ + r.w; ++b) nvgRect(vg, std::floor(ox + b * bar), r.y, 1, r.h);
+    nvgFillColor(vg, gridBar()); nvgFill(vg);
+    // lane separators
+    nvgBeginPath(vg);
+    for (size_t i = 1; i <= st.song.tracks.size(); ++i) nvgRect(vg, r.x, oy + i * kTrackH - 1, r.w, 1);
+    nvgFillColor(vg, rgb(10, 13, 14)); nvgFill(vg);
+
+    for (const Clip& c : st.song.clips) {
+        const float x = ox + float(c.start * ppb_), w = float(c.length * ppb_);
+        const float y = oy + c.track * kTrackH + 1;
+        if (x + w < r.x || x > r.x + r.w || y + kTrackH < r.y || y > r.y + r.h) continue;
+        drawClip(vg, c, x, y, w, kTrackH - 3);
+    }
+
+    // playhead
+    const float px = std::floor(ox + float((st.songMode ? Audio().Position() : -1.0) * ppb_)) + .5f;
+    nvgBeginPath(vg); nvgRect(vg, px - 2, r.y, 4, r.h); nvgFillColor(vg, rgb(92, 255, 60, 50)); nvgFill(vg);
+    nvgBeginPath(vg); nvgMoveTo(vg, px, r.y); nvgLineTo(vg, px, r.y + r.h);
+    nvgStrokeColor(vg, rgb(233, 255, 226)); nvgStrokeWidth(vg, 1); nvgStroke(vg);
+    nvgRestore(vg);
+}
+
+void PlaylistView::drawScrollbars(NVGcontext* vg, const Layout& L)
+{
+    for (const Rect* r : {&L.vscroll, &L.hscroll}) {
+        nvgBeginPath(vg); nvgRect(vg, r->x, r->y, r->w, r->h); nvgFillColor(vg, rgb(15, 18, 20)); nvgFill(vg);
+    }
+    const float cw = contentW(), ch = contentH();
+    if (cw > L.lanes.w) {
+        const float tw = std::max(20.f, L.hscroll.w * L.lanes.w / cw);
+        const float tx = L.hscroll.x + (L.hscroll.w - tw) * scrollX_ / (cw - L.lanes.w);
+        scrollThumb(vg, tx + .5f, L.hscroll.y + 1.5f, tw - 1, L.hscroll.h - 3, false);
+    }
+    if (ch > L.lanes.h) {
+        const float th = std::max(20.f, L.vscroll.h * L.lanes.h / ch);
+        const float ty = L.vscroll.y + (L.vscroll.h - th) * scrollY_ / (ch - L.lanes.h);
+        scrollThumb(vg, L.vscroll.x + 1.5f, ty + .5f, L.vscroll.w - 3, th - 1, true);
+    }
+}
+
+/* ------------------------------------------------------------ input */
+
+void PlaylistView::ProcessDefaultAction(Rml::Event& e)
+{
+    NvgView::ProcessDefaultAction(e);
+    switch (e.GetId()) {
+    case Rml::EventId::Mousedown:
+        onPress(LocalMouse(e), e.GetParameter<int>("button", 0));
+        break;
+    case Rml::EventId::Drag:
+        onDrag(LocalMouse(e));
+        break;
+    case Rml::EventId::Dragend:
+    case Rml::EventId::Mouseup:
+        onRelease();
+        break;
+    case Rml::EventId::Dblclick: { // open a pattern clip in the piano roll
+        const Rml::Vector2f p = LocalMouse(e);
+        if (layout().lanes.hit(p))
+            if (Clip* c = State().song.findClip(clipAt(p)))
+                { State().selectPattern(c->patternId); State().openPianoRoll = true; }
+        break;
+    }
+    case Rml::EventId::Mousemove: {
+        if (mode_ != Mode::None) break;
+        const Rml::Vector2f p = LocalMouse(e);
+        const char* cursor = "arrow";
+        if (layout().lanes.hit(p) && State().playlistTool == EditTool::Draw)
+            if (Clip* c = State().song.findClip(clipAt(p)))
+                if (beatAt(p.x) > c->start + c->length - 6 / ppb_) cursor = "resize";
+        SetProperty("cursor", cursor);
+        break;
+    }
+    case Rml::EventId::Mousescroll: {
+        const float d = e.GetParameter<float>("wheel_delta_y", 0.f);
+        if (e.GetParameter<int>("ctrl_key", 0)) Zoom(d < 0 ? 1.2f : 1 / 1.2f, LocalMouse(e).x);
+        else if (e.GetParameter<int>("shift_key", 0)) scrollX_ += d * 60;
+        else scrollY_ += d * kTrackH;
+        clampScroll();
+        MarkDirty();
+        e.StopPropagation();
+        break;
+    }
+    default: break;
+    }
+}
+
+void PlaylistView::onPress(Rml::Vector2f p, int button)
+{
+    AppState& st = State();
+    const Layout L = layout();
+    dragM0_ = p;
+
+    if (L.ruler.hit(p)) {
+        if (!st.songMode) { st.songMode = true; st.touch(); }
+        Audio().Locate(snapped(beatAt(p.x), false));
+        mode_ = Mode::Ruler;
+    } else if (L.heads.hit(p)) {
+        if (p.x > L.heads.w - 26) { Track& t = st.song.tracks[trackAt(p.y)]; t.muted = !t.muted; st.touch(); }
+    } else if (L.hscroll.hit(p)) {
+        mode_ = Mode::HScroll; dragScroll0_ = scrollX_;
+    } else if (L.vscroll.hit(p)) {
+        mode_ = Mode::VScroll; dragScroll0_ = scrollY_;
+    } else if (L.lanes.hit(p)) {
+        Clip* c = st.song.findClip(clipAt(p));
+        if (button == 1 || st.playlistTool == EditTool::Erase) {
+            if (c) { const int id = c->id; auto& v = st.song.clips; v.erase(std::remove_if(v.begin(), v.end(), [id](const Clip& k) { return k.id == id; }), v.end()); }
+            mode_ = button == 0 ? Mode::Erase : Mode::None;
+        } else if (button == 0 && st.playlistTool == EditTool::Mute) {
+            if (c) c->muted = !c->muted;
+        } else if (button == 0) {
+            mode_ = Mode::MoveClip;
+            if (c) {
+                if (beatAt(p.x) > c->start + c->length - 6 / ppb_) mode_ = Mode::ResizeClip;
+                st.selectPattern(c->patternId);
+            } else if (Pattern* pat = st.song.findPattern(st.currentPattern)) {
+                Clip nc{st.song.newId(), trackAt(p.y), pat->id, snapped(beatAt(p.x), true), pat->length, false};
+                st.song.clips.push_back(nc);
+                c = &st.song.clips.back();
+            }
+            if (c) { selectedClip_ = dragClip_ = c->id; dragStart0_ = c->start; dragLen0_ = c->length; dragTrack0_ = c->track; }
+            else mode_ = Mode::None;
+        }
+        st.touch();
+    }
+    MarkDirty();
+}
+
+void PlaylistView::onDrag(Rml::Vector2f p)
+{
+    AppState& st = State();
+    const Layout L = layout();
+    const double snap = st.snap > 0 ? st.snap : 0;
+    auto snapDelta = [snap](double d) { return snap > 0 ? std::round(d / snap) * snap : d; };
+
+    switch (mode_) {
+    case Mode::Ruler: Audio().Locate(snapped(beatAt(p.x), false)); break;
+    case Mode::HScroll: {
+        const float cw = contentW(), tw = std::max(20.f, L.hscroll.w * L.lanes.w / cw);
+        if (L.hscroll.w > tw) scrollX_ = dragScroll0_ + (p.x - dragM0_.x) * (cw - L.lanes.w) / (L.hscroll.w - tw);
+        break;
+    }
+    case Mode::VScroll: {
+        const float ch = contentH(), th = std::max(20.f, L.vscroll.h * L.lanes.h / ch);
+        if (L.vscroll.h > th) scrollY_ = dragScroll0_ + (p.y - dragM0_.y) * (ch - L.lanes.h) / (L.vscroll.h - th);
+        break;
+    }
+    case Mode::MoveClip:
+        if (Clip* c = st.song.findClip(dragClip_)) {
+            c->start = std::max(0.0, dragStart0_ + snapDelta((p.x - dragM0_.x) / ppb_));
+            c->track = std::clamp(dragTrack0_ + int(std::lround((p.y - dragM0_.y) / kTrackH)), 0, int(st.song.tracks.size()) - 1);
+        }
+        break;
+    case Mode::ResizeClip:
+        if (Clip* c = st.song.findClip(dragClip_))
+            c->length = std::max(snap > 0 ? snap : .25, dragLen0_ + snapDelta((p.x - dragM0_.x) / ppb_));
+        break;
+    case Mode::Erase:
+        if (L.lanes.hit(p))
+            if (int id = clipAt(p)) { auto& v = st.song.clips; v.erase(std::remove_if(v.begin(), v.end(), [id](const Clip& k) { return k.id == id; }), v.end()); }
+        break;
+    case Mode::None: return;
+    }
+    clampScroll();
+    st.touch();
+    MarkDirty();
+}
+
+void PlaylistView::onRelease()
+{
+    mode_ = Mode::None;
+}
+
+} // namespace daw

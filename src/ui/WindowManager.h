@@ -1,0 +1,88 @@
+#pragma once
+#include <RmlUi/Core/EventListener.h>
+#include <RmlUi/Core/Input.h>
+#include <RmlUi/Core/Types.h>
+#include <map>
+#include <mutex>
+#include <string>
+
+namespace Rml { class Element; class ElementDocument; }
+
+namespace daw {
+
+class PianoRollView;
+class PlaylistView;
+
+// Top bar (transport, SoundFont, channel, MIDI, status), the floating windows and
+// the toolbars of the playlist / piano roll / keyboard windows.
+class WindowManager : public Rml::EventListener {
+public:
+    void Attach(Rml::ElementDocument* doc);
+    void Update(double dt); // once per frame
+    void ProcessEvent(Rml::Event& event) override;
+
+    // Global shortcuts; returns true if handled.
+    bool OnKey(Rml::Input::KeyIdentifier key, int modifiers);
+
+    void ToggleWindow(const std::string& id);
+    void ShowWindow(const std::string& id, bool show);
+    void ToggleSidebar();
+    void SelectChannel(int ch);
+    void SetOctave(int oct);
+    void OpenSoundFontDialog(); // async zenity file chooser
+
+    void TogglePlay();
+    void Stop();
+    void ToggleRecord();
+    void SetSongMode(bool song);
+
+private:
+    struct Win {
+        Rml::Element* el = nullptr;
+        float x = 0, y = 0, w = 0, h = 0; // dp, relative to the workspace
+        float minW = 300, minH = 180;
+        bool shown = false;
+        float rx = 0, ry = 0, rw = 0, rh = 0;
+        bool maximized = false;
+    };
+    void applyRect(Win& w);
+    void focus(Win& w);
+    Win* winFor(Rml::Element* el);
+    float dp() const;
+    void setText(const char* id, const std::string& text);
+    void syncSelects();
+    void drainRecording(bool flush);
+    void clonePattern();
+    void deletePattern();
+    PianoRollView* pianoRoll();
+    PlaylistView* playlist();
+
+    Rml::ElementDocument* doc_ = nullptr;
+    Rml::Element* workspace_ = nullptr;
+    std::map<std::string, Win> wins_;
+    int zTop_ = 10;
+
+    enum class Drag { None, Move, Resize, Tempo } drag_ = Drag::None;
+    Win* dragWin_ = nullptr;
+    Rml::Vector2f dragM0_;
+    float dragA_ = 0, dragB_ = 0;
+
+    std::map<std::string, std::string> shown_; // text cache per element id
+    unsigned lastMidi_ = 0;
+    double midiFlash_ = 0, statTimer_ = 0;
+    bool hold_ = false;
+
+    // sequence / selects change detection
+    int pubRev_ = -1, pubPattern_ = -1;
+    bool pubMode_ = true;
+    double pubBpm_ = -1;
+    std::string patSig_, chSig_;
+    bool wasPlaying_ = false;
+    std::map<int, std::pair<double, int>> recPending_; // key -> (start beat, velocity)
+
+    std::mutex dialogMutex_;
+    std::string dialogResult_;
+    bool dialogOpen_ = false;
+};
+
+} // namespace daw

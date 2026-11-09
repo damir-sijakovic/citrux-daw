@@ -1,0 +1,346 @@
+#include "ui/MixerView.h"
+#include "AppState.h"
+#include "audio/Engine.h"
+#include "audio/MidiIn.h"
+#include "ui/Theme.h"
+#include <RmlUi/Core/Event.h>
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+
+namespace daw {
+using namespace theme;
+
+namespace {
+constexpr float kMinStripW = 34, kMaxStripW = 72, kMasterW = 78, kGap = 2;
+constexpr float kHeadH = 34, kKnobH = 40, kBtnH = 18, kReadH = 18;
+
+float meterPos(float peak) { return GainToFader(peak); } // same scale as the fader: 0 dB lines up
+
+std::string presetName(int ch)
+{
+    const Preset* p = Audio().FindPreset(Audio().ChannelBank(ch), Audio().ChannelProgram(ch));
+    return p ? p->name : std::string("---");
+}
+} // namespace
+
+Strip& MixerView::strip(int i) { return i == kMaster ? Audio().master : Audio().strip[i]; }
+
+float MixerView::stripWidth() const
+{
+    const float avail = ContentSize().x - kMasterW - 8;
+    return std::clamp((avail - kGap * (kChannels - 1)) / kChannels, kMinStripW, kMaxStripW);
+}
+
+void MixerView::clampScroll()
+{
+    const float sw = stripWidth();
+    const float total = kChannels * (sw + kGap);
+    scrollX_ = std::clamp(scrollX_, 0.f, std::max(0.f, total - (ContentSize().x - kMasterW - 8)));
+}
+
+MixerView::StripLayout MixerView::layout(int i) const
+{
+    const Rml::Vector2f s = ContentSize();
+    const float sw = i == kMaster ? kMasterW : stripWidth();
+    const float x = i == kMaster ? s.x - kMasterW - 2 : 2 + i * (stripWidth() + kGap) - scrollX_;
+    StripLayout L;
+    L.all = {x, 2, sw, s.y - 4};
+    float y = 2;
+    L.head = {x, y, sw, kHeadH}; y += kHeadH;
+    L.knob = {x, y, sw, kKnobH}; y += kKnobH;
+    const float bw = (sw - 9) / 2;
+    L.mute = {x + 3, y + 1, bw, kBtnH - 2};
+    L.solo = {x + 6 + bw, y + 1, bw, kBtnH - 2};
+    if (i == kMaster) L.mute = {x + 3, y + 1, sw - 6, kBtnH - 2}, L.solo = {};
+    y += kBtnH + 4;
+    const float fh = std::max(30.f, s.y - 2 - kReadH - 6 - y);
+    L.fader = {x + 4, y, sw * .5f - 4, fh};
+    L.meter = {x + sw * .5f + 6, y, sw * .5f - 10, fh};
+    L.readout = {x + 3, y + fh + 4, sw - 6, kReadH - 2};
+    return L;
+}
+
+int MixerView::hitStrip(Rml::Vector2f p) const
+{
+    if (layout(kMaster).all.hit(p)) return kMaster;
+    if (p.x >= ContentSize().x - kMasterW - 6) return -1;
+    for (int i = 0; i < kChannels; ++i)
+        if (layout(i).all.hit(p)) return i;
+    return -1;
+}
+
+float MixerView::faderPosAt(const StripLayout& L, float y) const
+{
+    const float top = L.fader.y + 6, bot = L.fader.y + L.fader.h - 6;
+    return std::clamp((bot - y) / (bot - top), 0.f, 1.f);
+}
+
+/* ------------------------------------------------------------ tick */
+
+void MixerView::Tick(double dt)
+{
+    bool dirty = false;
+    for (int i = 0; i <= kChannels; ++i) {
+        Strip& s = strip(i);
+        const float l = meterPos(s.peakL.load()), r = meterPos(s.peakR.load());
+        if (std::fabs(l - shownPeak_[i][0]) > .002f || std::fabs(r - shownPeak_[i][1]) > .002f) {
+            shownPeak_[i][0] = l; shownPeak_[i][1] = r;
+            dirty = true;
+        }
+    }
+    for (int c = 0; c < kChannels; ++c) {
+        const unsigned n = Audio().NoteCounter(c);
+        if (n != lastNotes_[c]) { lastNotes_[c] = n; flash_[c] = .12; dirty = true; }
+        else if (flash_[c] > 0) { flash_[c] -= dt; if (flash_[c] <= 0) dirty = true; }
+    }
+    // controls / names
+    std::string sig = std::to_string(State().channel) + "|" + std::to_string(State().sfRevision);
+    for (int i = 0; i <= kChannels; ++i) {
+        const Strip& s = strip(i);
+        char b[64];
+        std::snprintf(b, sizeof b, "%.4f,%.3f,%d%d", s.gain.load(), s.pan.load(), int(s.mute.load()), int(s.solo.load()));
+        sig += b;
+        if (i < kChannels) sig += std::to_string(Audio().ChannelBank(i) * 128 + Audio().ChannelProgram(i));
+    }
+    if (sig != lastSig_) { lastSig_ = sig; dirty = true; }
+    if (dirty) MarkDirty();
+}
+
+/* ------------------------------------------------------------ draw */
+
+void MixerView::Draw(NVGcontext* vg, float w, float h)
+{
+    nvgBeginPath(vg); nvgRect(vg, 0, 0, w, h); nvgFillColor(vg, screen()); nvgFill(vg);
+    clampScroll();
+    nvgSave(vg);
+    nvgScissor(vg, 0, 0, w - kMasterW - 6, h);
+    for (int i = 0; i < kChannels; ++i) drawStrip(vg, i);
+    nvgRestore(vg);
+    // horizontal scroll indicator when the strips do not fit
+    const float viewW = w - kMasterW - 8, total = kChannels * (stripWidth() + kGap);
+    if (total > viewW + 1) {
+        const float tw = std::max(30.f, viewW * viewW / total), tx = scrollX_ / (total - viewW) * (viewW - tw);
+        nvgBeginPath(vg); nvgRect(vg, 0, h - 5, viewW, 5); nvgFillColor(vg, rgb(10, 12, 13)); nvgFill(vg);
+        scrollThumb(vg, tx, h - 5, tw, 5, false);
+    }
+    // master separator
+    const float sx = w - kMasterW - 5;
+    nvgBeginPath(vg); nvgRect(vg, sx, 0, 2, h); nvgFillColor(vg, rgb(0, 0, 0)); nvgFill(vg);
+    drawStrip(vg, kMaster);
+}
+
+void MixerView::drawStrip(NVGcontext* vg, int i)
+{
+    const StripLayout L = layout(i);
+    const Strip& s = strip(i);
+    const bool master = i == kMaster;
+    const bool sel = !master && State().channel == i;
+    const float x = L.all.x, sw = L.all.w;
+
+    metalPanel(vg, x, L.all.y, sw, L.all.h);
+    if (sel) {
+        nvgBeginPath(vg); nvgRect(vg, x + 1, L.head.y + 1, sw - 2, L.head.h - 2);
+        nvgFillPaint(vg, nvgLinearGradient(vg, 0, L.head.y, 0, L.head.y + L.head.h, rgb(81, 105, 127), rgb(60, 82, 102)));
+        nvgFill(vg);
+    }
+
+    // header: number + activity LED + preset name
+    char buf[48];
+    nvgFontFace(vg, kLabelFont); nvgFontSize(vg, 11); nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
+    if (master) shadowText(vg, x + 6, L.head.y + 10, "MASTER", text());
+    else {
+        std::snprintf(buf, sizeof buf, "%02d", i + 1);
+        shadowText(vg, x + 5, L.head.y + 10, buf, i == kDrumChannel ? rgb(226, 196, 110) : text());
+        ledDot(vg, x + sw - 9, L.head.y + 10, 3.5f, flash_[i] > 0);
+        nvgSave(vg);
+        nvgIntersectScissor(vg, x + 3, L.head.y, sw - 6, L.head.h);
+        nvgFontFace(vg, kMonoFont); nvgFontSize(vg, 10);
+        nvgFillColor(vg, sel ? text() : points());
+        nvgText(vg, x + 5, L.head.y + 25, presetName(i).c_str(), nullptr);
+        nvgRestore(vg);
+    }
+
+    // pan knob
+    const float kcx = x + sw / 2, kcy = L.knob.y + 17, kr = std::min(11.f, (sw - 12) / 2);
+    if (!master) {
+        const float pan = s.pan.load();
+        const float a0 = NVG_PI * .75f, a1 = NVG_PI * 2.25f, amid = NVG_PI * 1.5f;
+        const float a = amid + pan * (a1 - amid);
+        nvgBeginPath(vg); nvgArc(vg, kcx, kcy, kr + 3, a0, a1, NVG_CW);
+        nvgStrokeColor(vg, rgb(18, 21, 23)); nvgStrokeWidth(vg, 3); nvgStroke(vg);
+        if (std::fabs(pan) > .005f) {
+            nvgBeginPath(vg); nvgArc(vg, kcx, kcy, kr + 3, std::min(a, amid), std::max(a, amid), NVG_CW);
+            nvgStrokeColor(vg, led()); nvgStrokeWidth(vg, 2); nvgStroke(vg);
+        }
+        nvgBeginPath(vg); nvgCircle(vg, kcx, kcy, kr);
+        nvgFillPaint(vg, nvgLinearGradient(vg, kcx, kcy - kr, kcx, kcy + kr, rgb(130, 148, 154), rgb(54, 67, 73))); nvgFill(vg);
+        nvgStrokeColor(vg, rgb(26, 32, 36)); nvgStrokeWidth(vg, 1); nvgStroke(vg);
+        nvgBeginPath(vg); nvgMoveTo(vg, kcx + std::cos(a) * 3, kcy + std::sin(a) * 3); nvgLineTo(vg, kcx + std::cos(a) * (kr - 2), kcy + std::sin(a) * (kr - 2));
+        nvgStrokeColor(vg, text()); nvgStrokeWidth(vg, 2); nvgStroke(vg);
+        const int pv = int(std::lround(pan * 100));
+        if (pv == 0) std::snprintf(buf, sizeof buf, "C");
+        else std::snprintf(buf, sizeof buf, "%c%d", pv < 0 ? 'L' : 'R', std::abs(pv));
+        nvgFontFace(vg, kMonoFont); nvgFontSize(vg, 9); nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+        nvgFillColor(vg, text3()); nvgText(vg, kcx, L.knob.y + L.knob.h - 4, buf, nullptr);
+    } else {
+        nvgFontFace(vg, kMonoFont); nvgFontSize(vg, 10); nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+        nvgFillColor(vg, text3()); nvgText(vg, kcx, kcy, "STEREO", nullptr);
+    }
+
+    // mute / solo buttons
+    auto button = [&](const Rect& r, const char* label, bool on, NVGcolor onCol) {
+        if (r.w <= 0) return;
+        nvgBeginPath(vg); nvgRoundedRect(vg, r.x, r.y, r.w, r.h, 2);
+        nvgFillPaint(vg, on ? nvgLinearGradient(vg, 0, r.y, 0, r.y + r.h, onCol, nvgLerpRGBA(onCol, rgb(0, 0, 0), .4f))
+                            : nvgLinearGradient(vg, 0, r.y, 0, r.y + r.h, rgb(116, 134, 139), rgb(68, 83, 90)));
+        nvgFill(vg);
+        nvgStrokeColor(vg, rgb(26, 32, 36)); nvgStrokeWidth(vg, 1); nvgStroke(vg);
+        nvgFontFace(vg, kLabelFont); nvgFontSize(vg, 9); nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+        nvgFillColor(vg, text()); nvgText(vg, r.x + r.w / 2, r.y + r.h / 2 + .5f, label, nullptr);
+    };
+    button(L.mute, "M", s.mute.load(), rgb(200, 80, 60));
+    if (!master) button(L.solo, "S", s.solo.load(), rgb(220, 190, 70));
+
+    // fader track + scale
+    const Rect& F = L.fader;
+    const float top = F.y + 6, bot = F.y + F.h - 6;
+    nvgBeginPath(vg); nvgRect(vg, F.x + F.w / 2 - 2, top, 4, bot - top);
+    nvgFillColor(vg, rgb(10, 12, 13)); nvgFill(vg);
+    nvgFontFace(vg, kMonoFont); nvgFontSize(vg, 8); nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
+    for (float db : {6.f, 0.f, -6.f, -12.f, -24.f, -48.f}) {
+        const float yy = bot - GainToFader(std::pow(10.f, db / 20)) * (bot - top);
+        nvgBeginPath(vg); nvgMoveTo(vg, F.x, std::floor(yy) + .5f); nvgLineTo(vg, F.x + 4, std::floor(yy) + .5f);
+        nvgStrokeColor(vg, db == 0 ? points() : rgb(110, 125, 130)); nvgStrokeWidth(vg, 1); nvgStroke(vg);
+        if (sw >= 56) {
+            std::snprintf(buf, sizeof buf, "%+g", db);
+            nvgFillColor(vg, rgb(155, 164, 174, 160)); nvgText(vg, F.x + F.w - 2, yy, db == 0 ? "0" : buf, nullptr);
+        }
+    }
+    // fader cap
+    const float fp = GainToFader(s.gain.load());
+    const float cy = bot - fp * (bot - top);
+    const float cw = std::min(F.w, 22.f), ch = 12;
+    const float cx = F.x + F.w / 2 - cw / 2;
+    nvgBeginPath(vg); nvgRoundedRect(vg, cx, cy - ch / 2, cw, ch, 1.5f);
+    nvgFillPaint(vg, nvgLinearGradient(vg, 0, cy - ch / 2, 0, cy + ch / 2, rgb(212, 240, 200), rgb(143, 183, 132)));
+    nvgFill(vg);
+    nvgStrokeColor(vg, rgb(26, 32, 36)); nvgStrokeWidth(vg, 1); nvgStroke(vg);
+    nvgBeginPath(vg); nvgMoveTo(vg, cx + 2, std::floor(cy) + .5f); nvgLineTo(vg, cx + cw - 2, std::floor(cy) + .5f);
+    nvgStrokeColor(vg, rgb(30, 42, 34)); nvgStroke(vg);
+
+    // stereo meter
+    const Rect& M = L.meter;
+    const float mw = (M.w - 2) / 2;
+    for (int c = 0; c < 2; ++c) {
+        const float mx = M.x + c * (mw + 2);
+        nvgBeginPath(vg); nvgRect(vg, mx, top, mw, bot - top); nvgFillColor(vg, rgb(10, 12, 13)); nvgFill(vg);
+        const float v = shownPeak_[i][c];
+        if (v > 0.001f) {
+            const float yy = bot - v * (bot - top);
+            nvgSave(vg);
+            nvgIntersectScissor(vg, mx, yy, mw, bot - yy);
+            // green .. yellow (0 dB) .. red (+6 dB)
+            const float y0 = bot - GainToFader(1.f) * (bot - top);
+            nvgBeginPath(vg); nvgRect(vg, mx, top, mw, bot - top);
+            nvgFillPaint(vg, nvgLinearGradient(vg, 0, bot, 0, y0, rgb(40, 170, 30), rgb(200, 230, 60)));
+            nvgFill(vg);
+            nvgBeginPath(vg); nvgRect(vg, mx, top, mw, y0 - top);
+            nvgFillPaint(vg, nvgLinearGradient(vg, 0, y0, 0, top, rgb(240, 200, 60), rgb(255, 60, 40)));
+            nvgFill(vg);
+            nvgRestore(vg);
+        }
+        // segment lines
+        nvgBeginPath(vg);
+        for (float yy = bot - 3; yy > top; yy -= 3) { nvgMoveTo(vg, mx, std::floor(yy) + .5f); nvgLineTo(vg, mx + mw, std::floor(yy) + .5f); }
+        nvgStrokeColor(vg, rgb(10, 12, 13, 150)); nvgStrokeWidth(vg, 1); nvgStroke(vg);
+    }
+
+    // readout
+    const Rect& R = L.readout;
+    nvgBeginPath(vg); nvgRect(vg, R.x, R.y, R.w, R.h); nvgFillColor(vg, screen()); nvgFill(vg);
+    nvgStrokeColor(vg, rgb(0, 0, 0)); nvgStrokeWidth(vg, 1); nvgStroke(vg);
+    const float db = GainToDb(s.gain.load());
+    if (db < -90) std::snprintf(buf, sizeof buf, "-inf");
+    else std::snprintf(buf, sizeof buf, "%+.1f", std::fabs(db) < .05f ? 0.f : db);
+    nvgFontFace(vg, kMonoFont); nvgFontSize(vg, 11); nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+    nvgFillColor(vg, points()); nvgText(vg, R.x + R.w / 2, R.y + R.h / 2 + .5f, buf, nullptr);
+}
+
+/* ------------------------------------------------------------ input */
+
+void MixerView::ProcessDefaultAction(Rml::Event& e)
+{
+    NvgView::ProcessDefaultAction(e);
+    switch (e.GetId()) {
+    case Rml::EventId::Mousedown: {
+        if (e.GetParameter<int>("button", 0) != 0) break;
+        const Rml::Vector2f p = LocalMouse(e);
+        const int i = hitStrip(p);
+        if (i < 0) break;
+        const StripLayout L = layout(i);
+        Strip& s = strip(i);
+        if (i != kMaster && (L.head.hit(p) || L.readout.hit(p))) {
+            State().channel = i;
+            Midi().selectedChannel = i;
+        }
+        if (L.mute.hit(p)) s.mute = !s.mute.load();
+        else if (i != kMaster && L.solo.hit(p)) s.solo = !s.solo.load();
+        else if (i != kMaster && L.knob.hit(p)) { mode_ = Mode::Knob; dragStrip_ = i; dragY0_ = p.y; dragV0_ = s.pan.load(); }
+        else if (L.fader.hit(p) || L.meter.hit(p)) {
+            mode_ = Mode::Fader; dragStrip_ = i; dragY0_ = p.y;
+            const float fp = GainToFader(s.gain.load());
+            const float top = L.fader.y + 6, bot = L.fader.y + L.fader.h - 6;
+            const float capY = bot - fp * (bot - top);
+            if (std::fabs(p.y - capY) > 8) s.gain = FaderToGain(faderPosAt(L, p.y)); // jump, then drag
+            dragV0_ = GainToFader(s.gain.load());
+        }
+        MarkDirty();
+        break;
+    }
+    case Rml::EventId::Drag: {
+        if (mode_ == Mode::None || dragStrip_ < 0) break;
+        const Rml::Vector2f p = LocalMouse(e);
+        Strip& s = strip(dragStrip_);
+        const bool fine = e.GetParameter<int>("shift_key", 0) != 0;
+        const float dy = (dragY0_ - p.y) * (fine ? .2f : 1.f);
+        if (mode_ == Mode::Knob) s.pan = std::clamp(dragV0_ + dy / 80.f, -1.f, 1.f);
+        else {
+            const StripLayout L = layout(dragStrip_);
+            s.gain = FaderToGain(std::clamp(dragV0_ + dy / (L.fader.h - 12), 0.f, 1.f));
+        }
+        break;
+    }
+    case Rml::EventId::Dragend:
+    case Rml::EventId::Mouseup:
+        mode_ = Mode::None;
+        dragStrip_ = -1;
+        break;
+    case Rml::EventId::Dblclick: {
+        const Rml::Vector2f p = LocalMouse(e);
+        const int i = hitStrip(p);
+        if (i < 0) break;
+        const StripLayout L = layout(i);
+        if (i != kMaster && L.knob.hit(p)) strip(i).pan = 0.f;
+        else if (L.fader.hit(p) || L.meter.hit(p) || L.readout.hit(p)) strip(i).gain = 1.f;
+        break;
+    }
+    case Rml::EventId::Mousescroll: {
+        const Rml::Vector2f p = LocalMouse(e);
+        const float d = e.GetParameter<float>("wheel_delta_y", 0.f);
+        const int i = hitStrip(p);
+        if (i >= 0) {
+            const StripLayout L = layout(i);
+            Strip& s = strip(i);
+            if (i != kMaster && L.knob.hit(p)) s.pan = std::clamp(s.pan.load() - d * .05f, -1.f, 1.f);
+            else if (L.fader.hit(p) || L.meter.hit(p)) s.gain = FaderToGain(std::clamp(GainToFader(s.gain.load()) - d * .02f, 0.f, 1.f));
+            else { scrollX_ += d * 40; clampScroll(); MarkDirty(); }
+        } else { scrollX_ += d * 40; clampScroll(); MarkDirty(); }
+        e.StopPropagation();
+        break;
+    }
+    default: break;
+    }
+}
+
+} // namespace daw

@@ -1,0 +1,70 @@
+#pragma once
+// Song data model (UI thread). Times are in beats; 1 bar = 4 beats.
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace daw {
+
+struct Color { uint8_t r, g, b; };
+
+struct Note {
+    int id = 0;
+    int key = 60;        // MIDI key
+    double start = 0;    // beats, relative to the pattern start
+    double length = 1;   // beats
+    int velocity = 100;  // 1..127
+};
+
+// A pattern is a piece of MIDI for one rack channel.
+struct Pattern {
+    int id = 0;
+    std::string name;
+    Color color{183, 222, 167};
+    double length = 4; // beats; loops inside longer clips
+    int channel = 0;   // rack channel 0..15
+    std::vector<Note> notes;
+
+    Note* findNote(int id);
+};
+
+struct Clip {
+    int id = 0;
+    int track = 0;
+    int patternId = 0;
+    double start = 0;  // beats
+    double length = 4; // beats
+    bool muted = false;
+};
+
+struct Track {
+    std::string name;
+    Color color;
+    bool muted = false;
+};
+
+struct Song {
+    static constexpr int kTracks = 16;
+
+    std::vector<Pattern> patterns;
+    std::vector<Track> tracks;
+    std::vector<Clip> clips;
+    double bpm = 120.0;
+
+    Pattern* findPattern(int id);
+    Clip* findClip(int id);
+    double endBeat() const; // end of the last clip, rounded up to a bar (min 4 bars)
+    int newId() { return ++lastId; }
+    Pattern& addPattern(int channel); // new empty 1-bar pattern
+
+    static Song makeDemo();
+    bool save(const std::string& path) const;
+    bool load(const std::string& path);
+
+private:
+    int lastId = 1000;
+};
+
+extern const Color kPatternColors[8];
+
+} // namespace daw

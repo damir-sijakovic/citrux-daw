@@ -1,0 +1,178 @@
+<rml>
+<head>
+	<title>DS-DAW 2</title>
+	<link type="text/rcss" href="skale.rcss"/>
+</head>
+<body>
+
+<div id="topbar" class="metal">
+	<span class="logo">DS·DAW 2</span>
+	<div class="tbtn on" id="btn-sidebar" act="sidebar" title="Toggle browser (F8)"><icon kind="sidebar"/></div>
+	<div class="tsep"/>
+	<div class="tbtn" id="btn-play" act="play" title="Play / pause (Space)"><icon kind="play"/></div>
+	<div class="tbtn" id="btn-stop" act="stop" title="Stop"><icon kind="stop"/></div>
+	<div class="tbtn" id="btn-rec" act="rec" title="Record into the current pattern (Ctrl+R)"><icon kind="rec"/></div>
+	<div class="led" id="beat-led"/>
+	<div class="screen tdisp" id="time">001:01:000</div>
+	<div class="screen tdisp" id="tempo" act="tempo"><span id="bpm">120</span> BPM</div>
+	<div class="tbtn wide" id="btn-pat" act="mode:pat" title="Loop the current pattern"><span>Pat</span></div>
+	<div class="tbtn wide" id="btn-song" act="mode:song" title="Play the playlist"><span>Song</span></div>
+	<div class="tsep"/>
+	<div class="tbtn" act="sfopen" title="Set main SoundFont..."><icon kind="sf2"/></div>
+	<div class="screen tdisp" id="sf-name" act="sfopen" title="Main SoundFont (click to change)">-</div>
+	<div class="tsep"/>
+	<span class="tlabel">CH</span>
+	<div class="screen tdisp" id="ch-num">01</div>
+	<div class="arrows"><div class="abtn" act="ch:-">▲</div><div class="abtn" act="ch:+">▼</div></div>
+	<div class="screen tdisp" id="ch-preset">-</div>
+	<div class="tsep"/>
+	<div class="led" id="midi-led" title="MIDI input"/>
+	<span class="tlabel">MIDI</span>
+	<select id="midi-route" title="Follow: MIDI plays the selected channel. Multi: MIDI channel N plays rack channel N.">
+		<option value="follow" selected>Follow</option>
+		<option value="multi">Multi</option>
+	</select>
+	<div class="grow"/>
+	<div class="screen tstat" id="stat">-</div>
+	<div class="tbtn wide" act="panic" title="All sounds off (Esc)"><span>Panic</span></div>
+	<div class="tsep"/>
+	<div class="tbtn" id="btn-playlist" act="win:playlist" title="Playlist (F5)"><icon kind="playlist"/></div>
+	<div class="tbtn" id="btn-pianoroll" act="win:pianoroll" title="Piano roll (F7)"><icon kind="pianoroll"/></div>
+	<div class="tbtn" id="btn-channels" act="win:channels" title="Channel rack (F6)"><icon kind="channels"/></div>
+	<div class="tbtn" id="btn-keyboard" act="win:keyboard" title="Keyboard (F4)"><icon kind="keyboard"/></div>
+	<div class="tbtn" id="btn-mixer" act="win:mixer" title="Mixer (F9)"><icon kind="mixer"/></div>
+</div>
+
+<div id="main">
+	<!-- ======================= browser ======================= -->
+	<div id="browser" class="metal">
+		<div class="bhead">
+			<div class="btitle metal" id="browser-title">Browser - Presets</div>
+			<div class="btn sq" id="collapse-all" title="Collapse all">−</div>
+		</div>
+		<div id="tabs">
+			<div class="btn on" f="presets">Presets</div>
+			<div class="btn" f="files">SoundFonts</div>
+		</div>
+		<div class="bsearch screen"><input type="text" id="search"/></div>
+		<div id="tree" class="screen"></div>
+		<div class="bprev metal">
+			<div class="hdr"><div class="led on"/><span class="grow">MAIN SOUNDFONT</span></div>
+			<div class="irow"><span class="label">File</span><div class="val screen" id="i-file">-</div></div>
+			<div class="irow"><span class="label">Size</span><div class="val screen" id="i-size">-</div>
+				<span class="label">Pres</span><div class="val screen" id="i-presets">-</div></div>
+			<div class="irow"><span class="label">Dest</span><div class="val screen" id="i-dest">-</div></div>
+			<div class="irow"><span class="label">Out</span><div class="val screen" id="i-audio">-</div></div>
+		</div>
+	</div>
+
+	<!-- ======================= workspace ======================= -->
+	<div id="workspace">
+		<div class="win" id="win-playlist">
+			<div class="wt" act="move:playlist"><span class="wtitle">Playlist - Arrangement</span><div class="btn" act="close:playlist">×</div></div>
+			<div class="wb">
+				<div class="vtool metal">
+					<div class="btn sq on" act="tool:draw" title="Draw / move clips"><icon kind="draw"/></div>
+					<div class="btn sq" act="tool:erase" title="Delete clips"><icon kind="erase"/></div>
+					<div class="btn sq" act="tool:mute" title="Mute clips"><icon kind="mute"/></div>
+					<div class="tsep"/>
+					<span class="label">Pattern</span>
+					<select id="pl-pat" style="width: 150dp;"></select>
+					<span class="label">Snap</span>
+					<select id="pl-snap" style="width: 96dp;">
+						<option value="4">Bar</option>
+						<option value="1" selected>Beat</option>
+						<option value="0.5">1/2 beat</option>
+						<option value="0.25">1/4 beat</option>
+						<option value="0">None</option>
+					</select>
+					<div class="grow"/>
+					<span class="label">Zoom</span>
+					<div class="btn sq" act="zoom:out">−</div>
+					<div class="btn sq" act="zoom:in">+</div>
+				</div>
+				<playlist id="playlist"/>
+			</div>
+			<div class="rs" act="resize:playlist"/>
+		</div>
+
+		<div class="win" id="win-pianoroll">
+			<div class="wt" act="move:pianoroll"><span class="wtitle" id="pr-title">Piano roll</span><div class="btn" act="close:pianoroll">×</div></div>
+			<div class="wb">
+				<div class="vtool metal">
+					<div class="btn sq on" act="prtool:draw" title="Draw"><icon kind="draw"/></div>
+					<div class="btn sq" act="prtool:erase" title="Delete"><icon kind="erase"/></div>
+					<div class="tsep"/>
+					<span class="label">Pattern</span>
+					<select id="pr-pat" style="width: 130dp;"></select>
+					<div class="btn" act="patclone" title="Duplicate this pattern">Clone</div>
+					<div class="btn" act="patdel" title="Delete this pattern and its clips">Del</div>
+					<span class="label">Channel</span>
+					<select id="pr-ch" style="width: 170dp;"></select>
+					<span class="label">Snap</span>
+					<select id="pr-snap" style="width: 76dp;">
+						<option value="1">Beat</option>
+						<option value="0.5">1/8</option>
+						<option value="0.25" selected>1/16</option>
+						<option value="0.125">1/32</option>
+						<option value="0.3333333">1/8 T</option>
+						<option value="0.1666667">1/16 T</option>
+						<option value="0">None</option>
+					</select>
+					<span class="label">Bars</span>
+					<div class="vnum screen" id="pr-bars">4</div>
+					<div class="arrows"><div class="abtn" act="prbars:+">▲</div><div class="abtn" act="prbars:-">▼</div></div>
+					<div class="btn" act="quantize" title="Quantize the selection (or all notes) to the snap (Ctrl+Q)">Quant</div>
+					<div class="grow"/>
+					<div class="btn sq" act="przoom:out">−</div>
+					<div class="btn sq" act="przoom:in">+</div>
+				</div>
+				<pianoroll id="pianoroll"/>
+			</div>
+			<div class="rs" act="resize:pianoroll"/>
+		</div>
+
+		<div class="win" id="win-channels">
+			<div class="wt" act="move:channels"><span class="wtitle">Channel rack</span><div class="btn" act="close:channels">×</div></div>
+			<div class="wb">
+				<div class="vtool metal">
+					<span class="label">Instrument</span>
+					<select id="rack-preset"></select>
+					<div class="grow"/>
+					<div class="btn" act="resetrack" title="Load the default GM instruments">GM reset</div>
+				</div>
+				<div id="rack" class="screen"></div>
+			</div>
+			<div class="rs" act="resize:channels"/>
+		</div>
+
+		<div class="win" id="win-keyboard">
+			<div class="wt" act="move:keyboard"><span class="wtitle" id="kb-title">Keyboard</span><div class="btn" act="close:keyboard">×</div></div>
+			<div class="wb">
+				<div class="vtool metal">
+					<span class="label">Oct</span>
+					<div class="vnum screen" id="oct">4</div>
+					<div class="arrows"><div class="abtn" act="oct:+">▲</div><div class="abtn" act="oct:-">▼</div></div>
+					<span class="label">Vel</span>
+					<div class="vnum screen" id="vel">100</div>
+					<div class="arrows"><div class="abtn" act="vel:+">▲</div><div class="abtn" act="vel:-">▼</div></div>
+					<div class="tsep"/>
+					<span class="label" style="color: #d9d9d9;">Z S X D C V … / Q 2 W 3 E R …  ·  PgUp/PgDn octave  ·  Up/Down channel  ·  Left/Right instrument</span>
+					<div class="grow"/>
+					<div class="btn" id="btn-hold" act="hold" title="Sustain pedal (CC64)">Hold</div>
+				</div>
+				<keyboard id="keyboard"/>
+			</div>
+			<div class="rs" act="resize:keyboard"/>
+		</div>
+
+		<div class="win" id="win-mixer">
+			<div class="wt" act="move:mixer"><span class="wtitle">Mixer</span><div class="btn" act="close:mixer">×</div></div>
+			<div class="wb"><mixer id="mixer"/></div>
+			<div class="rs" act="resize:mixer"/>
+		</div>
+	</div>
+</div>
+
+</body>
+</rml>

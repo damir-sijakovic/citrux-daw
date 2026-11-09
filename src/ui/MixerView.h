@@ -1,0 +1,49 @@
+#pragma once
+#include "ui/NvgView.h"
+#include <string>
+
+namespace daw {
+
+struct Strip;
+
+// Mixer: one strip per rack channel (its own output) + the master bus.
+// Header click selects the channel; drag fader / pan knob; double-click resets.
+class MixerView : public NvgView {
+public:
+    explicit MixerView(const Rml::String& tag) : NvgView(tag) {}
+
+protected:
+    void Draw(NVGcontext* vg, float w, float h) override;
+    void Tick(double dt) override;
+    void ProcessDefaultAction(Rml::Event& event) override;
+
+private:
+    struct Rect {
+        float x = 0, y = 0, w = 0, h = 0;
+        bool hit(Rml::Vector2f p) const { return p.x >= x && p.x < x + w && p.y >= y && p.y < y + h; }
+    };
+    struct StripLayout { Rect all, head, knob, mute, solo, fader, meter, readout; };
+    static constexpr int kMaster = 16;
+
+    StripLayout layout(int i) const;
+    float stripWidth() const;
+    void clampScroll();
+    Strip& strip(int i);
+    int hitStrip(Rml::Vector2f p) const;
+    float faderPosAt(const StripLayout& L, float y) const;
+
+    void drawStrip(NVGcontext* vg, int i);
+
+    float scrollX_ = 0;
+    enum class Mode { None, Fader, Knob } mode_ = Mode::None;
+    int dragStrip_ = -1;
+    float dragY0_ = 0, dragV0_ = 0;
+
+    // change detection
+    float shownPeak_[17][2] = {};
+    unsigned lastNotes_[16] = {};
+    double flash_[16] = {};
+    std::string lastSig_;
+};
+
+} // namespace daw

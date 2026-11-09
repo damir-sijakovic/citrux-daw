@@ -1,0 +1,8 @@
+build/
+ds-daw2
+*.o
+*.d
+# large binary: >100 MB, keep outside git
+resources/soundfonts/*.sf2
+# Ableton analysis files
+*.asd

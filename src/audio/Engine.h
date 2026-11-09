@@ -1,0 +1,170 @@
+#pragma once
+// SoundFont engine: one main .sf2, 16 MIDI channels, one mixer strip per channel.
+//
+// Every channel has its own TinySoundFont instance (tsf_copy shares the sample data),
+// so each channel renders into its own buffer -> fader / pan / mute / solo / meter ->
+// master bus -> ALSA. UI and MIDI threads only push events; the audio thread applies
+// them at the start of each period.
+#include <array>
+#include <atomic>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <vector>
+
+struct tsf;
+struct _snd_pcm;
+
+namespace daw {
+
+constexpr int kChannels = 16;
+constexpr int kDrumChannel = 9; // MIDI channel 10
+
+struct Preset {
+    int bank = 0, program = 0;
+    std::string name;
+};
+
+// One mixer strip. Written by the UI, read by the audio thread (and the other way for meters).
+struct Strip {
+    std::atomic<float> gain{1.f};  // linear, 0..2 (+6 dB)
+    std::atomic<float> pan{0.f};   // -1..1
+    std::atomic<bool> mute{false}, solo{false};
+    std::atomic<float> peakL{0.f}, peakR{0.f}; // post-fader, decaying (audio thread)
+};
+
+// Compiled song for the sequencer: note-ons sorted by beat, plus the loop end.
+struct SeqNote {
+    double beat, length;
+    uint8_t ch, key, vel;
+};
+struct Sequence {
+    std::vector<SeqNote> notes;
+    double loopEnd = 16;
+};
+
+// A note played live (MIDI / keys / mouse) while recording.
+struct RecEvent {
+    bool on;
+    uint8_t ch, key, vel;
+    double beat; // song position when it happened
+};
+
+class Engine {
+public:
+    Engine();
+    ~Engine();
+
+    // Opens the audio device and starts the render thread (falls back to a silent
+    // clock-driven thread when no device is available, so everything else still works).
+    void StartDevice();
+    void StopDevice();
+
+    // Loads the main SoundFont (blocking) and swaps it in; channel programs are kept.
+    bool LoadSoundFont(const std::string& path, std::string& error);
+    const std::string& SoundFontPath() const { return sfPath_; }
+    const std::vector<Preset>& Presets() const { return presets_; } // UI thread only
+    const Preset* FindPreset(int bank, int program) const;
+
+    // Event API (any thread).
+    void NoteOn(int ch, int key, int vel, bool recordable = true);
+    void NoteOff(int ch, int key, bool recordable = true);
+    void Controller(int ch, int cc, int value);
+    void PitchBend(int ch, int value14); // 0..16383, center 8192
+    void SetProgram(int ch, int bank, int program);
+    void AllNotesOff(); // panic
+
+    // Channel state as applied by the audio thread (resolved after preset fallback).
+    int ChannelBank(int ch) const { return chBank_[ch].load(); }
+    int ChannelProgram(int ch) const { return chProgram_[ch].load(); }
+    // Velocity of each held key (0 = up) — for keyboard display.
+    int KeyVelocity(int ch, int key) const { return keys_[ch][key].load(std::memory_order_relaxed); }
+    // Incremented on every note-on of the channel (activity LEDs).
+    unsigned NoteCounter(int ch) const { return noteCount_[ch].load(std::memory_order_relaxed); }
+
+    // Sequencer / transport (any thread).
+    void SetSequence(std::shared_ptr<const Sequence> seq);
+    void Play();
+    void Pause();
+    void Stop();                  // pause + rewind
+    void Locate(double beat);
+    bool Playing() const { return playing_.load(); }
+    double Position() const { return position_.load(std::memory_order_relaxed); }
+    void SetBpm(double bpm) { bpm_ = bpm; }
+    double Bpm() const { return bpm_.load(); }
+    // Live notes are captured with their song position while recording and playing.
+    void SetRecording(bool on) { recording_ = on; }
+    bool Recording() const { return recording_.load(); }
+    void TakeRecorded(std::vector<RecEvent>& out);
+
+    Strip strip[kChannels];
+    Strip master;
+
+    bool AudioOk() const { return audioOk_; }
+    const std::string& AudioInfo() const { return audioInfo_; }
+    int SampleRate() const { return sampleRate_; }
+    int ActiveVoices() const { return voices_.load(std::memory_order_relaxed); }
+    float CpuLoad() const { return cpu_.load(std::memory_order_relaxed); } // 0..1 of the period
+
+private:
+    enum class Ev : uint8_t { NoteOn, NoteOff, CC, Bend, Program, Panic };
+    struct Event { Ev type; uint8_t ch; int a, b, c; };
+
+    void push(const Event& e);
+    void record(bool on, int ch, int key, int vel);
+    void sequence(int frames);
+    void seqNoteOn(const SeqNote& n, double offAt);
+    void seqAllOff();
+    void audioThread(::_snd_pcm* pcm, bool isFloat);
+    void render(float* out, int frames); // interleaved stereo
+    void apply(const Event& e);
+    void applyProgram(int ch, int bank, int program);
+    void setupInstance(tsf* t, int ch);
+
+    // synth (guarded by synthMutex_: audio thread while rendering, UI while swapping)
+    std::mutex synthMutex_;
+    std::array<tsf*, kChannels> synth_{};
+    std::string sfPath_;
+    std::vector<Preset> presets_;
+
+    // pending events
+    std::mutex queueMutex_;
+    std::vector<Event> queue_, work_;
+
+    std::atomic<int> chBank_[kChannels], chProgram_[kChannels];
+    std::atomic<int> wantBank_[kChannels], wantProgram_[kChannels]; // requested (re-applied on reload)
+    std::atomic<uint8_t> keys_[kChannels][128];
+    std::atomic<unsigned> noteCount_[kChannels];
+
+    std::thread thread_;
+    std::atomic<bool> running_{false};
+    bool audioOk_ = false;
+    std::string audioInfo_ = "NO AUDIO";
+    int sampleRate_ = 48000;
+    std::atomic<int> voices_{0};
+    std::atomic<float> cpu_{0.f};
+    std::vector<float> chBuf_;
+
+    // sequencer
+    std::mutex seqMutex_;
+    std::shared_ptr<const Sequence> seqNext_; // published by the UI
+    std::shared_ptr<const Sequence> seq_;     // audio thread
+    std::atomic<bool> playing_{false}, recording_{false};
+    std::atomic<double> position_{0}, bpm_{120};
+    std::atomic<double> seekTo_{-1};
+    double elapsed_ = 0; // monotonic beats, for note-offs across loops
+    struct Active { uint8_t ch, key; double offAt; };
+    std::vector<Active> active_;
+    std::mutex recMutex_;
+    std::vector<RecEvent> recorded_;
+};
+
+Engine& Audio();
+
+// Fader position (0..1) <-> linear gain. 0.8 = 0 dB, 1.0 = +6 dB.
+float FaderToGain(float pos);
+float GainToFader(float gain);
+float GainToDb(float gain);
+
+} // namespace daw

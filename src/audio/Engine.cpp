@@ -1,0 +1,432 @@
+#include "audio/Engine.h"
+#include <alsa/asoundlib.h>
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+
+#define TSF_IMPLEMENTATION
+#include "tsf.h"
+
+namespace daw {
+
+namespace {
+constexpr int kBlock = 128;          // frames rendered per inner block
+constexpr int kMaxVoicesPerCh = 64;  // preallocated, so note-ons never allocate
+constexpr float kFaderExp = 3.1063f; // 2 * 0.8^k == 1  ->  0 dB at 80 %
+
+// GM-ish starting rack
+constexpr int kDefaultProgram[kChannels] = {0, 33, 48, 25, 81, 89, 61, 73, 4, 0, 11, 19, 56, 40, 29, 95};
+} // namespace
+
+float FaderToGain(float pos) { return pos <= 0 ? 0.f : 2.f * std::pow(std::clamp(pos, 0.f, 1.f), kFaderExp); }
+float GainToFader(float gain) { return gain <= 0 ? 0.f : std::clamp(std::pow(gain / 2.f, 1.f / kFaderExp), 0.f, 1.f); }
+float GainToDb(float gain) { return gain <= 1e-6f ? -120.f : 20.f * std::log10(gain); }
+
+Engine& Audio()
+{
+    static Engine e;
+    return e;
+}
+
+Engine::Engine()
+{
+    for (int c = 0; c < kChannels; ++c) {
+        wantBank_[c] = c == kDrumChannel ? 128 : 0;
+        wantProgram_[c] = kDefaultProgram[c];
+        chBank_[c] = wantBank_[c].load();
+        chProgram_[c] = wantProgram_[c].load();
+        noteCount_[c] = 0;
+        for (auto& k : keys_[c]) k = 0;
+    }
+    master.gain = 0.8f;
+    queue_.reserve(1024);
+    active_.reserve(2048);
+    work_.reserve(1024);
+}
+
+Engine::~Engine()
+{
+    StopDevice();
+    for (tsf*& t : synth_) { if (t) tsf_close(t); t = nullptr; }
+}
+
+/* ------------------------------------------------------------ soundfont */
+
+void Engine::setupInstance(tsf* t, int ch)
+{
+    tsf_set_output(t, TSF_STEREO_INTERLEAVED, sampleRate_, 0.f);
+    tsf_set_max_voices(t, kMaxVoicesPerCh);
+    // allocates the channel table up to ch, so audio-thread calls never allocate
+    tsf_channel_set_pitchrange(t, ch, 2.f);
+}
+
+bool Engine::LoadSoundFont(const std::string& path, std::string& error)
+{
+    tsf* base = tsf_load_filename(path.c_str());
+    if (!base) { error = "cannot load SoundFont: " + path; return false; }
+
+    std::array<tsf*, kChannels> fresh{};
+    fresh[0] = base;
+    for (int c = 1; c < kChannels; ++c) fresh[c] = tsf_copy(base);
+    for (int c = 0; c < kChannels; ++c) setupInstance(fresh[c], c);
+
+    std::vector<Preset> list;
+    const int n = tsf_get_presetcount(base);
+    list.reserve(n);
+    for (int i = 0; i < n; ++i) {
+        Preset p;
+        p.bank = base->presets[i].bank;
+        p.program = base->presets[i].preset;
+        p.name = tsf_get_presetname(base, i);
+        list.push_back(p);
+    }
+    std::sort(list.begin(), list.end(), [](const Preset& a, const Preset& b) {
+        return a.bank != b.bank ? a.bank < b.bank : a.program < b.program;
+    });
+
+    std::array<tsf*, kChannels> old;
+    {
+        std::lock_guard<std::mutex> lock(synthMutex_);
+        old = synth_;
+        synth_ = fresh;
+        for (int c = 0; c < kChannels; ++c) {
+            std::fill(std::begin(keys_[c]), std::end(keys_[c]), 0);
+            applyProgram(c, wantBank_[c], wantProgram_[c]);
+        }
+    }
+    for (tsf* t : old)
+        if (t) tsf_close(t);
+    presets_ = std::move(list);
+    sfPath_ = path;
+    return true;
+}
+
+const Preset* Engine::FindPreset(int bank, int program) const
+{
+    for (const Preset& p : presets_)
+        if (p.bank == bank && p.program == program) return &p;
+    return nullptr;
+}
+
+// Audio thread (or UI thread while holding synthMutex_).
+void Engine::applyProgram(int ch, int bank, int program)
+{
+    tsf* t = synth_[ch];
+    if (!t) return;
+    bool ok = tsf_channel_set_bank_preset(t, ch, bank, program);
+    if (!ok && bank >= 128) ok = tsf_channel_set_bank_preset(t, ch, 128, 0);
+    if (!ok) ok = tsf_channel_set_bank_preset(t, ch, 0, program);
+    if (!ok) ok = tsf_channel_set_presetindex(t, ch, 0);
+    chBank_[ch] = tsf_channel_get_preset_bank(t, ch);
+    chProgram_[ch] = tsf_channel_get_preset_number(t, ch);
+}
+
+/* ------------------------------------------------------------ events */
+
+void Engine::push(const Event& e)
+{
+    std::lock_guard<std::mutex> lock(queueMutex_);
+    queue_.push_back(e);
+}
+
+void Engine::NoteOn(int ch, int key, int vel, bool recordable)
+{
+    if (vel <= 0) { NoteOff(ch, key, recordable); return; }
+    push({Ev::NoteOn, uint8_t(ch & 15), key & 127, std::min(vel, 127), 0});
+    if (recordable) record(true, ch, key, vel);
+}
+void Engine::NoteOff(int ch, int key, bool recordable)
+{
+    push({Ev::NoteOff, uint8_t(ch & 15), key & 127, 0, 0});
+    if (recordable) record(false, ch, key, 0);
+}
+
+void Engine::record(bool on, int ch, int key, int vel)
+{
+    if (!recording_ || !playing_) return;
+    std::lock_guard<std::mutex> lock(recMutex_);
+    recorded_.push_back({on, uint8_t(ch & 15), uint8_t(key & 127), uint8_t(std::clamp(vel, 0, 127)), position_.load()});
+}
+
+void Engine::TakeRecorded(std::vector<RecEvent>& out)
+{
+    std::lock_guard<std::mutex> lock(recMutex_);
+    out.insert(out.end(), recorded_.begin(), recorded_.end());
+    recorded_.clear();
+}
+
+/* ------------------------------------------------------------ sequencer */
+
+void Engine::SetSequence(std::shared_ptr<const Sequence> seq)
+{
+    std::lock_guard<std::mutex> lock(seqMutex_);
+    seqNext_ = std::move(seq);
+}
+
+void Engine::Play() { playing_ = true; }
+void Engine::Pause() { playing_ = false; }
+void Engine::Stop() { playing_ = false; Locate(0); }
+void Engine::Locate(double beat) { seekTo_ = std::max(0.0, beat); position_ = std::max(0.0, beat); }
+
+// audio thread, synthMutex_ held
+void Engine::seqNoteOn(const SeqNote& n, double offAt)
+{
+    tsf* t = synth_[n.ch];
+    for (size_t i = 0; i < active_.size(); ++i) // retrigger: end the previous note on that key first
+        if (active_[i].ch == n.ch && active_[i].key == n.key) {
+            if (t) tsf_channel_note_off(t, n.ch, n.key);
+            active_[i] = active_.back();
+            active_.pop_back();
+            break;
+        }
+    if (t) tsf_channel_note_on(t, n.ch, n.key, n.vel / 127.f);
+    keys_[n.ch][n.key] = n.vel;
+    noteCount_[n.ch].fetch_add(1, std::memory_order_relaxed);
+    if (active_.size() < active_.capacity()) active_.push_back({n.ch, n.key, offAt});
+}
+
+void Engine::seqAllOff()
+{
+    for (const Active& a : active_) {
+        if (synth_[a.ch]) tsf_channel_note_off(synth_[a.ch], a.ch, a.key);
+        keys_[a.ch][a.key] = 0;
+    }
+    active_.clear();
+}
+
+void Engine::sequence(int frames)
+{
+    {
+        std::unique_lock<std::mutex> lock(seqMutex_, std::try_to_lock);
+        if (lock.owns_lock() && seqNext_) seq_ = std::move(seqNext_);
+    }
+    const double seek = seekTo_.exchange(-1);
+    double pos = seek >= 0 ? seek : position_.load(std::memory_order_relaxed);
+    if (seek >= 0) seqAllOff();
+    if (!playing_.load(std::memory_order_relaxed)) {
+        if (!active_.empty()) seqAllOff();
+        return;
+    }
+    if (!seq_) return;
+    const double loopEnd = std::max(0.25, seq_->loopEnd);
+    if (pos >= loopEnd) pos = std::fmod(pos, loopEnd);
+    const double dt = frames * bpm_.load(std::memory_order_relaxed) / 60.0 / sampleRate_;
+
+    // note-offs that fall in this block
+    for (size_t i = 0; i < active_.size();) {
+        if (active_[i].offAt < elapsed_ + dt) {
+            if (synth_[active_[i].ch]) tsf_channel_note_off(synth_[active_[i].ch], active_[i].ch, active_[i].key);
+            keys_[active_[i].ch][active_[i].key] = 0;
+            active_[i] = active_.back();
+            active_.pop_back();
+        } else ++i;
+    }
+    // note-ons in [pos, pos + dt), wrapping at the loop end
+    const auto& notes = seq_->notes;
+    auto fire = [&](double a, double b, double elapsedAtA) {
+        auto it = std::lower_bound(notes.begin(), notes.end(), a, [](const SeqNote& n, double v) { return n.beat < v; });
+        for (; it != notes.end() && it->beat < b; ++it) seqNoteOn(*it, elapsedAtA + (it->beat - a) + it->length);
+    };
+    if (pos + dt < loopEnd) {
+        fire(pos, pos + dt, elapsed_);
+        pos += dt;
+    } else {
+        fire(pos, loopEnd, elapsed_);
+        const double rest = pos + dt - loopEnd;
+        fire(0, rest, elapsed_ + (loopEnd - pos));
+        pos = rest;
+    }
+    elapsed_ += dt;
+    position_.store(pos, std::memory_order_relaxed);
+}
+void Engine::Controller(int ch, int cc, int value) { push({Ev::CC, uint8_t(ch & 15), cc & 127, value & 127, 0}); }
+void Engine::PitchBend(int ch, int value14) { push({Ev::Bend, uint8_t(ch & 15), std::clamp(value14, 0, 16383), 0, 0}); }
+void Engine::AllNotesOff() { push({Ev::Panic, 0, 0, 0, 0}); }
+
+void Engine::SetProgram(int ch, int bank, int program)
+{
+    ch &= 15;
+    wantBank_[ch] = bank;
+    wantProgram_[ch] = program;
+    push({Ev::Program, uint8_t(ch), bank, program & 127, 0});
+}
+
+void Engine::apply(const Event& e)
+{
+    const int ch = e.ch;
+    tsf* t = synth_[ch];
+    switch (e.type) {
+    case Ev::NoteOn:
+        if (t) tsf_channel_note_on(t, ch, e.a, e.b / 127.f);
+        keys_[ch][e.a] = uint8_t(e.b);
+        noteCount_[ch].fetch_add(1, std::memory_order_relaxed);
+        break;
+    case Ev::NoteOff:
+        if (t) tsf_channel_note_off(t, ch, e.a);
+        keys_[ch][e.a] = 0;
+        break;
+    case Ev::CC:
+        if (t && e.a != 0 && e.a != 32) tsf_channel_midi_control(t, ch, e.a, e.b); // bank select handled by the caller
+        if (e.a == 120 || e.a == 123) std::fill(std::begin(keys_[ch]), std::end(keys_[ch]), 0);
+        break;
+    case Ev::Bend:
+        if (t) tsf_channel_set_pitchwheel(t, ch, e.a);
+        break;
+    case Ev::Program:
+        applyProgram(ch, e.a, e.b);
+        break;
+    case Ev::Panic:
+        active_.clear();
+        for (int c = 0; c < kChannels; ++c) {
+            if (synth_[c]) { tsf_channel_sounds_off_all(synth_[c], c); tsf_channel_set_sustain(synth_[c], c, 0); }
+            std::fill(std::begin(keys_[c]), std::end(keys_[c]), 0);
+        }
+        break;
+    }
+}
+
+/* ------------------------------------------------------------ render */
+
+void Engine::render(float* out, int frames)
+{
+    std::memset(out, 0, sizeof(float) * 2 * frames);
+    {
+        std::lock_guard<std::mutex> lock(queueMutex_);
+        work_.swap(queue_);
+    }
+    std::lock_guard<std::mutex> lock(synthMutex_);
+    for (const Event& e : work_) apply(e);
+    work_.clear();
+    sequence(frames);
+
+    bool anySolo = false;
+    for (const Strip& s : strip) anySolo |= s.solo.load(std::memory_order_relaxed);
+
+    const float decay = std::exp(-3.0f * frames / float(sampleRate_)); // ~ -26 dB/s meter fall
+    int voices = 0;
+    if (chBuf_.size() < size_t(frames) * 2) chBuf_.resize(size_t(frames) * 2);
+
+    for (int c = 0; c < kChannels; ++c) {
+        Strip& s = strip[c];
+        tsf* t = synth_[c];
+        float pkL = 0, pkR = 0;
+        if (t && tsf_active_voice_count(t) > 0) {
+            voices += tsf_active_voice_count(t);
+            tsf_render_float(t, chBuf_.data(), frames, 0);
+            const bool audible = !s.mute.load(std::memory_order_relaxed) && (!anySolo || s.solo.load(std::memory_order_relaxed));
+            const float g = s.gain.load(std::memory_order_relaxed);
+            const float p = s.pan.load(std::memory_order_relaxed);
+            // balance law: center = unity, hard side = +3 dB on that side
+            const float gl = g * std::min(1.f, 1.f - p) * (p < 0 ? 1.f + .41f * -p : 1.f);
+            const float gr = g * std::min(1.f, 1.f + p) * (p > 0 ? 1.f + .41f * p : 1.f);
+            for (int i = 0; i < frames; ++i) {
+                const float l = chBuf_[2 * i] * gl, r = chBuf_[2 * i + 1] * gr;
+                pkL = std::max(pkL, std::fabs(l));
+                pkR = std::max(pkR, std::fabs(r));
+                if (audible) { out[2 * i] += l; out[2 * i + 1] += r; }
+            }
+            if (!audible) pkL = pkR = 0; // a muted strip shows no output
+        }
+        s.peakL.store(std::max(pkL, s.peakL.load(std::memory_order_relaxed) * decay), std::memory_order_relaxed);
+        s.peakR.store(std::max(pkR, s.peakR.load(std::memory_order_relaxed) * decay), std::memory_order_relaxed);
+    }
+
+    const float mg = master.gain.load(std::memory_order_relaxed);
+    const bool mMute = master.mute.load(std::memory_order_relaxed);
+    float pkL = 0, pkR = 0;
+    for (int i = 0; i < frames * 2; i += 2) {
+        float l = mMute ? 0.f : out[i] * mg, r = mMute ? 0.f : out[i + 1] * mg;
+        pkL = std::max(pkL, std::fabs(l));
+        pkR = std::max(pkR, std::fabs(r));
+        out[i] = std::clamp(l, -1.f, 1.f);
+        out[i + 1] = std::clamp(r, -1.f, 1.f);
+    }
+    master.peakL.store(std::max(pkL, master.peakL.load(std::memory_order_relaxed) * decay), std::memory_order_relaxed);
+    master.peakR.store(std::max(pkR, master.peakR.load(std::memory_order_relaxed) * decay), std::memory_order_relaxed);
+    voices_.store(voices, std::memory_order_relaxed);
+}
+
+/* ------------------------------------------------------------ device */
+
+void Engine::StartDevice()
+{
+    if (running_) return;
+    snd_pcm_t* pcm = nullptr;
+    bool isFloat = true;
+    const unsigned latencyUs = 20000;
+    if (snd_pcm_open(&pcm, "default", SND_PCM_STREAM_PLAYBACK, 0) == 0) {
+        if (snd_pcm_set_params(pcm, SND_PCM_FORMAT_FLOAT_LE, SND_PCM_ACCESS_RW_INTERLEAVED, 2, unsigned(sampleRate_), 1, latencyUs) < 0) {
+            isFloat = false;
+            if (snd_pcm_set_params(pcm, SND_PCM_FORMAT_S16_LE, SND_PCM_ACCESS_RW_INTERLEAVED, 2, unsigned(sampleRate_), 1, latencyUs) < 0) {
+                snd_pcm_close(pcm);
+                pcm = nullptr;
+            }
+        }
+    }
+    if (pcm) {
+        snd_pcm_uframes_t buffer = 0, period = 0;
+        snd_pcm_get_params(pcm, &buffer, &period);
+        char b[96];
+        std::snprintf(b, sizeof b, "ALSA %d Hz %s %.1f ms", sampleRate_, isFloat ? "F32" : "S16", 1000.0 * buffer / sampleRate_);
+        audioInfo_ = b;
+        audioOk_ = true;
+    } else {
+        audioInfo_ = "NO AUDIO DEVICE";
+        std::fprintf(stderr, "audio: no ALSA playback device, running silent\n");
+    }
+    running_ = true;
+    thread_ = std::thread([this, pcm, isFloat] { audioThread(pcm, isFloat); });
+}
+
+void Engine::StopDevice()
+{
+    if (!running_) return;
+    running_ = false;
+    if (thread_.joinable()) thread_.join();
+}
+
+void Engine::audioThread(snd_pcm_t* pcm, bool isFloat)
+{
+    std::vector<float> out(kBlock * 2);
+    std::vector<int16_t> out16(kBlock * 2);
+    auto next = std::chrono::steady_clock::now();
+    const auto blockDur = std::chrono::nanoseconds(int64_t(1e9 * kBlock / sampleRate_));
+    while (running_) {
+        const auto t0 = std::chrono::steady_clock::now();
+        render(out.data(), kBlock);
+        const double used = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+        cpu_.store(float(cpu_.load() * .9 + .1 * used * sampleRate_ / kBlock), std::memory_order_relaxed);
+
+        if (!pcm) { // silent: keep the clock so meters/events behave
+            next += blockDur;
+            std::this_thread::sleep_until(next);
+            continue;
+        }
+        const void* data = out.data();
+        if (!isFloat) {
+            for (int i = 0; i < kBlock * 2; ++i) out16[i] = int16_t(std::lround(out[i] * 32767.f));
+            data = out16.data();
+        }
+        snd_pcm_sframes_t left = kBlock;
+        const char* p = static_cast<const char*>(data);
+        const size_t frameBytes = isFloat ? 8 : 4;
+        while (left > 0 && running_) {
+            snd_pcm_sframes_t n = snd_pcm_writei(pcm, p, snd_pcm_uframes_t(left));
+            if (n < 0) {
+                n = snd_pcm_recover(pcm, int(n), 1);
+                if (n < 0) { std::fprintf(stderr, "audio: %s\n", snd_strerror(int(n))); break; }
+                continue;
+            }
+            left -= n;
+            p += size_t(n) * frameBytes;
+        }
+    }
+    if (pcm) {
+        snd_pcm_drop(pcm);
+        snd_pcm_close(pcm);
+    }
+}
+
+} // namespace daw

@@ -1,0 +1,350 @@
+// DS-DAW 2 — SoundFont channel rack + mixer.
+// GLFW window, RmlUi (chrome) + nanovg (keyboard, mixer), TinySoundFont + ALSA (audio, MIDI in).
+//
+//   ds-daw2 [main.sf2] [--screenshot out.png] [--frames N] [--size WxH] [--open channels,keyboard,mixer]
+//           [--notes 60,64,67]   (debug: hold these notes on the selected channel)
+//           [--play]             (start the transport)
+#define GLFW_INCLUDE_NONE
+#include "ui/Nvg.h"
+#include "RmlUi_Platform_GLFW.h"
+#include "RmlUi_Renderer_GL3.h"
+#include "AppState.h"
+#include "audio/Engine.h"
+#include "audio/MidiIn.h"
+#include "ui/BrowserPanel.h"
+#include "ui/IconView.h"
+#include "ui/KeyboardView.h"
+#include "ui/MixerView.h"
+#include "ui/PianoRollView.h"
+#include "ui/PlaylistView.h"
+#include "ui/RackPanel.h"
+#include "ui/Theme.h"
+#include "ui/WindowManager.h"
+#include <GLFW/glfw3.h>
+#include <RmlUi/Core.h>
+#include <RmlUi/Debugger.h>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <map>
+#include <memory>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#include "stb_image_write.h"
+
+namespace {
+
+// Project root (holds assets/ and resources/): $DSDAW_ROOT, the executable's folder and
+// its parents, the working directory, then the path the binary was built in.
+std::string findRoot()
+{
+    namespace fs = std::filesystem;
+    const auto ok = [](const fs::path& p) { std::error_code ec; return fs::exists(p / "assets/ui/main.rml", ec); };
+    std::vector<fs::path> candidates;
+    if (const char* env = std::getenv("DSDAW_ROOT")) candidates.emplace_back(env);
+    std::error_code ec;
+    const fs::path exe = fs::read_symlink("/proc/self/exe", ec);
+    if (!ec)
+        for (fs::path p = exe.parent_path(); !p.empty() && p != p.root_path(); p = p.parent_path()) candidates.push_back(p);
+    candidates.push_back(fs::current_path(ec));
+    candidates.emplace_back(DSDAW_ROOT_DIR);
+    for (const auto& c : candidates)
+        if (ok(c)) return c.string();
+    return DSDAW_ROOT_DIR;
+}
+
+// GL3 renderer that leaves textures owned by nanovg views alone.
+class UiRenderer : public RenderInterface_GL3 {
+public:
+    void ReleaseTexture(Rml::TextureHandle handle) override
+    {
+        if (daw::NvgView::IsViewTexture(handle)) return;
+        RenderInterface_GL3::ReleaseTexture(handle);
+    }
+};
+
+struct App {
+    GLFWwindow* window = nullptr;
+    Rml::Context* context = nullptr;
+    UiRenderer* renderer = nullptr;
+    daw::WindowManager wm;
+    daw::BrowserPanel browser;
+    daw::RackPanel rack;
+    int glfwMods = 0;
+    std::map<int, std::pair<int, int>> heldKeys; // glfw key -> (channel, note)
+} app;
+
+// Tracker-style computer keyboard: two rows = two octaves from the base octave.
+int noteForKey(int key)
+{
+    static const std::pair<int, int> map[] = {
+        {GLFW_KEY_Z, 0}, {GLFW_KEY_S, 1}, {GLFW_KEY_X, 2}, {GLFW_KEY_D, 3}, {GLFW_KEY_C, 4}, {GLFW_KEY_V, 5},
+        {GLFW_KEY_G, 6}, {GLFW_KEY_B, 7}, {GLFW_KEY_H, 8}, {GLFW_KEY_N, 9}, {GLFW_KEY_J, 10}, {GLFW_KEY_M, 11},
+        {GLFW_KEY_COMMA, 12}, {GLFW_KEY_L, 13}, {GLFW_KEY_PERIOD, 14}, {GLFW_KEY_SEMICOLON, 15}, {GLFW_KEY_SLASH, 16},
+        {GLFW_KEY_Q, 12}, {GLFW_KEY_2, 13}, {GLFW_KEY_W, 14}, {GLFW_KEY_3, 15}, {GLFW_KEY_E, 16}, {GLFW_KEY_R, 17},
+        {GLFW_KEY_5, 18}, {GLFW_KEY_T, 19}, {GLFW_KEY_6, 20}, {GLFW_KEY_Y, 21}, {GLFW_KEY_7, 22}, {GLFW_KEY_U, 23},
+        {GLFW_KEY_I, 24}, {GLFW_KEY_9, 25}, {GLFW_KEY_O, 26}, {GLFW_KEY_0, 27}, {GLFW_KEY_P, 28},
+    };
+    for (const auto& [k, n] : map)
+        if (k == key) return n;
+    return -1;
+}
+
+bool textFocused()
+{
+    Rml::Element* f = app.context ? app.context->GetFocusElement() : nullptr;
+    return f && f->GetTagName() == "input";
+}
+
+// Returns true if the key was used as a note key.
+bool handleNoteKey(int key, int action, int mods)
+{
+    if (action == GLFW_RELEASE) {
+        auto it = app.heldKeys.find(key);
+        if (it == app.heldKeys.end()) return false;
+        daw::Audio().NoteOff(it->second.first, it->second.second);
+        app.heldKeys.erase(it);
+        return true;
+    }
+    if (mods & (GLFW_MOD_CONTROL | GLFW_MOD_ALT | GLFW_MOD_SUPER) || textFocused()) return false;
+    const int off = noteForKey(key);
+    if (off < 0) return false;
+    if (action == GLFW_REPEAT || app.heldKeys.count(key)) return true;
+    const daw::AppState& st = daw::State();
+    const int note = (st.octave + 1) * 12 + off;
+    if (note > 127) return true;
+    app.heldKeys[key] = {st.channel, note};
+    daw::Audio().NoteOn(st.channel, note, st.velocity);
+    return true;
+}
+
+void setupCallbacks(GLFWwindow* w)
+{
+    glfwSetKeyCallback(w, [](GLFWwindow*, int key, int, int action, int mods) {
+        app.glfwMods = mods;
+        if (handleNoteKey(key, action, mods)) return;
+        if (action == GLFW_PRESS || action == GLFW_REPEAT) {
+            const Rml::Input::KeyIdentifier k = RmlGLFW::ConvertKey(key);
+            if (k == Rml::Input::KI_F12 && action == GLFW_PRESS) { Rml::Debugger::SetVisible(!Rml::Debugger::IsVisible()); return; }
+            if (app.wm.OnKey(k, RmlGLFW::ConvertKeyModifiers(mods))) return;
+        }
+        RmlGLFW::ProcessKeyCallback(app.context, key, action, mods);
+    });
+    glfwSetCharCallback(w, [](GLFWwindow*, unsigned int cp) {
+        if (textFocused()) RmlGLFW::ProcessCharCallback(app.context, cp);
+    });
+    glfwSetCursorEnterCallback(w, [](GLFWwindow*, int entered) { RmlGLFW::ProcessCursorEnterCallback(app.context, entered); });
+    glfwSetCursorPosCallback(w, [](GLFWwindow* win, double x, double y) { RmlGLFW::ProcessCursorPosCallback(app.context, win, x, y, app.glfwMods); });
+    glfwSetMouseButtonCallback(w, [](GLFWwindow*, int button, int action, int mods) {
+        app.glfwMods = mods;
+        RmlGLFW::ProcessMouseButtonCallback(app.context, button, action, mods);
+    });
+    glfwSetScrollCallback(w, [](GLFWwindow*, double, double y) { RmlGLFW::ProcessScrollCallback(app.context, y, app.glfwMods); });
+    glfwSetFramebufferSizeCallback(w, [](GLFWwindow*, int width, int height) {
+        app.renderer->SetViewport(width, height);
+        RmlGLFW::ProcessFramebufferSizeCallback(app.context, width, height);
+    });
+    glfwSetDropCallback(w, [](GLFWwindow*, int count, const char** paths) {
+        for (int i = 0; i < count; ++i) {
+            std::string p = paths[i], ext = std::filesystem::path(p).extension().string();
+            for (char& c : ext) c = char(std::tolower(static_cast<unsigned char>(c)));
+            if (ext == ".sf2") { daw::State().pendingSf = p; break; }
+        }
+    });
+    glfwSetWindowContentScaleCallback(w, [](GLFWwindow*, float xs, float) { RmlGLFW::ProcessContentScaleCallback(app.context, xs); });
+}
+
+bool saveScreenshot(const std::string& path, int w, int h)
+{
+    std::vector<unsigned char> px(size_t(w) * h * 4), flipped(px.size());
+    glPixelStorei(GL_PACK_ALIGNMENT, 1);
+    glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
+    for (int y = 0; y < h; ++y) std::memcpy(&flipped[size_t(y) * w * 4], &px[size_t(h - 1 - y) * w * 4], size_t(w) * 4);
+    for (size_t i = 3; i < flipped.size(); i += 4) flipped[i] = 255;
+    return stbi_write_png(path.c_str(), w, h, 4, flipped.data(), w * 4) != 0;
+}
+
+bool loadSoundFont(const std::string& path)
+{
+    std::string err;
+    daw::AppState& st = daw::State();
+    if (!daw::Audio().LoadSoundFont(path, err)) {
+        std::fprintf(stderr, "%s\n", err.c_str());
+        st.status.clear();
+        return false;
+    }
+    std::printf("soundfont: %s (%zu presets)\n", path.c_str(), daw::Audio().Presets().size());
+    ++st.sfRevision;
+    st.status.clear();
+    glfwSetWindowTitle(app.window, ("DS-DAW 2 - " + std::filesystem::path(path).filename().string()).c_str());
+    return true;
+}
+
+} // namespace
+
+int main(int argc, char** argv)
+{
+    daw::AppState& st = daw::State();
+    st.root = findRoot();
+
+    bool autoPlay = false;
+    std::string screenshot, openList = "playlist,channels,pianoroll", sfArg, debugNotes;
+    int frames = 0, winW = 1440, winH = 900;
+    for (int i = 1; i < argc; ++i) {
+        const std::string a = argv[i];
+        if (a == "--screenshot" && i + 1 < argc) screenshot = argv[++i];
+        else if (a == "--frames" && i + 1 < argc) frames = std::atoi(argv[++i]);
+        else if (a == "--open" && i + 1 < argc) openList = argv[++i];
+        else if (a == "--size" && i + 1 < argc) std::sscanf(argv[++i], "%dx%d", &winW, &winH);
+        else if (a == "--notes" && i + 1 < argc) debugNotes = argv[++i];
+        else if (a == "--play") autoPlay = true;
+        else if (a.rfind("--", 0) != 0) sfArg = a;
+    }
+    if (!screenshot.empty() && frames <= 0) frames = 30;
+
+    // ---------------------------------------------------------------- audio
+    daw::LoadSession();
+    daw::Audio().StartDevice();
+    daw::Midi().Start();
+    std::string sfPath = sfArg;
+    if (sfPath.empty()) sfPath = daw::SessionSoundFont();
+    if (sfPath.empty() || !std::filesystem::exists(sfPath)) sfPath = st.root + "/resources/soundfonts/FluidR3_GM.sf2";
+
+    // ---------------------------------------------------------------- window
+    glfwSetErrorCallback([](int code, const char* msg) { std::fprintf(stderr, "GLFW error %d: %s\n", code, msg); });
+    if (!glfwInit()) return 1;
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
+    glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+    glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GLFW_TRUE);
+    glfwWindowHint(GLFW_SCALE_TO_MONITOR, GLFW_TRUE);
+    glfwWindowHint(GLFW_STENCIL_BITS, 8);
+    if (!screenshot.empty()) glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
+
+    app.window = glfwCreateWindow(winW, winH, "DS-DAW 2", nullptr, nullptr);
+    if (!app.window) { glfwTerminate(); return 1; }
+    glfwMakeContextCurrent(app.window);
+    glfwSwapInterval(1);
+    glfwSetInputMode(app.window, GLFW_LOCK_KEY_MODS, GLFW_TRUE);
+
+    Rml::String glMessage;
+    if (!RmlGL3::Initialize(&glMessage)) { std::fprintf(stderr, "OpenGL init failed\n"); return 1; }
+    std::printf("%s | %s\n", glMessage.c_str(), daw::Audio().AudioInfo().c_str());
+
+    auto systemOwner = std::make_unique<SystemInterface_GLFW>(app.window);
+    auto rendererOwner = std::make_unique<UiRenderer>();
+    UiRenderer& renderer = *rendererOwner;
+    if (!renderer) { std::fprintf(stderr, "RmlUi GL3 renderer failed\n"); return 1; }
+    app.renderer = &renderer;
+
+    int fbW, fbH;
+    float dpr = 1.f;
+    glfwGetFramebufferSize(app.window, &fbW, &fbH);
+    glfwGetWindowContentScale(app.window, &dpr, nullptr);
+    renderer.SetViewport(fbW, fbH);
+
+    Rml::SetSystemInterface(systemOwner.get());
+    Rml::SetRenderInterface(&renderer);
+    Rml::Initialise();
+
+    const std::string jb = st.root + "/resources/fonts/JetBrainsMono-2.304/fonts/ttf/";
+    const std::string roboto = st.root + "/resources/fonts/Roboto/static/";
+    Rml::LoadFontFace(roboto + "Roboto-Regular.ttf", true);
+    Rml::LoadFontFace(roboto + "Roboto-Bold.ttf");
+    Rml::LoadFontFace(jb + "JetBrainsMono-Regular.ttf");
+    Rml::LoadFontFace(jb + "JetBrainsMono-Bold.ttf");
+
+    Rml::ElementInstancerGeneric<daw::KeyboardView> keyboardInstancer;
+    Rml::ElementInstancerGeneric<daw::MixerView> mixerInstancer;
+    Rml::ElementInstancerGeneric<daw::IconView> iconInstancer;
+    Rml::ElementInstancerGeneric<daw::PlaylistView> playlistInstancer;
+    Rml::ElementInstancerGeneric<daw::PianoRollView> pianoRollInstancer;
+    Rml::Factory::RegisterElementInstancer("playlist", &playlistInstancer);
+    Rml::Factory::RegisterElementInstancer("pianoroll", &pianoRollInstancer);
+    Rml::Factory::RegisterElementInstancer("keyboard", &keyboardInstancer);
+    Rml::Factory::RegisterElementInstancer("mixer", &mixerInstancer);
+    Rml::Factory::RegisterElementInstancer("icon", &iconInstancer);
+
+    app.context = Rml::CreateContext("main", Rml::Vector2i(fbW, fbH));
+    app.context->SetDensityIndependentPixelRatio(dpr);
+    Rml::Debugger::Initialise(app.context);
+
+    NVGcontext* vg = nvgCreateGL3(NVG_ANTIALIAS | NVG_STENCIL_STROKES);
+    if (!vg) { std::fprintf(stderr, "nanovg init failed\n"); return 1; }
+    nvgCreateFont(vg, daw::theme::kLabelFont, (roboto + "Roboto-Bold.ttf").c_str());
+    nvgCreateFont(vg, daw::theme::kMonoFont, (jb + "JetBrainsMono-Regular.ttf").c_str());
+
+    Rml::ElementDocument* doc = app.context->LoadDocument(st.root + "/assets/ui/main.rml");
+    if (!doc) { std::fprintf(stderr, "failed to load main.rml\n"); return 1; }
+    doc->Show();
+    app.wm.Attach(doc);
+    app.browser.Attach(doc);
+    app.rack.Attach(doc);
+    setupCallbacks(app.window);
+
+    loadSoundFont(sfPath);
+
+    app.context->Update();
+    std::stringstream ss(openList);
+    for (std::string id; std::getline(ss, id, ',');)
+        if (!id.empty()) app.wm.ShowWindow(id, true);
+
+    if (!debugNotes.empty()) {
+        std::stringstream ns(debugNotes);
+        for (std::string n; std::getline(ns, n, ',');) daw::Audio().NoteOn(st.channel, std::atoi(n.c_str()), st.velocity);
+    }
+
+    if (autoPlay) daw::Audio().Play();
+
+    std::string loadingSf; // two-step load so "LOADING" is drawn before the blocking load
+    double last = glfwGetTime();
+    for (int frame = 0; !glfwWindowShouldClose(app.window); ++frame) {
+        glfwPollEvents();
+        const double now = glfwGetTime(), dt = now - last;
+        last = now;
+
+        if (!loadingSf.empty()) { loadSoundFont(loadingSf); loadingSf.clear(); }
+        else if (!st.pendingSf.empty()) {
+            loadingSf = st.pendingSf;
+            st.pendingSf.clear();
+            st.status = "LOADING " + std::filesystem::path(loadingSf).filename().string() + "...";
+        }
+
+        app.wm.Update(dt);
+        app.rack.Update(dt);
+        app.browser.Update();
+        app.context->Update();
+        daw::NvgView::RenderAll(vg, dt);
+
+        renderer.Clear();
+        renderer.BeginFrame();
+        app.context->Render();
+        renderer.EndFrame();
+
+        if (!screenshot.empty() && frame + 1 >= frames) {
+            glfwGetFramebufferSize(app.window, &fbW, &fbH);
+            const bool ok = saveScreenshot(screenshot, fbW, fbH);
+            std::printf("screenshot %s: %s\n", ok ? "saved" : "FAILED", screenshot.c_str());
+            break;
+        }
+        glfwSwapBuffers(app.window);
+    }
+
+    if (screenshot.empty()) daw::SaveSession();
+    daw::Midi().Stop();
+    daw::Audio().StopDevice();
+
+    doc->Close();
+    Rml::Shutdown();
+    nvgDeleteGL3(vg);
+    rendererOwner.reset();
+    RmlGL3::Shutdown();
+    systemOwner.reset();
+    glfwDestroyWindow(app.window);
+    glfwTerminate();
+    return 0;
+}
