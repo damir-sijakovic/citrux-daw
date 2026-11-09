@@ -142,8 +142,15 @@ void WindowManager::ToggleSidebar()
     if (auto* btn = doc_->GetElementById("btn-sidebar")) btn->SetClass("on", hidden);
 }
 
+void WindowManager::StepChannel(int delta)
+{
+    // 00 (master) sits above channel 01
+    SelectChannel((State().master ? -1 : State().channel) + delta);
+}
+
 void WindowManager::SelectChannel(int ch)
 {
+    if (ch < 0) { State().selectMaster(); return; }
     ch = std::clamp(ch, 0, kChannels - 1);
     if (hold_ && ch != State().channel) { // the sustain pedal follows the selected channel
         Audio().Controller(State().channel, 64, 0);
@@ -345,8 +352,8 @@ bool WindowManager::OnKey(Rml::Input::KeyIdentifier key, int modifiers)
     case KI_ESCAPE: ShowMenu(false); Audio().AllNotesOff(); return !typing;
     case KI_PRIOR: SetOctave(State().octave + 1); return true;
     case KI_NEXT: SetOctave(State().octave - 1); return true;
-    case KI_UP: if (typing) return false; if (ctrl && pr) pr->Transpose(modifiers & KM_SHIFT ? 12 : 1); else SelectChannel(State().channel - 1); return true;
-    case KI_DOWN: if (typing) return false; if (ctrl && pr) pr->Transpose(modifiers & KM_SHIFT ? -12 : -1); else SelectChannel(State().channel + 1); return true;
+    case KI_UP: if (typing) return false; if (ctrl && pr) pr->Transpose(modifiers & KM_SHIFT ? 12 : 1); else StepChannel(-1); return true;
+    case KI_DOWN: if (typing) return false; if (ctrl && pr) pr->Transpose(modifiers & KM_SHIFT ? -12 : -1); else StepChannel(1); return true;
     case KI_LEFT: if (typing) return false; RackPanel::StepProgram(State().channel, -1); return true;
     case KI_RIGHT: if (typing) return false; RackPanel::StepProgram(State().channel, 1); return true;
     case KI_DELETE: if (typing || !pr) return false; pr->DeleteSelected(); return true;
@@ -405,10 +412,10 @@ void WindowManager::Update(double dt)
     char b[128];
     const std::string& sf = eng.SoundFontPath();
     setText("sf-name", !st.status.empty() ? st.status : sf.empty() ? "no SoundFont" : std::filesystem::path(sf).filename().string());
-    std::snprintf(b, sizeof b, "%02d", st.channel + 1);
+    std::snprintf(b, sizeof b, "%02d", st.master ? 0 : st.channel + 1);
     setText("ch-num", b);
     const std::string chName = eng.ChannelName(st.channel);
-    setText("ch-preset", chName);
+    setText("ch-preset", st.master ? "MASTER" : chName);
     setText("oct", std::to_string(st.octave));
     setText("vel", std::to_string(st.velocity));
     std::snprintf(b, sizeof b, "Keyboard - CH %02d - %s", st.channel + 1, chName.c_str());
@@ -498,7 +505,7 @@ void WindowManager::ProcessEvent(Rml::Event& e)
         else if (verb == "mode") SetSongMode(arg == "song");
         else if (verb == "sfopen") OpenSoundFontDialog();
         else if (verb == "panic") Audio().AllNotesOff();
-        else if (verb == "ch") SelectChannel(st.channel + (arg == "+" ? 1 : -1));
+        else if (verb == "ch") StepChannel(arg == "+" ? 1 : -1);
         else if (verb == "oct") SetOctave(st.octave + (arg == "+" ? 1 : -1));
         else if (verb == "vel" && !arg.empty()) st.velocity = std::clamp(st.velocity + (arg == "+" ? 5 : -5), 1, 127);
         else if (verb == "hold") {
@@ -577,7 +584,7 @@ void WindowManager::ProcessEvent(Rml::Event& e)
             e.StopPropagation();
         } else if (t->GetId() == "vel") { st.velocity = std::clamp(st.velocity + d * 5, 1, 127); e.StopPropagation(); }
         else if (t->GetId() == "oct") { SetOctave(st.octave + d); e.StopPropagation(); }
-        else if (t->GetId() == "ch-num" || t->GetId() == "ch-preset") { SelectChannel(st.channel - d); e.StopPropagation(); }
+        else if (t->GetId() == "ch-num" || t->GetId() == "ch-preset") { StepChannel(-d); e.StopPropagation(); }
         break;
     }
 

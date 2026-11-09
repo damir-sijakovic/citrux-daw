@@ -47,6 +47,7 @@ public:
     float Get(int i) const { return p_[i].load(std::memory_order_relaxed); }
     void Set(int i, float v);    // clamped to the parameter range
     void ResetParams();          // all parameters to their defaults
+    virtual std::string Status() const { return {}; } // live readout for the UI (e.g. gain reduction)
 
     std::atomic<bool> bypass{false};
 

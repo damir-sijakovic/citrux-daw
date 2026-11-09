@@ -33,9 +33,17 @@ It is built with plain `make`, with no CMake.
   The left column lists the available effects (click = add after the selected one), the middle is the
   channel's chain in processing order (▲▼ move, BYP / LED = bypass, × remove, up to 8), and the right
   shows the options of the selected effect (drag or mouse wheel, Shift = fine, double-click the name =
-  default). The chain runs before the channel's fader and pan.
+  default). The chain runs before the channel's fader and pan. Strips with effects show **FX** in the mixer.
+  - **Channel 00 = master.** Step above channel 01 (↑, the CH arrows or the wheel) or click the
+    MASTER strip header in the mixer: the Effects window then edits the master bus chain, which runs
+    before the master fader. Notes keep playing the last instrument channel.
   - **Echo**: time (ms) or tempo sync (1/16 … 1 bar), feedback, wet level, damp (high cut on the
     repeats), ping-pong. The dry signal always passes.
+  - **Filter**: low-pass, high-pass, band-pass or notch; cutoff, resonance (state-variable filter).
+  - **Reverb**: size, damp, width, pre-delay, wet, dry (Freeverb).
+  - **Compressor**: threshold, ratio, attack, release, knee, makeup, mix (parallel compression);
+    shows the gain reduction.
+  - **Distortion**: soft / hard clip, fuzz, wavefold; drive, tone, output, mix.
 * **Play with MIDI notes.**
   - MIDI input uses the ALSA sequencer. It connects to every MIDI source by itself, including
     devices you plug in later.
@@ -71,7 +79,7 @@ The session (SoundFont, programs, samples + sampler settings, effects, mixer) is
 | Del, Ctrl+A, Ctrl+Q | piano roll: delete, select all, quantize |
 | Ctrl+↑/↓ (+Shift) | piano roll: transpose selection by a semitone (octave) |
 | F8 | browser |
-| ↑ / ↓ | select channel |
+| ↑ / ↓ | select channel (above 01 is 00 = master) |
 | Piano roll mouse | drag on empty = new note, drag a note = move (edge = resize), right click = delete, Ctrl+drag = box select, Ctrl+wheel = zoom, Alt+wheel = row height |
 | ← / → | previous / next instrument |
 | PgUp / PgDn | octave |
@@ -86,7 +94,8 @@ The session (SoundFont, programs, samples + sampler settings, effects, mixer) is
     src/AppState.*          UI state, session file, song -> sequence compiler
     src/audio/Engine.*      SoundFont engine, sequencer, per-channel mixer, ALSA output
     src/audio/Sampler.*     WAV loader + per-channel sampler voices
-    src/audio/Effects.*     insert effect framework (parameters, registry) + Echo
+    src/audio/Effects.*     insert effect framework (parameters, registry) + Echo, Filter,
+                            Reverb, Compressor, Distortion
     src/audio/MidiIn.*      ALSA sequencer MIDI input
     src/ui/                 WindowManager, BrowserPanel, RackPanel, PlaylistView, PianoRollView,
                             KeyboardView, MixerView, EffectsPanel, NvgView

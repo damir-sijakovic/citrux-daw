@@ -23,6 +23,7 @@ namespace daw {
 
 constexpr int kChannels = 32;
 constexpr int kDrumChannel = 9; // MIDI channel 10
+constexpr int kMasterFx = kChannels; // effect chain index of the master bus ("channel 00")
 
 struct Preset {
     int bank = 0, program = 0;
@@ -87,10 +88,11 @@ public:
     std::string ChannelName(int ch) const; // sample name or preset name ("---" if none)
     SamplerParams sampler[kChannels];
 
-    // Insert effects per channel, run before the fader (UI thread). The UI thread is the only
-    // one that changes a chain, so it may read chains without locking.
+    // Insert effects per channel, run before the fader; chain kMasterFx runs on the master bus
+    // before the master fader (UI thread). The UI thread is the only one that changes a chain,
+    // so it may read chains without locking.
     static constexpr int kMaxFx = 8;
-    int FxCount(int ch) const { return ch >= 0 && ch < kChannels ? int(fx_[ch].size()) : 0; }
+    int FxCount(int ch) const { return ch >= 0 && ch <= kMasterFx ? int(fx_[ch].size()) : 0; }
     Effect* Fx(int ch, int i) const { return i >= 0 && i < FxCount(ch) ? fx_[ch][i].get() : nullptr; }
     Effect* AddFx(int ch, const std::string& type, int at = -1); // at = insert position (-1 = end); nullptr if full/unknown
     void RemoveFx(int ch, int i);
@@ -154,7 +156,7 @@ private:
     std::vector<Preset> presets_;
     std::array<Sampler, kChannels> samplers_;                   // audio side, guarded by synthMutex_
     std::shared_ptr<const SampleData> uiSample_[kChannels];     // UI side copy
-    std::vector<std::unique_ptr<Effect>> fx_[kChannels];         // changed under synthMutex_
+    std::vector<std::unique_ptr<Effect>> fx_[kChannels + 1];     // + master; changed under synthMutex_
     int fxRev_ = 0;
 
     // pending events

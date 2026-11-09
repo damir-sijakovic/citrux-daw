@@ -27,7 +27,8 @@ public:
     void ToggleWindow(const std::string& id);
     void ShowWindow(const std::string& id, bool show);
     void ToggleSidebar();
-    void SelectChannel(int ch);
+    void SelectChannel(int ch); // ch < 0 selects the master ("00")
+    void StepChannel(int delta);
     void SetOctave(int oct);
     void OpenSoundFontDialog(); // async zenity file chooser
 

@@ -94,7 +94,8 @@ void MixerView::Tick(double dt)
         else if (flash_[c] > 0) { flash_[c] -= dt; if (flash_[c] <= 0) dirty = true; }
     }
     // controls / names
-    std::string sig = std::to_string(State().channel) + "|" + std::to_string(State().sfRevision);
+    std::string sig = std::to_string(State().channel) + (State().master ? "M" : "") + "|" + std::to_string(State().sfRevision) + "|" +
+                      std::to_string(Audio().FxRevision());
     for (int i = 0; i <= kChannels; ++i) {
         const Strip& s = strip(i);
         char b[64];
@@ -134,7 +135,7 @@ void MixerView::drawStrip(NVGcontext* vg, int i)
     const StripLayout L = layout(i);
     const Strip& s = strip(i);
     const bool master = i == kMaster;
-    const bool sel = !master && State().channel == i;
+    const bool sel = master ? State().master : !State().master && State().channel == i;
     const float x = L.all.x, sw = L.all.w;
 
     metalPanel(vg, x, L.all.y, sw, L.all.h);
@@ -153,10 +154,17 @@ void MixerView::drawStrip(NVGcontext* vg, int i)
         shadowText(vg, x + 5, L.head.y + 10, buf, i == kDrumChannel ? rgb(226, 196, 110) : text());
         ledDot(vg, x + sw - 9, L.head.y + 10, 3.5f, flash_[i] > 0);
         nvgSave(vg);
-        nvgIntersectScissor(vg, x + 3, L.head.y, sw - 6, L.head.h);
+        nvgIntersectScissor(vg, x + 3, L.head.y, sw - (Audio().FxCount(i) > 0 ? 18 : 6), L.head.h); // room for the FX badge
         nvgFontFace(vg, kMonoFont); nvgFontSize(vg, 10);
         nvgFillColor(vg, sel ? text() : points());
         nvgText(vg, x + 5, L.head.y + 25, presetName(i).c_str(), nullptr);
+        nvgRestore(vg);
+    }
+    if (Audio().FxCount(master ? kMasterFx : i) > 0) { // effects on this strip
+        nvgSave(vg);
+        nvgFontFace(vg, kLabelFont); nvgFontSize(vg, 8); nvgTextAlign(vg, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE);
+        nvgFillColor(vg, rgb(226, 196, 110));
+        nvgText(vg, x + sw - 4, L.head.y + (master ? 10 : 25), "FX", nullptr);
         nvgRestore(vg);
     }
 
@@ -279,9 +287,9 @@ void MixerView::ProcessDefaultAction(Rml::Event& e)
         if (i < 0) break;
         const StripLayout L = layout(i);
         Strip& s = strip(i);
-        if (i != kMaster && (L.head.hit(p) || L.readout.hit(p))) {
-            State().channel = i;
-            Midi().selectedChannel = i;
+        if (L.head.hit(p) || L.readout.hit(p)) { // master strip = "channel 00" (effects go to the master bus)
+            if (i == kMaster) State().selectMaster();
+            else State().selectChannel(i);
         }
         if (L.mute.hit(p)) s.mute = !s.mute.load();
         else if (i != kMaster && L.solo.hit(p)) s.solo = !s.solo.load();

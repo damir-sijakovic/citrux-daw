@@ -21,6 +21,7 @@ constexpr float kFaderExp = 3.1063f; // 2 * 0.8^k == 1  ->  0 dB at 80 %
 constexpr int kDefaultProgram[kChannels] = {0, 33, 48, 25, 81, 89, 61, 73, 4, 0, 11, 19, 56, 40, 29, 95,
                                             1, 5, 16, 24, 27, 32, 38, 42, 50, 52, 57, 65, 71, 80, 88, 98};
 bool validCh(int ch) { return ch >= 0 && ch < kChannels; }
+bool validFx(int ch) { return ch >= 0 && ch <= kMasterFx; }
 } // namespace
 
 int DefaultProgram(int ch) { return validCh(ch) ? kDefaultProgram[ch] : 0; }
@@ -162,7 +163,7 @@ void Engine::ClearSample(int ch)
 
 Effect* Engine::AddFx(int ch, const std::string& type, int at)
 {
-    if (!validCh(ch) || int(fx_[ch].size()) >= kMaxFx) return nullptr;
+    if (!validFx(ch) || int(fx_[ch].size()) >= kMaxFx) return nullptr;
     std::unique_ptr<Effect> fx = MakeEffect(type);
     if (!fx) return nullptr;
     fx->Prepare(sampleRate_); // allocates its buffers here, on the UI thread
@@ -456,6 +457,9 @@ void Engine::render(float* out, int frames)
         s.peakL.store(std::max(pkL, s.peakL.load(std::memory_order_relaxed) * decay), std::memory_order_relaxed);
         s.peakR.store(std::max(pkR, s.peakR.load(std::memory_order_relaxed) * decay), std::memory_order_relaxed);
     }
+
+    for (const auto& fx : fx_[kMasterFx])
+        if (!fx->bypass.load(std::memory_order_relaxed)) fx->Process(out, frames, fxCtx);
 
     const float mg = master.gain.load(std::memory_order_relaxed);
     const bool mMute = master.mute.load(std::memory_order_relaxed);

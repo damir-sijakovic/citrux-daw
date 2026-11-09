@@ -28,8 +28,8 @@ private:
     int& sel(); // selected index in the current channel's chain
 
     Rml::ElementDocument* doc_ = nullptr;
-    int sel_[kChannels];
-    std::string sig_;
+    int sel_[kChannels + 1]; // + master
+    std::string sig_, status_;
     std::vector<std::string> shownVals_; // value text cache per parameter
     std::vector<int> shownDis_;
     bool syncing_ = false;

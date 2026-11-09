@@ -37,6 +37,7 @@ std::string FormatParam(const ParamInfo& p, float v)
     const std::string unit = p.unit;
     if (unit == "Hz" && v >= 1000) std::snprintf(b, sizeof b, "%.1f kHz", v / 1000);
     else if (unit == "ms" && v >= 1000) std::snprintf(b, sizeof b, "%.2f s", v / 1000);
+    else if (unit == ":1") std::snprintf(b, sizeof b, "%.1f:1", v);
     else if (std::fabs(v) >= 100 || unit == "%") std::snprintf(b, sizeof b, "%.0f %s", v, p.unit);
     else if (std::fabs(v) >= 10) std::snprintf(b, sizeof b, "%.1f %s", v, p.unit);
     else std::snprintf(b, sizeof b, "%.2f %s", v, p.unit);
@@ -140,6 +141,303 @@ private:
     float lpL_ = 0, lpR_ = 0;
 };
 
+constexpr float kPi = 3.14159265f;
+float dbToGain(float db) { return std::pow(10.f, db / 20.f); }
+// one-pole coefficient for a time constant in seconds
+float smoothCoef(float seconds, int rate) { return 1.f - std::exp(-1.f / std::max(1.f, seconds * rate)); }
+
+/* ------------------------------------------------------------ filter */
+
+// State-variable filter (trapezoidal, stable when the cutoff moves). Cutoff glides in the
+// log domain so sweeping it does not zipper.
+class Filter : public Effect {
+public:
+    enum { kType, kCutoff, kReso };
+
+    const char* TypeId() const override { return "filter"; }
+    const char* Name() const override { return "Filter"; }
+    const std::vector<ParamInfo>& Params() const override
+    {
+        using K = ParamInfo::Kind;
+        static const std::vector<ParamInfo> ps = {
+            {"Type", K::Choice, 0, 3, 0, "", {"Low-pass", "High-pass", "Band-pass", "Notch"}},
+            {"Cutoff", K::Log, 20, 20000, 2000, "Hz"},
+            {"Resonance", K::Linear, 0, 100, 20, "%"},
+        };
+        return ps;
+    }
+    void Prepare(int rate) override
+    {
+        rate_ = rate;
+        for (auto& st : s_) st[0] = st[1] = 0;
+        logCut_ = -1;
+    }
+    void Process(float* lr, int frames, const FxContext&) override
+    {
+        const int type = int(Get(kType));
+        const float target = std::log2(std::min(Get(kCutoff), rate_ * .45f));
+        if (logCut_ < 0) logCut_ = target;
+        const float q = .707f * std::pow(25.f, Get(kReso) / 100.f); // 0.7 .. 17.7
+        const float k = 1.f / q, glide = smoothCoef(.02f, rate_);
+        float a1 = 0, a2 = 0, a3 = 0;
+        for (int i = 0; i < frames; ++i) {
+            if ((i & 7) == 0) { // coefficients every 8 frames
+                logCut_ += (target - logCut_) * (1.f - std::pow(1.f - glide, 8.f));
+                const float g = std::tan(kPi * std::exp2(logCut_) / rate_);
+                a1 = 1.f / (1.f + g * (g + k));
+                a2 = g * a1;
+                a3 = g * a2;
+            }
+            for (int c = 0; c < 2; ++c) {
+                float& ic1 = s_[c][0];
+                float& ic2 = s_[c][1];
+                const float v0 = lr[2 * i + c];
+                const float v3 = v0 - ic2;
+                const float v1 = a1 * ic1 + a2 * v3;
+                const float v2 = ic2 + a2 * ic1 + a3 * v3;
+                ic1 = 2 * v1 - ic1;
+                ic2 = 2 * v2 - ic2;
+                const float low = v2, band = v1, high = v0 - k * v1 - v2;
+                lr[2 * i + c] = type == 0 ? low : type == 1 ? high : type == 2 ? band * k : low + high;
+            }
+        }
+    }
+
+private:
+    int rate_ = 48000;
+    float s_[2][2] = {};
+    float logCut_ = -1;
+};
+
+/* ------------------------------------------------------------ reverb */
+
+// Freeverb (Jezar): 8 parallel damped combs + 4 series allpasses per side, with pre-delay.
+class Reverb : public Effect {
+public:
+    enum { kSize, kDamp, kWidth, kPreDelay, kWet, kDry };
+
+    const char* TypeId() const override { return "reverb"; }
+    const char* Name() const override { return "Reverb"; }
+    const std::vector<ParamInfo>& Params() const override
+    {
+        using K = ParamInfo::Kind;
+        static const std::vector<ParamInfo> ps = {
+            {"Size", K::Linear, 0, 100, 60, "%"},
+            {"Damp", K::Linear, 0, 100, 40, "%"},
+            {"Width", K::Linear, 0, 100, 100, "%"},
+            {"Pre-delay", K::Linear, 0, 200, 10, "ms"},
+            {"Wet", K::Linear, 0, 100, 25, "%"},
+            {"Dry", K::Linear, 0, 100, 100, "%"},
+        };
+        return ps;
+    }
+    void Prepare(int rate) override
+    {
+        rate_ = rate;
+        static const int combs[8] = {1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617};
+        static const int alls[4] = {556, 441, 341, 225};
+        const double sc = rate / 44100.0;
+        for (int c = 0; c < 2; ++c) {
+            const int spread = c ? 23 : 0;
+            for (int i = 0; i < 8; ++i) comb_[c][i].init(int((combs[i] + spread) * sc));
+            for (int i = 0; i < 4; ++i) all_[c][i].init(int((alls[i] + spread) * sc));
+        }
+        pre_.assign(size_t(rate * .2) + 2, 0.f);
+        preW_ = 0;
+        wet_ = dry_ = -1;
+    }
+    void Process(float* lr, int frames, const FxContext&) override
+    {
+        const float fb = Get(kSize) / 100.f * .28f + .7f;
+        const float damp = Get(kDamp) / 100.f * .4f;
+        const float width = Get(kWidth) / 100.f;
+        const float wetT = Get(kWet) / 100.f * 3.f, dryT = Get(kDry) / 100.f;
+        if (wet_ < 0) { wet_ = wetT; dry_ = dryT; }
+        const float glide = smoothCoef(.02f, rate_);
+        const size_t preN = pre_.size();
+        const size_t delay = std::min(preN - 1, size_t(Get(kPreDelay) / 1000.f * rate_));
+        for (int i = 0; i < frames; ++i) {
+            wet_ += (wetT - wet_) * glide;
+            dry_ += (dryT - dry_) * glide;
+            const float inL = lr[2 * i], inR = lr[2 * i + 1];
+            pre_[preW_] = (inL + inR) * .015f;
+            const float in = pre_[(preW_ + preN - delay) % preN];
+            preW_ = (preW_ + 1) % preN;
+            float out[2];
+            for (int c = 0; c < 2; ++c) {
+                float acc = 0;
+                for (auto& cb : comb_[c]) acc += cb.process(in, fb, damp);
+                for (auto& ap : all_[c]) acc = ap.process(acc);
+                out[c] = acc;
+            }
+            const float w1 = wet_ * (width / 2 + .5f), w2 = wet_ * ((1 - width) / 2);
+            lr[2 * i] = out[0] * w1 + out[1] * w2 + inL * dry_;
+            lr[2 * i + 1] = out[1] * w1 + out[0] * w2 + inR * dry_;
+        }
+    }
+
+private:
+    struct Comb {
+        std::vector<float> buf;
+        size_t idx = 0;
+        float store = 0;
+        void init(int n) { buf.assign(size_t(std::max(n, 1)), 0.f); idx = 0; store = 0; }
+        float process(float in, float fb, float damp)
+        {
+            const float out = buf[idx];
+            store = out * (1 - damp) + store * damp;
+            buf[idx] = in + store * fb;
+            if (++idx >= buf.size()) idx = 0;
+            return out;
+        }
+    };
+    struct Allpass {
+        std::vector<float> buf;
+        size_t idx = 0;
+        void init(int n) { buf.assign(size_t(std::max(n, 1)), 0.f); idx = 0; }
+        float process(float in)
+        {
+            const float b = buf[idx];
+            buf[idx] = in + b * .5f;
+            if (++idx >= buf.size()) idx = 0;
+            return b - in;
+        }
+    };
+    int rate_ = 48000;
+    Comb comb_[2][8];
+    Allpass all_[2][4];
+    std::vector<float> pre_;
+    size_t preW_ = 0;
+    float wet_ = -1, dry_ = -1;
+};
+
+/* ------------------------------------------------------------ compressor */
+
+// Feed-forward peak compressor, stereo linked, soft knee, gain smoothing in dB.
+// Mix < 100 % gives parallel compression.
+class Compressor : public Effect {
+public:
+    enum { kThreshold, kRatio, kAttack, kRelease, kKnee, kMakeup, kMix };
+
+    const char* TypeId() const override { return "compressor"; }
+    const char* Name() const override { return "Compressor"; }
+    const std::vector<ParamInfo>& Params() const override
+    {
+        using K = ParamInfo::Kind;
+        static const std::vector<ParamInfo> ps = {
+            {"Threshold", K::Linear, -60, 0, -18, "dB"},
+            {"Ratio", K::Log, 1, 20, 4, ":1"},
+            {"Attack", K::Log, .1f, 100, 10, "ms"},
+            {"Release", K::Log, 10, 1000, 120, "ms"},
+            {"Knee", K::Linear, 0, 12, 6, "dB"},
+            {"Makeup", K::Linear, 0, 24, 0, "dB"},
+            {"Mix", K::Linear, 0, 100, 100, "%"},
+        };
+        return ps;
+    }
+    void Prepare(int rate) override { rate_ = rate; env_ = 0; }
+    void Process(float* lr, int frames, const FxContext&) override
+    {
+        const float t = Get(kThreshold), r = Get(kRatio), w = Get(kKnee), mix = Get(kMix) / 100.f;
+        const float makeup = Get(kMakeup);
+        const float att = 1.f - smoothCoef(Get(kAttack) / 1000.f, rate_);
+        const float rel = 1.f - smoothCoef(Get(kRelease) / 1000.f, rate_);
+        float most = 0;
+        for (int i = 0; i < frames; ++i) {
+            const float l = lr[2 * i], rr = lr[2 * i + 1];
+            const float x = 20.f * std::log10(std::max(std::fabs(l), std::fabs(rr)) + 1e-9f);
+            float y = x; // static curve
+            const float over = x - t;
+            if (2 * over > w) y = t + over / r;
+            else if (w > 0 && 2 * std::fabs(over) <= w) y = x + (1.f / r - 1.f) * (over + w / 2) * (over + w / 2) / (2 * w);
+            const float gr = y - x; // <= 0
+            env_ = gr < env_ ? att * env_ + (1 - att) * gr : rel * env_ + (1 - rel) * gr;
+            most = std::min(most, env_);
+            const float g = dbToGain(env_ + makeup);
+            lr[2 * i] = l * (1 - mix) + l * g * mix;
+            lr[2 * i + 1] = rr * (1 - mix) + rr * g * mix;
+        }
+        // the meter holds the deepest reduction and falls back like a VU
+        const float shown = gr_.load(std::memory_order_relaxed);
+        gr_.store(std::min(most, shown * .9f), std::memory_order_relaxed);
+    }
+    std::string Status() const override
+    {
+        char b[32];
+        std::snprintf(b, sizeof b, "GR %5.1f dB", gr_.load(std::memory_order_relaxed));
+        return b;
+    }
+
+private:
+    int rate_ = 48000;
+    float env_ = 0;
+    std::atomic<float> gr_{0};
+};
+
+/* ------------------------------------------------------------ distortion */
+
+// Waveshaper: drive -> curve -> tone (low-pass) -> output, with dry/wet mix.
+class Distortion : public Effect {
+public:
+    enum { kMode, kDrive, kTone, kOutput, kMix };
+
+    const char* TypeId() const override { return "distortion"; }
+    const char* Name() const override { return "Distortion"; }
+    const std::vector<ParamInfo>& Params() const override
+    {
+        using K = ParamInfo::Kind;
+        static const std::vector<ParamInfo> ps = {
+            {"Mode", K::Choice, 0, 3, 0, "", {"Soft", "Hard", "Fuzz", "Fold"}},
+            {"Drive", K::Linear, 0, 40, 12, "dB"},
+            {"Tone", K::Log, 500, 20000, 8000, "Hz"},
+            {"Output", K::Linear, -24, 6, -6, "dB"},
+            {"Mix", K::Linear, 0, 100, 100, "%"},
+        };
+        return ps;
+    }
+    void Prepare(int rate) override
+    {
+        rate_ = rate;
+        drive_ = out_ = mix_ = -1;
+        for (int c = 0; c < 2; ++c) lp_[c] = dcX_[c] = dcY_[c] = 0;
+    }
+    void Process(float* lr, int frames, const FxContext&) override
+    {
+        const int mode = int(Get(kMode));
+        const float driveT = dbToGain(Get(kDrive)), outT = dbToGain(Get(kOutput)), mixT = Get(kMix) / 100.f;
+        if (drive_ < 0) { drive_ = driveT; out_ = outT; mix_ = mixT; }
+        const float glide = smoothCoef(.02f, rate_);
+        const float tone = 1.f - std::exp(-2.f * kPi * Get(kTone) / rate_);
+        const float dcR = 1.f - 2.f * kPi * 10.f / rate_; // 10 Hz DC blocker (fuzz is asymmetric)
+        for (int i = 0; i < frames; ++i) {
+            drive_ += (driveT - drive_) * glide;
+            out_ += (outT - out_) * glide;
+            mix_ += (mixT - mix_) * glide;
+            for (int c = 0; c < 2; ++c) {
+                const float dry = lr[2 * i + c];
+                const float x = dry * drive_;
+                float y;
+                switch (mode) {
+                case 1: y = std::clamp(x, -1.f, 1.f); break;
+                case 2: y = std::tanh(x + .4f) - std::tanh(.4f); break;
+                case 3: y = std::sin(x * kPi / 2); break;
+                default: y = std::tanh(x); break;
+                }
+                const float dc = y - dcX_[c] + dcR * dcY_[c];
+                dcX_[c] = y;
+                dcY_[c] = dc;
+                lp_[c] += (dc - lp_[c]) * tone;
+                lr[2 * i + c] = dry * (1 - mix_) + lp_[c] * out_ * mix_;
+            }
+        }
+    }
+
+private:
+    int rate_ = 48000;
+    float drive_ = -1, out_ = -1, mix_ = -1;
+    float lp_[2] = {}, dcX_[2] = {}, dcY_[2] = {};
+};
+
 template <class T> std::unique_ptr<Effect> make() { return std::make_unique<T>(); }
 
 } // namespace
@@ -148,6 +446,10 @@ const std::vector<EffectType>& EffectTypes()
 {
     static const std::vector<EffectType> types = {
         {"echo", "Echo", "Delay with feedback, tempo sync, ping-pong", &make<Echo>},
+        {"filter", "Filter", "Low/high/band-pass and notch with resonance", &make<Filter>},
+        {"reverb", "Reverb", "Room reverb (Freeverb) with pre-delay", &make<Reverb>},
+        {"compressor", "Compressor", "Peak compressor, soft knee, parallel mix", &make<Compressor>},
+        {"distortion", "Distortion", "Soft/hard clip, fuzz, wavefold with tone", &make<Distortion>},
     };
     return types;
 }

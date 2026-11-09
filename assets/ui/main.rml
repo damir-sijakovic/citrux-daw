@@ -200,7 +200,7 @@
 					<div id="fx-chain" class="screen fxlist"></div>
 				</div>
 				<div class="fxcol fxopts">
-					<div class="fxhdr metal"><span class="grow" id="fx-opt-title">Options</span>
+					<div class="fxhdr metal"><span class="grow" id="fx-opt-title">Options</span><span class="fxstat" id="fx-status"></span>
 						<div class="btn" fxcmd="reset" title="All parameters to their defaults">Reset</div>
 					</div>
 					<div id="fx-opts" class="screen"></div>

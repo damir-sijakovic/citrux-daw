@@ -9,6 +9,8 @@ enum class EditTool { Draw, Erase, Mute };
 // UI-side state shared by panels and views (UI thread only).
 struct AppState {
     int channel = 0;       // selected rack channel (0..kChannels-1): keyboard + browser target
+    bool master = false;   // "channel 00" selected: the master bus (effects window); notes still play `channel`
+    int fxTarget() const;  // effect chain shown in the effects window: channel or kMasterFx
     int octave = 4;        // computer keyboard base octave (Z = C<octave>)
     int velocity = 100;    // computer keyboard / click velocity
     int sfRevision = 0;    // bumped when the main SoundFont changes
@@ -33,7 +35,8 @@ struct AppState {
 
     Pattern* pattern() { return song.findPattern(currentPattern); }
     void selectPattern(int id); // also selects the pattern's channel
-    void selectChannel(int ch);
+    void selectChannel(int ch); // also leaves the master selection
+    void selectMaster();
 };
 
 AppState& State();

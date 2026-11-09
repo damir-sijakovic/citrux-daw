@@ -259,6 +259,7 @@ mixer { display: block; flex: 1 1 0; drag: drag; }
 .fxhdr .btn { height: 16dp; line-height: 14dp; font-size: 8dp; }
 .fxhdr .btn.sq { width: 16dp; font-family: "JetBrains Mono"; font-weight: normal; font-size: 8dp; }
 .fxhdr .btn.on { color: #e2c46e; }
+.fxstat { text-transform: none; font-family: "JetBrains Mono"; font-weight: normal; font-size: 11dp; color: #e2c46e; margin-right: 6dp; white-space: nowrap; }
 .fxlist { flex: 1 1 0; overflow-y: auto; padding: 3dp 0;
 	font-family: "JetBrains Mono"; font-weight: normal; font-size: 13dp; color: #d9d9d9; }
 .ic-fx { border-color: #e2c46e; background-color: #3f3720; }

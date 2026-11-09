@@ -4,7 +4,7 @@
 //   ds-daw2 [main.sf2] [--screenshot out.png] [--frames N] [--size WxH] [--open channels,keyboard,mixer]
 //           [--notes 60,64,67]   (debug: hold these notes on the selected channel)
 //           [--play]             (start the transport)
-//           [--channel N]        (select rack channel N, 1-based)
+//           [--channel N]        (select rack channel N, 1-based; 0 = master)
 //           [--browser presets|files|samples]
 #define GLFW_INCLUDE_NONE
 #include "ui/Nvg.h"
@@ -209,7 +209,7 @@ int main(int argc, char** argv)
 
     bool autoPlay = false;
     std::string screenshot, openList = "playlist,channels,pianoroll", sfArg, debugNotes, browserTab;
-    int debugChannel = 0;
+    int debugChannel = -1;
     int frames = 0, winW = 1440, winH = 900;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
@@ -313,7 +313,8 @@ int main(int argc, char** argv)
     for (std::string id; std::getline(ss, id, ',');)
         if (!id.empty()) app.wm.ShowWindow(id, true);
 
-    if (debugChannel > 0) st.selectChannel(debugChannel - 1);
+    if (debugChannel == 0) st.selectMaster();
+    else if (debugChannel > 0) st.selectChannel(debugChannel - 1);
     if (!browserTab.empty()) app.browser.SetTab(browserTab);
     if (!debugNotes.empty()) {
         std::stringstream ns(debugNotes);

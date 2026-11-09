@@ -41,20 +41,21 @@ void EffectsPanel::Attach(Rml::ElementDocument* doc)
     renderAvailable();
 }
 
-int& EffectsPanel::sel() { return sel_[State().channel]; }
+int& EffectsPanel::sel() { return sel_[State().fxTarget()]; }
 
-Effect* EffectsPanel::selected() const { return Audio().Fx(State().channel, sel_[State().channel]); }
+Effect* EffectsPanel::selected() const { return Audio().Fx(State().fxTarget(), sel_[State().fxTarget()]); }
 
 void EffectsPanel::Update()
 {
     Engine& eng = Audio();
-    const int ch = State().channel;
+    const int ch = State().fxTarget();
     int& s = sel();
     if (eng.FxCount(ch) == 0) s = -1;
     else s = std::clamp(s, 0, eng.FxCount(ch) - 1);
 
     char title[160];
-    std::snprintf(title, sizeof title, "Effects - CH %02d %s", ch + 1, eng.ChannelName(ch).c_str());
+    if (ch == kMasterFx) std::snprintf(title, sizeof title, "Effects - 00 MASTER");
+    else std::snprintf(title, sizeof title, "Effects - CH %02d %s", ch + 1, eng.ChannelName(ch).c_str());
     const std::string sig = std::to_string(ch) + "|" + std::to_string(eng.FxRevision()) + "|" + std::to_string(s) + "|" + title;
     if (sig != sig_) {
         sig_ = sig;
@@ -66,6 +67,11 @@ void EffectsPanel::Update()
     for (int i = 0; i < eng.FxCount(ch); ++i)
         if (Rml::Element* led = doc_->GetElementById("fxled" + std::to_string(i))) led->SetClass("on", !eng.Fx(ch, i)->bypass);
     if (Rml::Element* b = doc_->GetElementById("fx-bypass")) b->SetClass("on", selected() && selected()->bypass);
+    const std::string status = selected() ? selected()->Status() : std::string();
+    if (status != status_) {
+        status_ = status;
+        if (Rml::Element* st = doc_->GetElementById("fx-status")) st->SetInnerRML(esc(status));
+    }
     refreshValues(false);
 }
 
@@ -85,7 +91,7 @@ void EffectsPanel::renderChain()
     Rml::Element* list = doc_->GetElementById("fx-chain");
     if (!list) return;
     Engine& eng = Audio();
-    const int ch = State().channel, n = eng.FxCount(ch);
+    const int ch = State().fxTarget(), n = eng.FxCount(ch);
     std::string rml;
     for (int i = 0; i < n; ++i) {
         const Effect* fx = eng.Fx(ch, i);
@@ -182,7 +188,7 @@ void EffectsPanel::setParam(int i, float v, bool moveSlider)
 void EffectsPanel::ProcessEvent(Rml::Event& e)
 {
     Engine& eng = Audio();
-    const int ch = State().channel;
+    const int ch = State().fxTarget();
     Rml::Element* t = e.GetTargetElement();
     auto attrUp = [&](const char* name) {
         Rml::Element* a = t;

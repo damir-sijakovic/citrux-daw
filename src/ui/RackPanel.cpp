@@ -139,7 +139,7 @@ void RackPanel::Update(double dt)
         if (db < -90) std::snprintf(b, sizeof b, "-inf");
         else std::snprintf(b, sizeof b, "%+.1f", std::fabs(db) < .05f ? 0.f : db);
         if (r.vol_ != b) { r.vol_ = b; r.vol->SetInnerRML(b); }
-        r.el->SetClass("sel", c == st.channel);
+        r.el->SetClass("sel", c == st.channel && !st.master);
         r.mute->SetClass("on", eng.strip[c].mute.load());
         r.solo->SetClass("on", eng.strip[c].solo.load());
         const unsigned n = eng.NoteCounter(c);
@@ -286,7 +286,7 @@ void RackPanel::ProcessEvent(Rml::Event& e)
         return;
     }
     if (ch < 0 || ch >= kChannels) return;
-    if (verb == "chsel") { State().channel = ch; Midi().selectedChannel = ch; }
+    if (verb == "chsel") State().selectChannel(ch);
     else if (verb == "prog+") StepProgram(ch, 1);
     else if (verb == "prog-") StepProgram(ch, -1);
     else if (verb == "mute") eng.strip[ch].mute = !eng.strip[ch].mute.load();

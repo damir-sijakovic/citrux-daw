@@ -18,8 +18,13 @@ AppState& State()
     return s;
 }
 
+int AppState::fxTarget() const { return master ? kMasterFx : channel; }
+
+void AppState::selectMaster() { master = true; }
+
 void AppState::selectChannel(int ch)
 {
+    master = false;
     channel = std::clamp(ch, 0, kChannels - 1);
     Midi().selectedChannel = channel;
 }
@@ -70,6 +75,7 @@ void NewSong()
         s.mute = false;
         s.solo = false;
     }
+    eng.ClearFx(kMasterFx);
     eng.master.gain = 0.8f;
     eng.master.mute = false;
     st.selectChannel(0);
@@ -203,8 +209,10 @@ void LoadSession()
                 }
             } else std::fprintf(stderr, "session: %s\n", err.c_str());
         }
-        // effects: fxN=type:bypass:p0,p1,...;type:bypass:...
-        it = v.find("fx" + n);
+    }
+    // effects: fxN=type:bypass:p0,p1,...;type:bypass:...   (fx0 = master bus)
+    for (int c = 0; c <= kMasterFx; ++c) {
+        auto it = v.find("fx" + std::to_string(c == kMasterFx ? 0 : c + 1));
         if (it != v.end()) {
             std::stringstream chain(it->second);
             for (std::string item; std::getline(chain, item, ';');) {
@@ -255,8 +263,10 @@ void SaveSession()
                           sp.attack.load(), sp.release.load(), sp.start.load(), sp.end.load());
             out << "sample" << c + 1 << "=" << s->path << "\nsampler" << c + 1 << "=" << b << "\n";
         }
+    }
+    for (int c = 0; c <= kMasterFx; ++c) {
         if (eng.FxCount(c)) {
-            out << "fx" << c + 1 << "=";
+            out << "fx" << (c == kMasterFx ? 0 : c + 1) << "=";
             for (int i = 0; i < eng.FxCount(c); ++i) {
                 const Effect* fx = eng.Fx(c, i);
                 out << (i ? ";" : "") << fx->TypeId() << ":" << (fx->bypass ? 1 : 0) << ":";
