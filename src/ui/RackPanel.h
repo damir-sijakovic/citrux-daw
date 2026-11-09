@@ -1,4 +1,5 @@
 #pragma once
+#include "audio/Engine.h"
 #include <RmlUi/Core/EventListener.h>
 #include <string>
 
@@ -27,7 +28,7 @@ private:
     void fillPresetSelect();
 
     Rml::ElementDocument* doc_ = nullptr;
-    Row rows_[16];
+    Row rows_[kChannels];
     int lastSfRev_ = -1;
     std::string selValue_;
     bool syncing_ = false;

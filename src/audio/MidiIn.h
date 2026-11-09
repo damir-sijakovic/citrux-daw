@@ -1,6 +1,7 @@
 #pragma once
 // ALSA sequencer MIDI input. Creates the port "DS-DAW2:in", connects every readable
 // MIDI port (also ones plugged in later) and forwards events to the Engine.
+#include "audio/Engine.h"
 #include <atomic>
 #include <string>
 #include <thread>
@@ -38,7 +39,7 @@ private:
     std::atomic<bool> running_{false};
     std::atomic<unsigned> events_{0};
     std::atomic<int> connections_{0};
-    int bankMsb_[16] = {};
+    int bankMsb_[kChannels] = {};
 };
 
 MidiIn& Midi();

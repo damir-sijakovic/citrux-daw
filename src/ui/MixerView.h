@@ -1,4 +1,5 @@
 #pragma once
+#include "audio/Engine.h"
 #include "ui/NvgView.h"
 #include <string>
 
@@ -23,7 +24,7 @@ private:
         bool hit(Rml::Vector2f p) const { return p.x >= x && p.x < x + w && p.y >= y && p.y < y + h; }
     };
     struct StripLayout { Rect all, head, knob, mute, solo, fader, meter, readout; };
-    static constexpr int kMaster = 16;
+    static constexpr int kMaster = kChannels; // strip index of the master bus
 
     StripLayout layout(int i) const;
     float stripWidth() const;
@@ -40,9 +41,9 @@ private:
     float dragY0_ = 0, dragV0_ = 0;
 
     // change detection
-    float shownPeak_[17][2] = {};
-    unsigned lastNotes_[16] = {};
-    double flash_[16] = {};
+    float shownPeak_[kChannels + 1][2] = {};
+    unsigned lastNotes_[kChannels] = {};
+    double flash_[kChannels] = {};
     std::string lastSig_;
 };
 

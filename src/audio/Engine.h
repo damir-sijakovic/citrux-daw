@@ -18,7 +18,7 @@ struct _snd_pcm;
 
 namespace daw {
 
-constexpr int kChannels = 16;
+constexpr int kChannels = 32;
 constexpr int kDrumChannel = 9; // MIDI channel 10
 
 struct Preset {
@@ -163,6 +163,9 @@ private:
 Engine& Audio();
 
 // Fader position (0..1) <-> linear gain. 0.8 = 0 dB, 1.0 = +6 dB.
+// Default GM program of a rack channel (the drum channel uses bank 128).
+int DefaultProgram(int ch);
+
 float FaderToGain(float pos);
 float GainToFader(float gain);
 float GainToDb(float gain);

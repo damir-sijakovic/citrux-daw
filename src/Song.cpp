@@ -1,4 +1,5 @@
 #include "Song.h"
+#include "audio/Engine.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -144,7 +145,7 @@ bool Song::load(const std::string& path)
             is >> p.id >> p.length >> p.channel >> r >> g >> b;
             p.color = {uint8_t(r), uint8_t(g), uint8_t(b)};
             p.name = rest(is);
-            p.channel = std::clamp(p.channel, 0, 15);
+            p.channel = std::clamp(p.channel, 0, kChannels - 1);
             s.patterns.push_back(p);
             cur = &s.patterns.back();
         } else if (kw == "note" && cur) {

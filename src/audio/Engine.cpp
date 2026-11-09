@@ -17,8 +17,12 @@ constexpr int kMaxVoicesPerCh = 64;  // preallocated, so note-ons never allocate
 constexpr float kFaderExp = 3.1063f; // 2 * 0.8^k == 1  ->  0 dB at 80 %
 
 // GM-ish starting rack
-constexpr int kDefaultProgram[kChannels] = {0, 33, 48, 25, 81, 89, 61, 73, 4, 0, 11, 19, 56, 40, 29, 95};
+constexpr int kDefaultProgram[kChannels] = {0, 33, 48, 25, 81, 89, 61, 73, 4, 0, 11, 19, 56, 40, 29, 95,
+                                            1, 5, 16, 24, 27, 32, 38, 42, 50, 52, 57, 65, 71, 80, 88, 98};
+bool validCh(int ch) { return ch >= 0 && ch < kChannels; }
 } // namespace
+
+int DefaultProgram(int ch) { return validCh(ch) ? kDefaultProgram[ch] : 0; }
 
 float FaderToGain(float pos) { return pos <= 0 ? 0.f : 2.f * std::pow(std::clamp(pos, 0.f, 1.f), kFaderExp); }
 float GainToFader(float gain) { return gain <= 0 ? 0.f : std::clamp(std::pow(gain / 2.f, 1.f / kFaderExp), 0.f, 1.f); }
@@ -133,13 +137,15 @@ void Engine::push(const Event& e)
 
 void Engine::NoteOn(int ch, int key, int vel, bool recordable)
 {
+    if (!validCh(ch)) return;
     if (vel <= 0) { NoteOff(ch, key, recordable); return; }
-    push({Ev::NoteOn, uint8_t(ch & 15), key & 127, std::min(vel, 127), 0});
+    push({Ev::NoteOn, uint8_t(ch), key & 127, std::min(vel, 127), 0});
     if (recordable) record(true, ch, key, vel);
 }
 void Engine::NoteOff(int ch, int key, bool recordable)
 {
-    push({Ev::NoteOff, uint8_t(ch & 15), key & 127, 0, 0});
+    if (!validCh(ch)) return;
+    push({Ev::NoteOff, uint8_t(ch), key & 127, 0, 0});
     if (recordable) record(false, ch, key, 0);
 }
 
@@ -147,7 +153,7 @@ void Engine::record(bool on, int ch, int key, int vel)
 {
     if (!recording_ || !playing_) return;
     std::lock_guard<std::mutex> lock(recMutex_);
-    recorded_.push_back({on, uint8_t(ch & 15), uint8_t(key & 127), uint8_t(std::clamp(vel, 0, 127)), position_.load()});
+    recorded_.push_back({on, uint8_t(ch), uint8_t(key & 127), uint8_t(std::clamp(vel, 0, 127)), position_.load()});
 }
 
 void Engine::TakeRecorded(std::vector<RecEvent>& out)
@@ -241,13 +247,13 @@ void Engine::sequence(int frames)
     elapsed_ += dt;
     position_.store(pos, std::memory_order_relaxed);
 }
-void Engine::Controller(int ch, int cc, int value) { push({Ev::CC, uint8_t(ch & 15), cc & 127, value & 127, 0}); }
-void Engine::PitchBend(int ch, int value14) { push({Ev::Bend, uint8_t(ch & 15), std::clamp(value14, 0, 16383), 0, 0}); }
+void Engine::Controller(int ch, int cc, int value) { if (validCh(ch)) push({Ev::CC, uint8_t(ch), cc & 127, value & 127, 0}); }
+void Engine::PitchBend(int ch, int value14) { if (validCh(ch)) push({Ev::Bend, uint8_t(ch), std::clamp(value14, 0, 16383), 0, 0}); }
 void Engine::AllNotesOff() { push({Ev::Panic, 0, 0, 0, 0}); }
 
 void Engine::SetProgram(int ch, int bank, int program)
 {
-    ch &= 15;
+    if (!validCh(ch)) return;
     wantBank_[ch] = bank;
     wantProgram_[ch] = program;
     push({Ev::Program, uint8_t(ch), bank, program & 127, 0});

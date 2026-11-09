@@ -133,8 +133,7 @@ void RackPanel::StepProgram(int ch, int delta)
 
 void RackPanel::ResetGM()
 {
-    static const int gm[kChannels] = {0, 33, 48, 25, 81, 89, 61, 73, 4, 0, 11, 19, 56, 40, 29, 95};
-    for (int c = 0; c < kChannels; ++c) Audio().SetProgram(c, c == kDrumChannel ? 128 : 0, gm[c]);
+    for (int c = 0; c < kChannels; ++c) Audio().SetProgram(c, c == kDrumChannel ? 128 : 0, DefaultProgram(c));
 }
 
 void RackPanel::ProcessEvent(Rml::Event& e)

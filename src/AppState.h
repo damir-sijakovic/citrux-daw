@@ -8,7 +8,7 @@ enum class EditTool { Draw, Erase, Mute };
 
 // UI-side state shared by panels and views (UI thread only).
 struct AppState {
-    int channel = 0;       // selected rack channel (0..15): keyboard + browser target
+    int channel = 0;       // selected rack channel (0..kChannels-1): keyboard + browser target
     int octave = 4;        // computer keyboard base octave (Z = C<octave>)
     int velocity = 100;    // computer keyboard / click velocity
     int sfRevision = 0;    // bumped when the main SoundFont changes
