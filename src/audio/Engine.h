@@ -7,6 +7,7 @@
 // master bus -> ALSA. UI and MIDI threads only push events; the audio thread applies
 // them at the start of each period.
 #include <array>
+#include "audio/Effects.h"
 #include "audio/Sampler.h"
 #include <atomic>
 #include <memory>
@@ -86,6 +87,17 @@ public:
     std::string ChannelName(int ch) const; // sample name or preset name ("---" if none)
     SamplerParams sampler[kChannels];
 
+    // Insert effects per channel, run before the fader (UI thread). The UI thread is the only
+    // one that changes a chain, so it may read chains without locking.
+    static constexpr int kMaxFx = 8;
+    int FxCount(int ch) const { return ch >= 0 && ch < kChannels ? int(fx_[ch].size()) : 0; }
+    Effect* Fx(int ch, int i) const { return i >= 0 && i < FxCount(ch) ? fx_[ch][i].get() : nullptr; }
+    Effect* AddFx(int ch, const std::string& type, int at = -1); // at = insert position (-1 = end); nullptr if full/unknown
+    void RemoveFx(int ch, int i);
+    void MoveFx(int ch, int i, int delta);
+    void ClearFx(int ch);
+    int FxRevision() const { return fxRev_; } // bumped on every chain change
+
     // Channel state as applied by the audio thread (resolved after preset fallback).
     int ChannelBank(int ch) const { return chBank_[ch].load(); }
     int ChannelProgram(int ch) const { return chProgram_[ch].load(); }
@@ -142,6 +154,8 @@ private:
     std::vector<Preset> presets_;
     std::array<Sampler, kChannels> samplers_;                   // audio side, guarded by synthMutex_
     std::shared_ptr<const SampleData> uiSample_[kChannels];     // UI side copy
+    std::vector<std::unique_ptr<Effect>> fx_[kChannels];         // changed under synthMutex_
+    int fxRev_ = 0;
 
     // pending events
     std::mutex queueMutex_;

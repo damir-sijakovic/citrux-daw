@@ -69,7 +69,7 @@ void WindowManager::Attach(Rml::ElementDocument* doc)
         doc->AddEventListener(id, this);
 
     const struct { const char* id; float minW, minH; } defs[] = {
-        {"playlist", 420, 200}, {"pianoroll", 520, 240}, {"channels", 400, 220}, {"keyboard", 420, 140}, {"mixer", 480, 300}};
+        {"playlist", 420, 200}, {"pianoroll", 520, 240}, {"channels", 400, 220}, {"keyboard", 420, 140}, {"mixer", 480, 300}, {"effects", 560, 220}};
     for (const auto& d : defs) {
         Win w;
         w.el = doc->GetElementById(std::string("win-") + d.id);
@@ -113,7 +113,8 @@ void WindowManager::ShowWindow(const std::string& id, bool show)
         const float W = workspace_->GetClientWidth() / dp(), H = workspace_->GetClientHeight() / dp();
         const struct { const char* id; float x, y, w, h; } P[] = {
             {"playlist", .01f, .01f, .60f, .45f}, {"channels", .62f, .01f, .37f, .45f}, {"pianoroll", .01f, .47f, .98f, .52f},
-            {"mixer", .12f, .08f, .80f, .62f}, {"keyboard", .01f, .70f, .98f, .29f}};
+            {"mixer", .12f, .08f, .80f, .62f}, {"keyboard", .01f, .70f, .98f, .29f},
+            {"effects", .20f, .12f, .60f, .45f}};
         for (const auto& p : P)
             if (id == p.id) {
                 w.w = std::min(std::max(w.minW, p.w * W), W); w.h = std::min(std::max(w.minH, p.h * H), H);
@@ -339,6 +340,7 @@ bool WindowManager::OnKey(Rml::Input::KeyIdentifier key, int modifiers)
     case KI_F7: ToggleWindow("pianoroll"); return true;
     case KI_F8: ToggleSidebar(); return true;
     case KI_F9: ToggleWindow("mixer"); return true;
+    case KI_F10: ToggleWindow("effects"); return true;
     case KI_SPACE: if (typing) return false; TogglePlay(); return true;
     case KI_ESCAPE: ShowMenu(false); Audio().AllNotesOff(); return !typing;
     case KI_PRIOR: SetOctave(State().octave + 1); return true;

@@ -29,6 +29,13 @@ It is built with plain `make`, with no CMake.
   - **Rev** (reverse), **Att** / **Rel** (attack / release), **Start** / **End** (trim, Shift+wheel = fine)
   - ←/→ (or the ▲▼ arrows) step to the previous / next WAV in the same folder; **To SF2** drops the sample
   The sampler reads 8/16/24/32-bit PCM and 32/64-bit float WAVs, mono or stereo.
+* **Effects per channel.** The *Effects* window (F10) always shows the selected channel.
+  The left column lists the available effects (click = add after the selected one), the middle is the
+  channel's chain in processing order (▲▼ move, BYP / LED = bypass, × remove, up to 8), and the right
+  shows the options of the selected effect (drag or mouse wheel, Shift = fine, double-click the name =
+  default). The chain runs before the channel's fader and pan.
+  - **Echo**: time (ms) or tempo sync (1/16 … 1 bar), feedback, wet level, damp (high cut on the
+    repeats), ping-pong. The dry signal always passes.
 * **Play with MIDI notes.**
   - MIDI input uses the ALSA sequencer. It connects to every MIDI source by itself, including
     devices you plug in later.
@@ -51,7 +58,7 @@ It is built with plain `make`, with no CMake.
   - **Record** (Ctrl+R) writes what you play (MIDI keyboard, PC keys or on-screen keys) into the
     current pattern while the transport runs. Playback overdubs as it loops.
 
-The session (SoundFont, programs, samples + sampler settings, mixer) is saved to `~/.config/ds-daw2/session.ini` and the song to
+The session (SoundFont, programs, samples + sampler settings, effects, mixer) is saved to `~/.config/ds-daw2/session.ini` and the song to
 `~/.config/ds-daw2/song.txt`. The first run starts with a demo song.
 
 ## Keys
@@ -60,7 +67,7 @@ The session (SoundFont, programs, samples + sampler settings, mixer) is saved to
 |---|---|
 | Space | play / pause |
 | Ctrl+R | record |
-| F5 / F6 / F7 / F4 / F9 | playlist / channel rack / piano roll / keyboard / mixer |
+| F5 / F6 / F7 / F4 / F9 / F10 | playlist / channel rack / piano roll / keyboard / mixer / effects |
 | Del, Ctrl+A, Ctrl+Q | piano roll: delete, select all, quantize |
 | Ctrl+↑/↓ (+Shift) | piano roll: transpose selection by a semitone (octave) |
 | F8 | browser |
@@ -70,7 +77,7 @@ The session (SoundFont, programs, samples + sampler settings, mixer) is saved to
 | PgUp / PgDn | octave |
 | Esc | panic |
 | F12 | RmlUi debugger |
-| Click the logo | menu: **New Song** (click twice: empties the song, resets rack + mixer, keeps the SoundFont) |
+| Click the logo | menu: **New Song** (click twice: empties the song, resets rack, effects + mixer, keeps the SoundFont) |
 
 ## Layout
 
@@ -79,8 +86,9 @@ The session (SoundFont, programs, samples + sampler settings, mixer) is saved to
     src/AppState.*          UI state, session file, song -> sequence compiler
     src/audio/Engine.*      SoundFont engine, sequencer, per-channel mixer, ALSA output
     src/audio/Sampler.*     WAV loader + per-channel sampler voices
+    src/audio/Effects.*     insert effect framework (parameters, registry) + Echo
     src/audio/MidiIn.*      ALSA sequencer MIDI input
     src/ui/                 WindowManager, BrowserPanel, RackPanel, PlaylistView, PianoRollView,
-                            KeyboardView, MixerView, NvgView
+                            KeyboardView, MixerView, EffectsPanel, NvgView
     assets/ui/              main.rml, skale.rcss
     vendor/                 RmlUi (Core+Debugger+GLFW/GL3 backends), nanovgx2, TinySoundFont, stb

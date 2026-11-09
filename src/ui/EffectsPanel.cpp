@@ -1,0 +1,257 @@
+#include "ui/EffectsPanel.h"
+#include "AppState.h"
+#include <RmlUi/Core/Element.h>
+#include <RmlUi/Core/ElementDocument.h>
+#include <RmlUi/Core/Elements/ElementFormControlInput.h>
+#include <RmlUi/Core/Elements/ElementFormControlSelect.h>
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+
+namespace daw {
+
+namespace {
+std::string esc(const std::string& s)
+{
+    std::string o;
+    for (char c : s) {
+        if (c == '&') o += "&amp;";
+        else if (c == '<') o += "&lt;";
+        else if (c == '>') o += "&gt;";
+        else if (c == '"') o += "&quot;";
+        else o += c;
+    }
+    return o;
+}
+std::string normStr(float n)
+{
+    char b[32];
+    std::snprintf(b, sizeof b, "%.4f", n);
+    return b;
+}
+} // namespace
+
+void EffectsPanel::Attach(Rml::ElementDocument* doc)
+{
+    doc_ = doc;
+    std::fill(std::begin(sel_), std::end(sel_), -1);
+    if (Rml::Element* win = doc->GetElementById("win-effects"))
+        for (auto id : {Rml::EventId::Click, Rml::EventId::Change, Rml::EventId::Mousescroll, Rml::EventId::Dblclick})
+            win->AddEventListener(id, this);
+    renderAvailable();
+}
+
+int& EffectsPanel::sel() { return sel_[State().channel]; }
+
+Effect* EffectsPanel::selected() const { return Audio().Fx(State().channel, sel_[State().channel]); }
+
+void EffectsPanel::Update()
+{
+    Engine& eng = Audio();
+    const int ch = State().channel;
+    int& s = sel();
+    if (eng.FxCount(ch) == 0) s = -1;
+    else s = std::clamp(s, 0, eng.FxCount(ch) - 1);
+
+    char title[160];
+    std::snprintf(title, sizeof title, "Effects - CH %02d %s", ch + 1, eng.ChannelName(ch).c_str());
+    const std::string sig = std::to_string(ch) + "|" + std::to_string(eng.FxRevision()) + "|" + std::to_string(s) + "|" + title;
+    if (sig != sig_) {
+        sig_ = sig;
+        if (Rml::Element* t = doc_->GetElementById("fx-title")) t->SetInnerRML(esc(title));
+        renderChain();
+        renderOptions();
+    }
+    // bypass LEDs follow the engine state
+    for (int i = 0; i < eng.FxCount(ch); ++i)
+        if (Rml::Element* led = doc_->GetElementById("fxled" + std::to_string(i))) led->SetClass("on", !eng.Fx(ch, i)->bypass);
+    if (Rml::Element* b = doc_->GetElementById("fx-bypass")) b->SetClass("on", selected() && selected()->bypass);
+    refreshValues(false);
+}
+
+void EffectsPanel::renderAvailable()
+{
+    Rml::Element* list = doc_->GetElementById("fx-avail");
+    if (!list) return;
+    std::string rml;
+    for (const EffectType& t : EffectTypes())
+        rml += std::string("<div class=\"row\" fxadd=\"") + t.id + "\" title=\"" + esc(t.info) +
+               " (click to add)\"><span class=\"tw\">+</span><div class=\"ic ic-fx\"/><span class=\"nm\">" + esc(t.name) + "</span></div>";
+    list->SetInnerRML(rml);
+}
+
+void EffectsPanel::renderChain()
+{
+    Rml::Element* list = doc_->GetElementById("fx-chain");
+    if (!list) return;
+    Engine& eng = Audio();
+    const int ch = State().channel, n = eng.FxCount(ch);
+    std::string rml;
+    for (int i = 0; i < n; ++i) {
+        const Effect* fx = eng.Fx(ch, i);
+        const std::string si = std::to_string(i);
+        rml += std::string("<div class=\"row fxrow") + (i == sel() ? " sel" : "") + "\" fxsel=\"" + si + "\"><span class=\"pn\">" +
+               std::to_string(i + 1) + "</span><div class=\"led fxled" + (fx->bypass ? "" : " on") + "\" id=\"fxled" + si +
+               "\" fxbyp=\"" + si + "\" title=\"On / bypass\"/><span class=\"nm\">" + esc(fx->Name()) + "</span></div>";
+    }
+    if (n == 0) rml = "<div class=\"row empty\"><span class=\"tw\"/><span class=\"nm\">add from the left</span></div>";
+    else if (n >= Engine::kMaxFx) rml += "<div class=\"row empty\"><span class=\"tw\"/><span class=\"nm\">chain full</span></div>";
+    list->SetInnerRML(rml);
+}
+
+void EffectsPanel::renderOptions()
+{
+    Rml::Element* box = doc_->GetElementById("fx-opts");
+    Rml::Element* head = doc_->GetElementById("fx-opt-title");
+    if (!box) return;
+    shownVals_.clear();
+    shownDis_.clear();
+    Effect* fx = selected();
+    if (head) head->SetInnerRML(fx ? esc(std::to_string(sel() + 1) + ". " + fx->Name()) : "Options");
+    if (!fx) {
+        box->SetInnerRML("<div class=\"fxnone\">select an effect in the chain</div>");
+        return;
+    }
+    const auto& ps = fx->Params();
+    std::string rml;
+    for (size_t i = 0; i < ps.size(); ++i) {
+        const ParamInfo& p = ps[i];
+        const std::string si = std::to_string(i);
+        rml += "<div class=\"fxp\" id=\"fxp" + si + "\"><span class=\"fxpn\" fxdef=\"" + si + "\" title=\"Double-click: default\">" +
+               esc(p.name) + "</span>";
+        if (p.kind == ParamInfo::Kind::Choice) {
+            rml += "<select class=\"fxsel\" id=\"fxs" + si + "\" pi=\"" + si + "\">";
+            for (size_t k = 0; k < p.choices.size(); ++k)
+                rml += "<option value=\"" + std::to_string(k) + "\">" + esc(p.choices[k]) + "</option>";
+            rml += "</select><div class=\"grow\"/>";
+        } else if (p.kind == ParamInfo::Kind::Toggle) {
+            rml += "<div class=\"btn fxtog\" id=\"fxs" + si + "\" fxtog=\"" + si + "\">" + esc(p.name) + "</div><div class=\"grow\"/>";
+        } else {
+            rml += "<input type=\"range\" class=\"fxs\" id=\"fxs" + si + "\" pi=\"" + si + "\" min=\"0\" max=\"1\" step=\"0.0005\" value=\"" +
+                   normStr(ParamToNorm(p, fx->Get(int(i)))) + "\"/><div class=\"fxpv screen\" id=\"fxv" + si + "\"/>";
+        }
+        rml += "</div>";
+    }
+    syncing_ = true;
+    box->SetInnerRML(rml);
+    syncing_ = false;
+    shownVals_.assign(ps.size(), std::string("\x01"));
+    shownDis_.assign(ps.size(), -1);
+    refreshValues(true);
+}
+
+void EffectsPanel::refreshValues(bool sliders)
+{
+    Effect* fx = selected();
+    if (!fx || shownVals_.size() != fx->Params().size()) return;
+    const auto& ps = fx->Params();
+    syncing_ = true;
+    for (size_t i = 0; i < ps.size(); ++i) {
+        const ParamInfo& p = ps[i];
+        const std::string si = std::to_string(i);
+        const float v = fx->Get(int(i));
+        const std::string text = FormatParam(p, v);
+        if (text != shownVals_[i]) {
+            shownVals_[i] = text;
+            if (p.kind == ParamInfo::Kind::Choice) {
+                if (auto* s = dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("fxs" + si))) s->SetValue(std::to_string(int(v)));
+            } else if (p.kind == ParamInfo::Kind::Toggle) {
+                if (Rml::Element* b = doc_->GetElementById("fxs" + si)) b->SetClass("on", v >= .5f);
+            } else if (Rml::Element* e = doc_->GetElementById("fxv" + si)) e->SetInnerRML(esc(text));
+        }
+        if (sliders && (p.kind == ParamInfo::Kind::Linear || p.kind == ParamInfo::Kind::Log))
+            if (auto* in = dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById("fxs" + si)))
+                in->SetValue(normStr(ParamToNorm(p, v)));
+        const int dis = p.disabledBy >= 0 && fx->Get(p.disabledBy) != 0 ? 1 : 0;
+        if (dis != shownDis_[i]) {
+            shownDis_[i] = dis;
+            if (Rml::Element* row = doc_->GetElementById("fxp" + si)) row->SetClass("dis", dis != 0);
+        }
+    }
+    syncing_ = false;
+}
+
+void EffectsPanel::setParam(int i, float v, bool moveSlider)
+{
+    Effect* fx = selected();
+    if (!fx) return;
+    fx->Set(i, v);
+    refreshValues(moveSlider);
+}
+
+void EffectsPanel::ProcessEvent(Rml::Event& e)
+{
+    Engine& eng = Audio();
+    const int ch = State().channel;
+    Rml::Element* t = e.GetTargetElement();
+    auto attrUp = [&](const char* name) {
+        Rml::Element* a = t;
+        while (a && !a->HasAttribute(name)) a = a->GetParentNode();
+        return a;
+    };
+
+    switch (e.GetId()) {
+    case Rml::EventId::Change: {
+        if (syncing_ || !t->HasAttribute("pi")) return;
+        Effect* fx = selected();
+        const int i = t->GetAttribute<int>("pi", -1);
+        if (!fx || i < 0 || i >= int(fx->Params().size())) return;
+        const float raw = float(std::atof(e.GetParameter<Rml::String>("value", "0").c_str()));
+        const ParamInfo& p = fx->Params()[size_t(i)];
+        setParam(i, p.kind == ParamInfo::Kind::Choice ? raw : ParamFromNorm(p, raw), false);
+        break;
+    }
+    case Rml::EventId::Mousescroll: {
+        Rml::Element* s = attrUp("pi");
+        Effect* fx = selected();
+        if (!s || !fx) return;
+        const int i = s->GetAttribute<int>("pi", -1);
+        if (i < 0 || i >= int(fx->Params().size())) return;
+        const ParamInfo& p = fx->Params()[size_t(i)];
+        const int dir = e.GetParameter<float>("wheel_delta_y", 0.f) < 0 ? 1 : -1;
+        if (p.kind == ParamInfo::Kind::Choice) setParam(i, fx->Get(i) + dir, false);
+        else {
+            const float step = e.GetParameter<int>("shift_key", 0) ? .002f : .01f;
+            setParam(i, ParamFromNorm(p, ParamToNorm(p, fx->Get(i)) + dir * step), true);
+        }
+        e.StopPropagation();
+        break;
+    }
+    case Rml::EventId::Dblclick:
+        if (Rml::Element* d = attrUp("fxdef")) {
+            Effect* fx = selected();
+            const int i = d->GetAttribute<int>("fxdef", -1);
+            if (fx && i >= 0 && i < int(fx->Params().size())) setParam(i, fx->Params()[size_t(i)].def, true);
+        }
+        break;
+    case Rml::EventId::Click: {
+        if (Rml::Element* a = attrUp("fxadd")) {
+            const int at = sel() < 0 ? -1 : sel() + 1;
+            if (eng.AddFx(ch, a->GetAttribute<Rml::String>("fxadd", ""), at)) sel() = at < 0 ? eng.FxCount(ch) - 1 : at;
+            else State().notify("EFFECT CHAIN FULL");
+        } else if (Rml::Element* b = attrUp("fxbyp")) {
+            if (Effect* fx = eng.Fx(ch, b->GetAttribute<int>("fxbyp", -1))) fx->bypass = !fx->bypass;
+        } else if (Rml::Element* s = attrUp("fxsel")) {
+            sel() = s->GetAttribute<int>("fxsel", -1);
+        } else if (Rml::Element* g = attrUp("fxtog")) {
+            if (Effect* fx = selected()) {
+                const int i = g->GetAttribute<int>("fxtog", -1);
+                setParam(i, fx->Get(i) >= .5f ? 0.f : 1.f, false);
+            }
+        } else if (Rml::Element* c = attrUp("fxcmd")) {
+            const std::string cmd = c->GetAttribute<Rml::String>("fxcmd", "");
+            Effect* fx = selected();
+            if (!fx) return;
+            if (cmd == "up" && sel() > 0) { eng.MoveFx(ch, sel(), -1); --sel(); }
+            else if (cmd == "down" && sel() + 1 < eng.FxCount(ch)) { eng.MoveFx(ch, sel(), 1); ++sel(); }
+            else if (cmd == "bypass") fx->bypass = !fx->bypass;
+            else if (cmd == "remove") eng.RemoveFx(ch, sel());
+            else if (cmd == "reset") { fx->ResetParams(); refreshValues(true); }
+        }
+        break;
+    }
+    default: break;
+    }
+}
+
+} // namespace daw

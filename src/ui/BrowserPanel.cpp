@@ -170,7 +170,7 @@ void BrowserPanel::render()
             }
             i = j;
         }
-        if (ps.empty()) rml = "<div class=\"row empty\"><span class=\"tw\"/>no SoundFont loaded</div>";
+        if (ps.empty()) rml = "<div class=\"row empty\"><span class=\"tw\"/><span class=\"nm\">no SoundFont loaded</span></div>";
     } else if (tab_ == "samples") {
         auto smp = eng.ChannelSample(st.channel);
         const std::string cur = smp ? smp->path : std::string();
@@ -199,7 +199,7 @@ void BrowserPanel::render()
             }
             i = j;
         }
-        if (samples_.empty()) rml += "<div class=\"row empty\"><span class=\"tw\"/>no .wav in resources/samples</div>";
+        if (samples_.empty()) rml += "<div class=\"row empty\"><span class=\"tw\"/><span class=\"nm\">no .wav in resources/samples</span></div>";
     } else {
         const std::string& cur = eng.SoundFontPath();
         rml += "<div class=\"row cat\" act=\"sfopen\"><span class=\"tw\">+</span><div class=\"ic ic-cat\"/><span class=\"nm\">Open file...</span></div>";
@@ -211,7 +211,7 @@ void BrowserPanel::render()
                    "\"><span class=\"tw\"/><div class=\"ic ic-sf2" + (isCur ? " cur" : "") + "\"/><span class=\"nm\">" + esc(fileName(f)) +
                    "</span><span class=\"mt\">" + sizeStr(fs::file_size(f, ec)) + "</span></div>";
         }
-        if (files_.empty()) rml += "<div class=\"row empty\"><span class=\"tw\"/>no .sf2 in resources/soundfonts</div>";
+        if (files_.empty()) rml += "<div class=\"row empty\"><span class=\"tw\"/><span class=\"nm\">no .sf2 in resources/soundfonts</span></div>";
     }
     tree_->SetInnerRML(rml);
 }

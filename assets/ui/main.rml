@@ -41,6 +41,7 @@
 	<div class="tbtn" id="btn-channels" act="win:channels" title="Channel rack (F6)"><icon kind="channels"/></div>
 	<div class="tbtn" id="btn-keyboard" act="win:keyboard" title="Keyboard (F4)"><icon kind="keyboard"/></div>
 	<div class="tbtn" id="btn-mixer" act="win:mixer" title="Mixer (F9)"><icon kind="mixer"/></div>
+	<div class="tbtn" id="btn-effects" act="win:effects" title="Effects of the selected channel (F10)"><icon kind="fx"/></div>
 </div>
 
 <div id="appmenu" class="menu metal">
@@ -180,6 +181,32 @@
 				<keyboard id="keyboard"/>
 			</div>
 			<div class="rs" act="resize:keyboard"/>
+		</div>
+
+		<div class="win" id="win-effects">
+			<div class="wt" act="move:effects"><span class="wtitle" id="fx-title">Effects</span><div class="btn" act="close:effects">×</div></div>
+			<div class="wb fxwb">
+				<div class="fxcol fxavail">
+					<div class="fxhdr metal"><span class="grow">Available</span></div>
+					<div id="fx-avail" class="screen fxlist"></div>
+				</div>
+				<div class="fxcol fxchain">
+					<div class="fxhdr metal"><span class="grow">Chain</span>
+						<div class="btn sq" fxcmd="up" title="Move up (earlier in the chain)">▲</div>
+						<div class="btn sq" fxcmd="down" title="Move down (later in the chain)">▼</div>
+						<div class="btn" id="fx-bypass" fxcmd="bypass" title="Bypass the selected effect">Byp</div>
+						<div class="btn sq" fxcmd="remove" title="Remove the selected effect">×</div>
+					</div>
+					<div id="fx-chain" class="screen fxlist"></div>
+				</div>
+				<div class="fxcol fxopts">
+					<div class="fxhdr metal"><span class="grow" id="fx-opt-title">Options</span>
+						<div class="btn" fxcmd="reset" title="All parameters to their defaults">Reset</div>
+					</div>
+					<div id="fx-opts" class="screen"></div>
+				</div>
+			</div>
+			<div class="rs" act="resize:effects"/>
 		</div>
 
 		<div class="win" id="win-mixer">

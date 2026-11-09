@@ -1,5 +1,6 @@
 #include "audio/Engine.h"
 #include <alsa/asoundlib.h>
+#include <xmmintrin.h>
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -54,6 +55,7 @@ Engine::Engine()
 Engine::~Engine()
 {
     StopDevice();
+    for (auto& chain : fx_) chain.clear();
     for (tsf*& t : synth_) { if (t) tsf_close(t); t = nullptr; }
 }
 
@@ -154,6 +156,59 @@ void Engine::ClearSample(int ch)
         std::fill(std::begin(keys_[ch]), std::end(keys_[ch]), 0);
     }
     uiSample_[ch].reset();
+}
+
+/* ------------------------------------------------------------ effects */
+
+Effect* Engine::AddFx(int ch, const std::string& type, int at)
+{
+    if (!validCh(ch) || int(fx_[ch].size()) >= kMaxFx) return nullptr;
+    std::unique_ptr<Effect> fx = MakeEffect(type);
+    if (!fx) return nullptr;
+    fx->Prepare(sampleRate_); // allocates its buffers here, on the UI thread
+    Effect* raw = fx.get();
+    auto& chain = fx_[ch];
+    const size_t pos = at < 0 || at > int(chain.size()) ? chain.size() : size_t(at);
+    {
+        std::lock_guard<std::mutex> lock(synthMutex_);
+        chain.insert(chain.begin() + long(pos), std::move(fx));
+    }
+    ++fxRev_;
+    return raw;
+}
+
+void Engine::RemoveFx(int ch, int i)
+{
+    if (!Fx(ch, i)) return;
+    std::unique_ptr<Effect> gone;
+    {
+        std::lock_guard<std::mutex> lock(synthMutex_);
+        gone = std::move(fx_[ch][size_t(i)]);
+        fx_[ch].erase(fx_[ch].begin() + i);
+    }
+    ++fxRev_; // `gone` is freed here, outside the lock
+}
+
+void Engine::MoveFx(int ch, int i, int delta)
+{
+    const int j = i + delta;
+    if (!Fx(ch, i) || !Fx(ch, j)) return;
+    {
+        std::lock_guard<std::mutex> lock(synthMutex_);
+        std::swap(fx_[ch][size_t(i)], fx_[ch][size_t(j)]);
+    }
+    ++fxRev_;
+}
+
+void Engine::ClearFx(int ch)
+{
+    if (!FxCount(ch)) return;
+    std::vector<std::unique_ptr<Effect>> gone;
+    {
+        std::lock_guard<std::mutex> lock(synthMutex_);
+        gone.swap(fx_[ch]);
+    }
+    ++fxRev_;
 }
 
 std::string Engine::ChannelName(int ch) const
@@ -362,6 +417,9 @@ void Engine::render(float* out, int frames)
     for (const Strip& s : strip) anySolo |= s.solo.load(std::memory_order_relaxed);
 
     const float decay = std::exp(-3.0f * frames / float(sampleRate_)); // ~ -26 dB/s meter fall
+    FxContext fxCtx;
+    fxCtx.rate = sampleRate_;
+    fxCtx.bpm = bpm_.load(std::memory_order_relaxed);
     int voices = 0;
     if (chBuf_.size() < size_t(frames) * 2) chBuf_.resize(size_t(frames) * 2);
 
@@ -371,12 +429,16 @@ void Engine::render(float* out, int frames)
         Sampler& sp = samplers_[c];
         float pkL = 0, pkR = 0;
         const int nv = sp.Loaded() ? sp.Active() : t ? tsf_active_voice_count(t) : 0;
-        if (nv > 0) {
+        const auto& chain = fx_[c];
+        if (nv > 0 || !chain.empty()) { // effects keep running for their tails (echo repeats)
             voices += nv;
-            if (sp.Loaded()) {
-                std::fill(chBuf_.begin(), chBuf_.begin() + size_t(frames) * 2, 0.f);
-                sp.Render(chBuf_.data(), frames);
-            } else tsf_render_float(t, chBuf_.data(), frames, 0);
+            if (nv == 0 || sp.Loaded()) std::fill(chBuf_.begin(), chBuf_.begin() + size_t(frames) * 2, 0.f);
+            if (nv > 0) {
+                if (sp.Loaded()) sp.Render(chBuf_.data(), frames);
+                else tsf_render_float(t, chBuf_.data(), frames, 0);
+            }
+            for (const auto& fx : chain)
+                if (!fx->bypass.load(std::memory_order_relaxed)) fx->Process(chBuf_.data(), frames, fxCtx);
             const bool audible = !s.mute.load(std::memory_order_relaxed) && (!anySolo || s.solo.load(std::memory_order_relaxed));
             const float g = s.gain.load(std::memory_order_relaxed);
             const float p = s.pan.load(std::memory_order_relaxed);
@@ -451,6 +513,8 @@ void Engine::StopDevice()
 
 void Engine::audioThread(snd_pcm_t* pcm, bool isFloat)
 {
+    // flush denormals to zero: feedback effects decay into them and they are very slow on x86
+    _mm_setcsr(_mm_getcsr() | 0x8040);
     std::vector<float> out(kBlock * 2);
     std::vector<int16_t> out16(kBlock * 2);
     auto next = std::chrono::steady_clock::now();

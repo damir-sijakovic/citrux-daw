@@ -14,6 +14,7 @@
 #include "audio/Engine.h"
 #include "audio/MidiIn.h"
 #include "ui/BrowserPanel.h"
+#include "ui/EffectsPanel.h"
 #include "ui/IconView.h"
 #include "ui/KeyboardView.h"
 #include "ui/MixerView.h"
@@ -87,6 +88,7 @@ struct App {
     daw::WindowManager wm;
     daw::BrowserPanel browser;
     daw::RackPanel rack;
+    daw::EffectsPanel effects;
     int glfwMods = 0;
     std::map<int, std::pair<int, int>> heldKeys; // glfw key -> (channel, note)
 } app;
@@ -301,6 +303,7 @@ int main(int argc, char** argv)
     app.wm.Attach(doc);
     app.browser.Attach(doc);
     app.rack.Attach(doc);
+    app.effects.Attach(doc);
     setupCallbacks(app.window);
 
     loadSoundFont(sfPath);
@@ -335,6 +338,7 @@ int main(int argc, char** argv)
 
         app.wm.Update(dt);
         app.rack.Update(dt);
+        app.effects.Update();
         app.browser.Update();
         app.context->Update();
         daw::NvgView::RenderAll(vg, dt);

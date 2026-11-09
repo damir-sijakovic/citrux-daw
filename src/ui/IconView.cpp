@@ -66,6 +66,9 @@ void IconView::Draw(NVGcontext* vg, float w, float h)
     } else if (kind == "keyboard") {
         frame(1, 4, 14, 9);
         nvgBeginPath(vg); rect(3.5f, 4.5f, 1.6f, 5); rect(6.5f, 4.5f, 1.6f, 5); rect(10.5f, 4.5f, 1.6f, 5); fill();
+    } else if (kind == "fx") { // insert chain: three boxes on a signal line
+        nvgBeginPath(vg); nvgMoveTo(vg, 1, 8); nvgLineTo(vg, 15, 8); nvgStrokeColor(vg, outline); nvgStroke(vg);
+        nvgBeginPath(vg); rect(2.5f, 4, 3, 8); rect(6.5f, 5.5f, 3, 5); rect(10.5f, 3, 3, 10); fill();
     } else if (kind == "draw") {
         nvgBeginPath(vg); nvgMoveTo(vg, 3, 13); nvgLineTo(vg, 3.6f, 10.4f); nvgLineTo(vg, 11, 3); nvgLineTo(vg, 13, 5);
         nvgLineTo(vg, 5.6f, 12.4f); nvgClosePath(vg); fill();

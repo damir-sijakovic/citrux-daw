@@ -63,6 +63,7 @@ void NewSong()
     for (int c = 0; c < kChannels; ++c) {
         AssignPreset(c, c == kDrumChannel ? 128 : 0, DefaultProgram(c));
         eng.sampler[c].Reset();
+        eng.ClearFx(c);
         Strip& s = eng.strip[c];
         s.gain = 1.f;
         s.pan = 0.f;
@@ -202,6 +203,24 @@ void LoadSession()
                 }
             } else std::fprintf(stderr, "session: %s\n", err.c_str());
         }
+        // effects: fxN=type:bypass:p0,p1,...;type:bypass:...
+        it = v.find("fx" + n);
+        if (it != v.end()) {
+            std::stringstream chain(it->second);
+            for (std::string item; std::getline(chain, item, ';');) {
+                std::stringstream f(item);
+                std::string type, byp, vals;
+                std::getline(f, type, ':');
+                std::getline(f, byp, ':');
+                std::getline(f, vals);
+                Effect* fx = eng.AddFx(c, type);
+                if (!fx) { std::fprintf(stderr, "session: unknown effect '%s'\n", type.c_str()); continue; }
+                fx->bypass = byp == "1";
+                std::stringstream ps(vals);
+                int i = 0;
+                for (std::string pv; std::getline(ps, pv, ',');) fx->Set(i++, float(std::atof(pv.c_str())));
+            }
+        }
     }
     strip("master", eng.master);
 }
@@ -235,6 +254,15 @@ void SaveSession()
             std::snprintf(b, sizeof b, "%d,%d,%d,%.4f,%.4f,%.5f,%.5f", sp.root.load(), sp.oneShot ? 1 : 0, sp.reverse ? 1 : 0,
                           sp.attack.load(), sp.release.load(), sp.start.load(), sp.end.load());
             out << "sample" << c + 1 << "=" << s->path << "\nsampler" << c + 1 << "=" << b << "\n";
+        }
+        if (eng.FxCount(c)) {
+            out << "fx" << c + 1 << "=";
+            for (int i = 0; i < eng.FxCount(c); ++i) {
+                const Effect* fx = eng.Fx(c, i);
+                out << (i ? ";" : "") << fx->TypeId() << ":" << (fx->bypass ? 1 : 0) << ":";
+                for (size_t k = 0; k < fx->Params().size(); ++k) out << (k ? "," : "") << fx->Get(int(k));
+            }
+            out << "\n";
         }
     }
     out << "master=" << strip(eng.master) << "\n";
