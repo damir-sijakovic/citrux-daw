@@ -41,8 +41,15 @@ It is built with plain `make`, with no CMake.
     repeats), ping-pong. The dry signal always passes.
   - **Filter**: low-pass, high-pass, band-pass or notch; cutoff, resonance (state-variable filter).
   - **Reverb**: size, damp, width, pre-delay, wet, dry (Freeverb).
-  - **Compressor**: threshold, ratio, attack, release, knee, makeup, mix (parallel compression);
-    shows the gain reduction.
+  - **Compressor**: threshold, ratio, attack, release, knee, makeup, mix (parallel compression),
+    **Sidechain** (Off or one of the song's Sidechain effects by ID); shows the gain reduction.
+  - **Sidechain**: an FL-style peak controller. Put it on the trigger (e.g. the kick); it follows
+    the level and publishes a control value under its ID, shown as "Sidechain #N": Base + Volume x
+    envelope (Invert: Base - Volume x envelope). Peaks are instant; Decay sets the fall and Tension
+    its curve. Mute silences its output (ghost trigger). A Compressor whose Sidechain dropdown picks
+    #N uses that value as its detector: classic sidechain pumping, e.g. threshold -30 dB, ratio 8,
+    attack 1 ms, release 150 ms on the bass, keyed by the kick. A removed or bypassed Sidechain
+    switches the compressor back to its own input ("sidechain not found").
   - **Distortion**: soft / hard clip, fuzz, wavefold; drive, tone, output, mix.
   - **Chorus**: 1-3 voices on sine LFOs; rate, depth, delay, width (stereo spread), mix.
   - **Flanger**: swept short delay with feedback (negative = hollow); rate or tempo sync

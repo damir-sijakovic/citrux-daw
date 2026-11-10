@@ -167,6 +167,13 @@ Effect* Engine::AddFx(int ch, const std::string& type, int at)
     std::unique_ptr<Effect> fx = MakeEffect(type);
     if (!fx) return nullptr;
     fx->Prepare(sampleRate_); // allocates its buffers here, on the UI thread
+    if (auto* sc = dynamic_cast<Sidechain*>(fx.get())) { // next free ID (a loaded song sets its own afterwards)
+        int id = nextSidechainId_;
+        for (const SidechainInfo& s : Sidechains()) id = std::max(id, s.id + 1);
+        if (id > kMaxSidechainId) return nullptr;
+        sc->Set(Sidechain::kId, float(id));
+        nextSidechainId_ = id + 1;
+    }
     Effect* raw = fx.get();
     auto& chain = fx_[ch];
     const size_t pos = at < 0 || at > int(chain.size()) ? chain.size() : size_t(at);
@@ -210,6 +217,16 @@ void Engine::ClearFx(int ch)
         gone.swap(fx_[ch]);
     }
     ++fxRev_;
+}
+
+std::vector<Engine::SidechainInfo> Engine::Sidechains() const
+{
+    std::vector<SidechainInfo> out;
+    for (int c = 0; c <= kMasterFx; ++c)
+        for (int i = 0; i < FxCount(c); ++i)
+            if (const auto* sc = dynamic_cast<const Sidechain*>(Fx(c, i))) out.push_back({sc->Id(), c, i});
+    std::sort(out.begin(), out.end(), [](const SidechainInfo& a, const SidechainInfo& b) { return a.id < b.id; });
+    return out;
 }
 
 std::string Engine::ChannelName(int ch) const
@@ -419,6 +436,7 @@ void Engine::render(float* out, int frames)
 
     const float decay = std::exp(-3.0f * frames / float(sampleRate_)); // ~ -26 dB/s meter fall
     FxContext fxCtx;
+    fxCtx.block = ++block_;
     fxCtx.rate = sampleRate_;
     fxCtx.bpm = bpm_.load(std::memory_order_relaxed);
     int voices = 0;

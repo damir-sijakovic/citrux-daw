@@ -337,7 +337,7 @@ TOOLS = [
          "Insert effects on a channel or the master (channel 0): add (type + params), set (index + params/bypass), remove, clear. "
          "Indexes are 1-based in chain order. See daw_list_effects for types and parameter names.",
          {"channel": CH0, "action": {"type": "string", "enum": ["add", "set", "remove", "clear"]},
-          "type": {"type": "string", "enum": ["echo", "filter", "reverb", "compressor", "distortion", "chorus", "flanger", "vibrato", "stereo", "analyzer", "oscilloscope"]},
+          "type": {"type": "string", "enum": ["echo", "filter", "reverb", "compressor", "distortion", "chorus", "flanger", "vibrato", "stereo", "analyzer", "oscilloscope", "sidechain"]},
           "index": {"type": "integer"}, "params": {"type": "object", "description": "e.g. {\"sync\": \"1/8 D\", \"feedback\": 40}"},
           "bypass": {"type": "boolean"}},
          ["channel", "action"]),
@@ -364,6 +364,9 @@ Times: beats (quarter notes), 4 beats = 1 bar, pattern note starts are relative 
 Channel 10 is GM drums (bank 128): 36 kick, 38 snare, 37 side stick, 39 clap, 42 closed hat, 44 pedal hat,
 46 open hat, 41/43/45/47/48/50 toms, 49 crash, 51 ride, 54 tambourine, 56 cowbell.
 Default rack (GM programs): 1 piano(0), 2 bass(33), 3 strings(48), 4 guitar(25), 5 saw lead(81), 6 pad(89).
+Sidechain pumping: add a "sidechain" effect on the trigger (e.g. the kick channel; mute=on for a silent
+ghost trigger), note its name "Sidechain #N", then on the ducked channel add a compressor with
+params {"sidechain": N, "threshold": -30, "ratio": 8, "attack": 1, "release": 150}.
 The user hears the result; you cannot, so describe what you made and ask what to change."""
 
 

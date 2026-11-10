@@ -276,6 +276,7 @@ fxanalyzer, fxscope { display: block; height: 210dp; margin-bottom: 6dp; border-
 .fxpv { width: 76dp; height: 18dp; padding: 0 5dp; line-height: 16dp; text-align: right;
 	font-family: "JetBrains Mono"; font-weight: normal; font-size: 12dp; color: #b7dea7; }
 .fxp select { width: 96dp; }
+.fxp select.fxscsel { width: 220dp; }
 .fxtog { width: 96dp; }
 .fxtog.on { color: #5cff3c; }
 input.fxs { flex: 1 1 0; width: auto; height: 16dp; }

@@ -57,7 +57,9 @@ void EffectsPanel::Update()
     char title[160];
     if (ch == kMasterFx) std::snprintf(title, sizeof title, "Effects - 00 MASTER");
     else std::snprintf(title, sizeof title, "Effects - CH %02d %s", ch + 1, eng.ChannelName(ch).c_str());
-    const std::string sig = std::to_string(ch) + "|" + std::to_string(eng.FxRevision()) + "|" + std::to_string(s) + "|" + title;
+    std::string sig = std::to_string(ch) + "|" + std::to_string(eng.FxRevision()) + "|" + std::to_string(s) + "|" + title;
+    for (const auto& sc : eng.Sidechains()) // the Sidechain dropdowns list them (with their channel names)
+        sig += "|" + std::to_string(sc.id) + "@" + std::to_string(sc.chain) + (sc.chain == kMasterFx ? "" : eng.ChannelName(sc.chain));
     if (sig != sig_) {
         sig_ = sig;
         if (Rml::Element* t = doc_->GetElementById("fx-title")) t->SetInnerRML(esc(title));
@@ -99,7 +101,7 @@ void EffectsPanel::renderChain()
         const std::string si = std::to_string(i);
         rml += std::string("<div class=\"row fxrow") + (i == sel() ? " sel" : "") + "\" fxsel=\"" + si + "\"><span class=\"pn\">" +
                std::to_string(i + 1) + "</span><div class=\"led fxled" + (fx->bypass ? "" : " on") + "\" id=\"fxled" + si +
-               "\" fxbyp=\"" + si + "\" title=\"On / bypass\"/><span class=\"nm\">" + esc(fx->Name()) + "</span></div>";
+               "\" fxbyp=\"" + si + "\" title=\"On / bypass\"/><span class=\"nm\">" + esc(fx->DisplayName()) + "</span></div>";
     }
     if (n == 0) rml = "<div class=\"row empty\"><span class=\"tw\"/><span class=\"nm\">add from the left</span></div>";
     else if (n >= Engine::kMaxFx) rml += "<div class=\"row empty\"><span class=\"tw\"/><span class=\"nm\">chain full</span></div>";
@@ -114,7 +116,7 @@ void EffectsPanel::renderOptions()
     shownVals_.clear();
     shownDis_.clear();
     Effect* fx = selected();
-    if (head) head->SetInnerRML(fx ? esc(std::to_string(sel() + 1) + ". " + fx->Name()) : "Options");
+    if (head) head->SetInnerRML(fx ? esc(std::to_string(sel() + 1) + ". " + fx->DisplayName()) : "Options");
     if (!fx) {
         box->SetInnerRML("<div class=\"fxnone\">select an effect in the chain</div>");
         return;
@@ -124,10 +126,25 @@ void EffectsPanel::renderOptions()
     if (const char* tag = fx->ViewTag()) rml += std::string("<") + tag + " id=\"fx-view\"/>";
     for (size_t i = 0; i < ps.size(); ++i) {
         const ParamInfo& p = ps[i];
+        if (p.kind == ParamInfo::Kind::Hidden) continue;
         const std::string si = std::to_string(i);
         rml += "<div class=\"fxp\" id=\"fxp" + si + "\"><span class=\"fxpn\" fxdef=\"" + si + "\" title=\"Double-click: default\">" +
                esc(p.name) + "</span>";
-        if (p.kind == ParamInfo::Kind::Choice) {
+        if (p.kind == ParamInfo::Kind::SidechainRef) { // live list of the Sidechain effects
+            Engine& eng = Audio();
+            const int cur = int(fx->Get(int(i)));
+            bool found = cur == 0;
+            rml += "<select class=\"fxsel fxscsel\" id=\"fxs" + si + "\" pi=\"" + si + "\"><option value=\"0\">Off</option>";
+            for (const auto& sc : eng.Sidechains()) {
+                char b[96];
+                if (sc.chain == kMasterFx) std::snprintf(b, sizeof b, "#%d · Master", sc.id);
+                else std::snprintf(b, sizeof b, "#%d · CH%02d %s", sc.id, sc.chain + 1, eng.ChannelName(sc.chain).c_str());
+                rml += "<option value=\"" + std::to_string(sc.id) + "\">" + esc(b) + "</option>";
+                found |= sc.id == cur;
+            }
+            if (!found) rml += "<option value=\"" + std::to_string(cur) + "\">#" + std::to_string(cur) + " (missing)</option>";
+            rml += "</select><div class=\"grow\"/>";
+        } else if (p.kind == ParamInfo::Kind::Choice) {
             rml += "<select class=\"fxsel\" id=\"fxs" + si + "\" pi=\"" + si + "\">";
             for (size_t k = 0; k < p.choices.size(); ++k)
                 rml += "<option value=\"" + std::to_string(k) + "\">" + esc(p.choices[k]) + "</option>";
@@ -157,12 +174,13 @@ void EffectsPanel::refreshValues(bool sliders)
     syncing_ = true;
     for (size_t i = 0; i < ps.size(); ++i) {
         const ParamInfo& p = ps[i];
+        if (p.kind == ParamInfo::Kind::Hidden) continue;
         const std::string si = std::to_string(i);
         const float v = fx->Get(int(i));
         const std::string text = FormatParam(p, v);
         if (text != shownVals_[i]) {
             shownVals_[i] = text;
-            if (p.kind == ParamInfo::Kind::Choice) {
+            if (p.kind == ParamInfo::Kind::Choice || p.kind == ParamInfo::Kind::SidechainRef) {
                 if (auto* s = dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("fxs" + si))) s->SetValue(std::to_string(int(v)));
             } else if (p.kind == ParamInfo::Kind::Toggle) {
                 if (Rml::Element* b = doc_->GetElementById("fxs" + si)) b->SetClass("on", v >= .5f);
@@ -207,7 +225,8 @@ void EffectsPanel::ProcessEvent(Rml::Event& e)
         if (!fx || i < 0 || i >= int(fx->Params().size())) return;
         const float raw = float(std::atof(e.GetParameter<Rml::String>("value", "0").c_str()));
         const ParamInfo& p = fx->Params()[size_t(i)];
-        setParam(i, p.kind == ParamInfo::Kind::Choice ? raw : ParamFromNorm(p, raw), false);
+        const bool direct = p.kind == ParamInfo::Kind::Choice || p.kind == ParamInfo::Kind::SidechainRef;
+        setParam(i, direct ? raw : ParamFromNorm(p, raw), false);
         break;
     }
     case Rml::EventId::Mousescroll: {
@@ -218,6 +237,7 @@ void EffectsPanel::ProcessEvent(Rml::Event& e)
         if (i < 0 || i >= int(fx->Params().size())) return;
         const ParamInfo& p = fx->Params()[size_t(i)];
         const int dir = e.GetParameter<float>("wheel_delta_y", 0.f) < 0 ? 1 : -1;
+        if (p.kind == ParamInfo::Kind::SidechainRef) break; // IDs are not a range to scroll through
         if (p.kind == ParamInfo::Kind::Choice) setParam(i, fx->Get(i) + dir, false);
         else {
             const float step = e.GetParameter<int>("shift_key", 0) ? .002f : .01f;

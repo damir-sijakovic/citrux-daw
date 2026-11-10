@@ -76,6 +76,7 @@ void NewSong()
         s.solo = false;
     }
     eng.ClearFx(kMasterFx);
+    eng.ResetSidechainIds();
     eng.master.gain = 0.8f;
     eng.master.mute = false;
     st.selectChannel(0);

@@ -28,6 +28,8 @@ std::string FormatParam(const ParamInfo& p, float v)
 {
     char b[48];
     switch (p.kind) {
+    case ParamInfo::Kind::Hidden: return std::to_string(int(v));
+    case ParamInfo::Kind::SidechainRef: return v >= 1 ? "#" + std::to_string(int(v)) : "Off";
     case ParamInfo::Kind::Choice: {
         const int i = int(std::lround(v));
         return i >= 0 && i < int(p.choices.size()) ? p.choices[i] : "?";
@@ -50,7 +52,7 @@ void Effect::Set(int i, float v)
     const auto& ps = Params();
     if (i < 0 || i >= int(ps.size())) return;
     v = std::clamp(v, ps[i].min, ps[i].max);
-    if (ps[i].kind == ParamInfo::Kind::Choice || ps[i].kind == ParamInfo::Kind::Toggle) v = std::round(v);
+    if (ps[i].kind != ParamInfo::Kind::Linear && ps[i].kind != ParamInfo::Kind::Log) v = std::round(v);
     p_[i].store(v, std::memory_order_relaxed);
 }
 
@@ -318,7 +320,7 @@ private:
 // Mix < 100 % gives parallel compression.
 class Compressor : public Effect {
 public:
-    enum { kThreshold, kRatio, kAttack, kRelease, kKnee, kMakeup, kMix };
+    enum { kThreshold, kRatio, kAttack, kRelease, kKnee, kMakeup, kMix, kSidechain };
 
     const char* TypeId() const override { return "compressor"; }
     const char* Name() const override { return "Compressor"; }
@@ -333,12 +335,21 @@ public:
             {"Knee", K::Linear, 0, 12, 6, "dB"},
             {"Makeup", K::Linear, 0, 24, 0, "dB"},
             {"Mix", K::Linear, 0, 100, 100, "%"},
+            {"Sidechain", K::SidechainRef, 0, float(kMaxSidechainId), 0},
         };
         return ps;
     }
-    void Prepare(int rate) override { rate_ = rate; env_ = 0; }
-    void Process(float* lr, int frames, const FxContext&) override
+    void Prepare(int rate) override { rate_ = rate; env_ = 0; key_ = 0; }
+    void Process(float* lr, int frames, const FxContext& ctx) override
     {
+        // Sidechain: the detector follows the Sidechain's control value (ramped across the block)
+        // instead of this signal; without a live Sidechain it compresses its own input
+        const int sc = int(Get(kSidechain));
+        float keyNow = 0;
+        const bool keyed = sc > 0 && SidechainRead(sc, ctx.block, keyNow);
+        scState_.store(sc == 0 ? 0 : keyed ? 1 : 2, std::memory_order_relaxed);
+        const float key0 = key_;
+        if (keyed) key_ = keyNow;
         const float t = Get(kThreshold), r = Get(kRatio), w = Get(kKnee), mix = Get(kMix) / 100.f;
         const float makeup = Get(kMakeup);
         const float att = 1.f - smoothCoef(Get(kAttack) / 1000.f, rate_);
@@ -346,7 +357,8 @@ public:
         float most = 0;
         for (int i = 0; i < frames; ++i) {
             const float l = lr[2 * i], rr = lr[2 * i + 1];
-            const float x = 20.f * std::log10(std::max(std::fabs(l), std::fabs(rr)) + 1e-9f);
+            const float level = keyed ? key0 + (key_ - key0) * float(i + 1) / float(frames) : std::max(std::fabs(l), std::fabs(rr));
+            const float x = 20.f * std::log10(level + 1e-9f);
             float y = x; // static curve
             const float over = x - t;
             if (2 * over > w) y = t + over / r;
@@ -364,15 +376,18 @@ public:
     }
     std::string Status() const override
     {
-        char b[32];
-        std::snprintf(b, sizeof b, "GR %5.1f dB", gr_.load(std::memory_order_relaxed));
+        char b[64];
+        const int st = scState_.load(std::memory_order_relaxed);
+        std::snprintf(b, sizeof b, "GR %5.1f dB%s", gr_.load(std::memory_order_relaxed),
+                      st == 1 ? "  keyed" : st == 2 ? "  (sidechain not found)" : "");
         return b;
     }
 
 private:
     int rate_ = 48000;
-    float env_ = 0;
+    float env_ = 0, key_ = 0;
     std::atomic<float> gr_{0};
+    std::atomic<int> scState_{0}; // 0 off, 1 keyed, 2 selected but not found
 };
 
 /* ------------------------------------------------------------ distortion */
@@ -838,6 +853,79 @@ private:
 
 } // namespace
 
+/* ------------------------------------------------------------ sidechain */
+
+namespace {
+struct BusSlot {
+    std::atomic<float> value{0};
+    std::atomic<uint64_t> block{0}; // block + 1 of the last write (0 = never)
+};
+BusSlot g_bus[kMaxSidechainId + 1];
+} // namespace
+
+void SidechainPublish(int id, float value, uint64_t block)
+{
+    if (id < 1 || id > kMaxSidechainId) return;
+    g_bus[id].value.store(value, std::memory_order_relaxed);
+    g_bus[id].block.store(block + 1, std::memory_order_release);
+}
+
+bool SidechainRead(int id, uint64_t block, float& value)
+{
+    if (id < 1 || id > kMaxSidechainId) return false;
+    const uint64_t b = g_bus[id].block.load(std::memory_order_acquire);
+    if (b == 0 || b + 2 < block + 1) return false; // never written, or older than two blocks
+    value = g_bus[id].value.load(std::memory_order_relaxed);
+    return true;
+}
+
+Sidechain::~Sidechain()
+{
+    const int id = Id();
+    if (id >= 1 && id <= kMaxSidechainId) g_bus[id].block.store(0, std::memory_order_release); // gone: readers switch off at once
+}
+
+const std::vector<ParamInfo>& Sidechain::Params() const
+{
+    using K = ParamInfo::Kind;
+    static const std::vector<ParamInfo> ps = {
+        {"Base", K::Linear, 0, 100, 0, "%"},
+        {"Volume", K::Linear, 0, 200, 100, "%"},
+        {"Tension", K::Linear, -100, 100, 0, "%"},
+        {"Decay", K::Log, 1, 2000, 200, "ms"},
+        {"Invert", K::Toggle, 0, 1, 0},
+        {"Mute", K::Toggle, 0, 1, 0},
+        {"ID", K::Hidden, 1, float(kMaxSidechainId), 1},
+    };
+    return ps;
+}
+
+void Sidechain::Process(float* lr, int frames, const FxContext& ctx)
+{
+    const float step = 1.f / std::max(1.f, Get(kDecay) / 1000.f * rate_);
+    const float shape = std::pow(2.f, Get(kTension) / 50.f); // -100 -> 0.25 (fast fall, long tail), +100 -> 4 (hold, then drop)
+    float blockMax = 0;
+    for (int i = 0; i < frames; ++i) {
+        const float x = std::max(std::fabs(lr[2 * i]), std::fabs(lr[2 * i + 1]));
+        if (x >= env_) { peak_ = x; phase_ = 1; } // instant attack: restart the fall from the new peak
+        else phase_ = std::max(0.f, phase_ - step);
+        env_ = peak_ * std::pow(phase_, 1.f / shape);
+        blockMax = std::max(blockMax, env_);
+    }
+    if (Get(kMute) >= .5f) std::fill(lr, lr + 2 * frames, 0.f);
+    const float base = Get(kBase) / 100.f, vol = Get(kVolume) / 100.f;
+    const float v = std::clamp(Get(kInvert) >= .5f ? base - vol * blockMax : base + vol * blockMax, 0.f, 1.f);
+    value_.store(v, std::memory_order_relaxed);
+    SidechainPublish(Id(), v, ctx.block);
+}
+
+std::string Sidechain::Status() const
+{
+    char b[48];
+    std::snprintf(b, sizeof b, "#%d  out %.2f", Id(), Value());
+    return b;
+}
+
 /* ------------------------------------------------------------ analyzer */
 
 SampleRing::SampleRing() : l_(new std::atomic<float>[kSize]), r_(new std::atomic<float>[kSize])
@@ -1011,6 +1099,7 @@ const std::vector<EffectType>& EffectTypes()
         {"stereo", "Stereo Expander", "Mid/side widener, mono-compatible, bass mono", &make<StereoExpander>},
         {"analyzer", "Analyzer", "Spectrum / sonogram with loudness (LUFS) and peak meter", &make<Analyzer>},
         {"oscilloscope", "Oscilloscope", "Waveform display, pitch-synced so notes stand still", &make<Oscilloscope>},
+        {"sidechain", "Sidechain", "Peak controller: drives a Compressor's sidechain by ID", &make<Sidechain>},
     };
     return types;
 }

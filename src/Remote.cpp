@@ -326,6 +326,7 @@ std::string fxListJson(int c)
     for (int i = 0; i < eng.FxCount(c); ++i) {
         const Effect* fx = eng.Fx(c, i);
         o += std::string(i ? "," : "") + "{\"index\":" + std::to_string(i + 1) + ",\"type\":" + q(fx->TypeId()) +
+             ",\"name\":" + q(fx->DisplayName()) +
              ",\"bypass\":" + (fx->bypass ? "true" : "false") + ",\"params\":{";
         const auto& ps = fx->Params();
         for (size_t k = 0; k < ps.size(); ++k)
@@ -350,6 +351,13 @@ void setFxParams(Effect* fx, const std::map<std::string, std::string>& opts)
         }
         const ParamInfo& p = ps[size_t(idx)];
         float v;
+        if (p.kind == ParamInfo::Kind::Hidden) fail(std::string(p.name) + " is set automatically");
+        if (p.kind == ParamInfo::Kind::SidechainRef) { // "3", "#3" or "off"
+            const std::string s = squash(val);
+            v = s == "off" || s == "0" ? 0.f : float(toInt(s[0] == '#' ? s.substr(1) : s, p.name));
+            fx->Set(idx, v);
+            continue;
+        }
         if (p.kind == ParamInfo::Kind::Choice) {
             v = -1;
             for (size_t k = 0; k < p.choices.size(); ++k)
@@ -441,10 +449,14 @@ std::string RemoteServer::handle(const std::string& line)
                 o += std::string(first ? "" : ",") + "{\"type\":" + q(et.id) + ",\"info\":" + q(et.info) + ",\"params\":[";
                 first = false;
                 const auto& ps = fx->Params();
+                bool firstParam = true;
                 for (size_t k = 0; k < ps.size(); ++k) {
                     const ParamInfo& p = ps[k];
-                    o += std::string(k ? "," : "") + "{\"name\":" + q(squash(p.name)) + ",\"default\":" + num(p.def);
-                    if (p.kind == ParamInfo::Kind::Choice) {
+                    if (p.kind == ParamInfo::Kind::Hidden) continue;
+                    o += std::string(firstParam ? "" : ",") + "{\"name\":" + q(squash(p.name)) + ",\"default\":" + num(p.def);
+                    firstParam = false;
+                    if (p.kind == ParamInfo::Kind::SidechainRef) o += ",\"sidechain_id\":\"ID of a Sidechain effect (see its name, e.g. Sidechain #2), or off\"";
+                    else if (p.kind == ParamInfo::Kind::Choice) {
                         o += ",\"choices\":[";
                         for (size_t c = 0; c < p.choices.size(); ++c) o += (c ? "," : "") + q(p.choices[c]);
                         o += "]";

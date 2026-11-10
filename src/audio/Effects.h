@@ -14,7 +14,9 @@
 namespace daw {
 
 struct ParamInfo {
-    enum class Kind { Linear, Log, Choice, Toggle };
+    // Hidden: stored and saved but not shown (e.g. a Sidechain's ID).
+    // SidechainRef: the ID of a Sidechain effect (0 = off); the UI lists the live Sidechains.
+    enum class Kind { Linear, Log, Choice, Toggle, Hidden, SidechainRef };
     const char* name;
     Kind kind;
     float min, max, def;
@@ -31,7 +33,15 @@ std::string FormatParam(const ParamInfo& p, float v);
 struct FxContext {
     int rate = 48000;
     double bpm = 120;
+    uint64_t block = 0; // audio block counter (sidechain values carry the block they were made in)
 };
+
+// Sidechain bus: every Sidechain effect publishes its control value under its ID once per block;
+// a Compressor (or anything else) reads it. A value older than two blocks counts as absent, so a
+// removed, bypassed or missing Sidechain simply switches the reader off.
+constexpr int kMaxSidechainId = 255;
+void SidechainPublish(int id, float value, uint64_t block);
+bool SidechainRead(int id, uint64_t block, float& value);
 
 class Effect {
 public:
@@ -40,6 +50,7 @@ public:
 
     virtual const char* TypeId() const = 0; // stable id, used in the session file
     virtual const char* Name() const = 0;
+    virtual std::string DisplayName() const { return Name(); } // e.g. "Sidechain #2"
     virtual const std::vector<ParamInfo>& Params() const = 0;
 
     virtual void Prepare(int rate) = 0;                                    // UI thread, may allocate
@@ -140,6 +151,33 @@ public:
 private:
     SampleRing ring_;
     int rate_ = 48000;
+};
+
+// FL-style peak controller: follows the level of the signal passing through and publishes a
+// control value under its ID: Base + Volume * envelope (Invert: Base - Volume * envelope),
+// clamped to 0..1. Peaks are taken instantly; Decay sets the fall time and Tension its curve
+// (negative: falls fast then tails off, positive: holds then drops). Mute silences the output
+// after the analysis (ghost trigger). Compressors pick it in their Sidechain dropdown.
+class Sidechain : public Effect {
+public:
+    enum { kBase, kVolume, kTension, kDecay, kInvert, kMute, kId };
+
+    ~Sidechain() override;
+    const char* TypeId() const override { return "sidechain"; }
+    const char* Name() const override { return "Sidechain"; }
+    std::string DisplayName() const override { return "Sidechain #" + std::to_string(Id()); }
+    const std::vector<ParamInfo>& Params() const override;
+    void Prepare(int rate) override { rate_ = rate; peak_ = env_ = 0; phase_ = 0; }
+    void Process(float* lr, int frames, const FxContext& ctx) override;
+    std::string Status() const override;
+
+    int Id() const { return int(Get(kId)); }
+    float Value() const { return value_.load(std::memory_order_relaxed); } // last published, for the UI
+
+private:
+    int rate_ = 48000;
+    float peak_ = 0, env_ = 0, phase_ = 0; // phase: 1 at a peak, falls to 0 over Decay
+    std::atomic<float> value_{0};
 };
 
 struct EffectType {

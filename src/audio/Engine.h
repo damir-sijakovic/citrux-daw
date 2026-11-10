@@ -100,6 +100,11 @@ public:
     void ClearFx(int ch);
     int FxRevision() const { return fxRev_; } // bumped on every chain change
 
+    // Sidechain effects in the song (UI thread), for the Compressor's dropdown.
+    struct SidechainInfo { int id, chain, index; };
+    std::vector<SidechainInfo> Sidechains() const;
+    void ResetSidechainIds() { nextSidechainId_ = 1; } // new song: numbering starts again
+
     // Channel state as applied by the audio thread (resolved after preset fallback).
     int ChannelBank(int ch) const { return chBank_[ch].load(); }
     int ChannelProgram(int ch) const { return chProgram_[ch].load(); }
@@ -158,6 +163,8 @@ private:
     std::shared_ptr<const SampleData> uiSample_[kChannels];     // UI side copy
     std::vector<std::unique_ptr<Effect>> fx_[kChannels + 1];     // + master; changed under synthMutex_
     int fxRev_ = 0;
+    int nextSidechainId_ = 1;     // IDs are not reused while a song is open
+    uint64_t block_ = 0;          // audio block counter (audio thread)
 
     // pending events
     std::mutex queueMutex_;
