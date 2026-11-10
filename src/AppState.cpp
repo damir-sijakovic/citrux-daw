@@ -165,7 +165,7 @@ void DeriveUsedChannels()
     if (UsedChannels().empty()) UseChannel(0);
 }
 
-void NewSong()
+void NewSong(bool quiet)
 {
     Engine& eng = Audio();
     AppState& st = State();
@@ -196,7 +196,7 @@ void NewSong()
     st.songFile.clear();
     st.touch();
     MarkSaved();
-    st.notify("NEW SONG");
+    if (!quiet) st.notify("NEW SONG");
 }
 
 void AppState::selectPattern(int id)
@@ -248,7 +248,6 @@ fs::path sessionPath()
     fs::path base = xdg && *xdg ? fs::path(xdg) : fs::path(home ? home : ".") / ".config";
     return base / "ds-daw2" / "session.ini";
 }
-fs::path songPath() { return sessionPath().parent_path() / "song.txt"; }
 
 std::map<std::string, std::string>& values()
 {
@@ -407,25 +406,17 @@ constexpr const char* kSongMarker = "[song]";
 
 void LoadSession()
 {
+    // Preferences only: the program always starts with a new, empty song.
     std::ifstream in(sessionPath());
     values() = readValues(in);
     auto& v = values();
     AppState& st = State();
     auto geti = [&](const std::string& k, int def) { auto it = v.find(k); return it == v.end() ? def : std::atoi(it->second.c_str()); };
-    st.channel = std::clamp(geti("channel", 0), 0, kChannels - 1);
+    NewSong(true);
     st.octave = std::clamp(geti("octave", 4), 0, 8);
     st.velocity = std::clamp(geti("velocity", 100), 1, 127);
     Midi().route = geti("midi_route", 0) ? MidiIn::Route::Multi : MidiIn::Route::Follow;
-    Midi().selectedChannel = st.channel;
     st.songMode = geti("song_mode", 1) != 0;
-    if (auto it = v.find("song_file"); it != v.end()) st.songFile = it->second;
-    st.song.load(songPath().string()); // keeps the demo song if there is none
-    st.currentPattern = 0;
-    const int curPat = geti("pattern", 0);
-    if (st.song.findPattern(curPat)) st.currentPattern = curPat;
-    else if (!st.song.patterns.empty()) st.currentPattern = st.song.patterns[0].id;
-    if (const Pattern* p = st.pattern()) st.selectChannel(p->channel);
-    applyRack(v);
 }
 
 void SaveSession()
@@ -436,14 +427,11 @@ void SaveSession()
     std::ofstream out(p);
     if (!out) return;
     const AppState& st = State();
-    out << "# DS-DAW 2 session\n";
+    out << "# DS-DAW 2 preferences (songs are .dsong files: Open / Save Song)\n";
     out << "soundfont=" << Audio().SoundFontPath() << "\n";
-    out << "channel=" << st.channel << "\noctave=" << st.octave << "\nvelocity=" << st.velocity << "\n";
-    out << "song_mode=" << (st.songMode ? 1 : 0) << "\npattern=" << st.currentPattern << "\n";
-    out << "song_file=" << st.songFile << "\n";
+    out << "octave=" << st.octave << "\nvelocity=" << st.velocity << "\n";
+    out << "song_mode=" << (st.songMode ? 1 : 0) << "\n";
     out << "midi_route=" << (Midi().route == MidiIn::Route::Multi ? 1 : 0) << "\n";
-    writeRack(out);
-    st.song.save(songPath().string());
 }
 
 /* ------------------------------------------------------------ song files */
@@ -487,7 +475,7 @@ bool LoadSongFile(const std::string& path, std::string& error)
     Song song;
     if (!song.load(in)) { error = "not a DS-DAW song file: " + path; return false; }
     AppState& st = State();
-    NewSong(); // stop, clear rack / effects / mixer
+    NewSong(true); // stop, clear rack / effects / mixer
     st.song = std::move(song);
     applyRack(v);
     if (auto it = v.find("soundfont"); it != v.end()) {

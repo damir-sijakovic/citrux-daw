@@ -147,8 +147,9 @@ It is built with plain `make`, with no CMake.
     `echo state | socat - UNIX-CONNECT:$XDG_RUNTIME_DIR/ds-daw2.sock`
   - Edits appear live in the window and can be undone only by hand, like any edit.
 
-Besides song files, the current state is autosaved: the session (SoundFont, programs, samples + sampler settings, effects, mixer) is saved to `~/.config/ds-daw2/session.ini` and the song to
-`~/.config/ds-daw2/song.txt`. The first run starts with a demo song.
+The program always starts with a new, empty song (one channel, a SoundFont piano); songs are
+opened and saved as `.dsong` files. Preferences (main SoundFont, octave, velocity, MIDI routing,
+song / pattern mode) are kept in `~/.config/ds-daw2/session.ini`.
 
 ## Keys
 

@@ -26,7 +26,7 @@ struct AppState {
     void notify(const std::string& msg);
 
     // song
-    Song song = Song::makeDemo();
+    Song song;
     int currentPattern = 0;      // pattern shown in the piano roll / drawn in the playlist
     bool songMode = true;        // play the playlist (true) or loop the current pattern
     double snap = 1.0;           // playlist snap, beats (0 = off)
@@ -53,8 +53,8 @@ struct AppState {
 
 AppState& State();
 
-// Session file: ~/.config/ds-daw2/session.ini (main SF2, rack programs, mixer)
-// and ~/.config/ds-daw2/song.txt (the song).
+// Preferences: ~/.config/ds-daw2/session.ini (main SoundFont, octave, velocity, MIDI routing,
+// song / pattern mode). The program starts with a new, empty song; songs are .dsong files.
 void LoadSession();
 void SaveSession();
 std::string SessionSoundFont(); // main SF2 from the session ("" if none)
@@ -75,7 +75,7 @@ void DeriveUsedChannels();       // songs saved before the list existed: channel
 
 // New song: stops the transport, empties the song, resets the rack to the GM defaults
 // (drops all samples), removes all effects and resets the mixer. The main SoundFont stays loaded.
-void NewSong();
+void NewSong(bool quiet = false); // quiet: no "NEW SONG" notice (program start)
 
 // Unsaved changes: a fingerprint of the song, channels, instruments, samples, effects and mixer.
 size_t StateHash();
