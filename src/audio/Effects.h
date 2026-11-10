@@ -6,6 +6,7 @@
 // it under its lock; the audio thread only calls Process. Parameters are atomics, written
 // by the UI and read by the audio thread once per block.
 #include <atomic>
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <vector>
@@ -48,11 +49,59 @@ public:
     void Set(int i, float v);    // clamped to the parameter range
     void ResetParams();          // all parameters to their defaults
     virtual std::string Status() const { return {}; } // live readout for the UI (e.g. gain reduction)
+    virtual bool HasView() const { return false; }     // the Effects window shows a custom view (analyzer)
 
     std::atomic<bool> bypass{false};
 
 protected:
     std::atomic<float> p_[kMaxParams];
+};
+
+// Spectrum analyzer / sonogram with a loudness meter. Audio passes unchanged: the audio thread
+// only copies samples into a ring buffer (the UI does the FFT) and runs the ITU-R BS.1770
+// K-weighting for momentary (400 ms) and short-term (3 s) loudness plus a sample peak.
+class Analyzer : public Effect {
+public:
+    enum { kView, kSource, kSize, kSmooth, kSlope, kSpeed, kRange, kPeakHold };
+    static constexpr int kRing = 16384;
+
+    Analyzer();
+    const char* TypeId() const override { return "analyzer"; }
+    const char* Name() const override { return "Analyzer"; }
+    const std::vector<ParamInfo>& Params() const override;
+    void Prepare(int rate) override;
+    void Process(float* lr, int frames, const FxContext& ctx) override;
+    std::string Status() const override;
+    bool HasView() const override { return true; }
+
+    // UI thread: the latest n samples (n <= kRing); returns how many were available.
+    int Capture(float* l, float* r, int n) const;
+    int Rate() const { return rate_; }
+    float Momentary() const { return mom_.load(std::memory_order_relaxed); } // LUFS (-inf = silence)
+    float ShortTerm() const { return short_.load(std::memory_order_relaxed); }
+    float PeakDb() const;
+
+private:
+    struct Biquad {
+        float b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0;
+        float z1[2] = {}, z2[2] = {};
+        float run(float x, int c)
+        {
+            const float y = b0 * x + z1[c];
+            z1[c] = b1 * x - a1 * y + z2[c];
+            z2[c] = b2 * x - a2 * y;
+            return y;
+        }
+    };
+    std::unique_ptr<std::atomic<float>[]> ringL_, ringR_;
+    std::atomic<uint64_t> written_{0};
+    int rate_ = 48000;
+    Biquad shelf_, highpass_;     // K-weighting stages
+    double blockSum_ = 0;         // K-weighted power of the current 100 ms block
+    int blockN_ = 0, blockLen_ = 4800;
+    double blocks_[30] = {};      // last 3 s of 100 ms blocks
+    int blockIdx_ = 0, blocksFilled_ = 0;
+    std::atomic<float> mom_, short_, peak_{0};
 };
 
 struct EffectType {

@@ -337,7 +337,7 @@ TOOLS = [
          "Insert effects on a channel or the master (channel 0): add (type + params), set (index + params/bypass), remove, clear. "
          "Indexes are 1-based in chain order. See daw_list_effects for types and parameter names.",
          {"channel": CH0, "action": {"type": "string", "enum": ["add", "set", "remove", "clear"]},
-          "type": {"type": "string", "enum": ["echo", "filter", "reverb", "compressor", "distortion", "chorus", "flanger", "vibrato", "stereo"]},
+          "type": {"type": "string", "enum": ["echo", "filter", "reverb", "compressor", "distortion", "chorus", "flanger", "vibrato", "stereo", "analyzer"]},
           "index": {"type": "integer"}, "params": {"type": "object", "description": "e.g. {\"sync\": \"1/8 D\", \"feedback\": 40}"},
           "bypass": {"type": "boolean"}},
          ["channel", "action"]),

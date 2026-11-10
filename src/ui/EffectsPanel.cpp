@@ -1,5 +1,6 @@
 #include "ui/EffectsPanel.h"
 #include "AppState.h"
+#include "ui/AnalyzerView.h"
 #include <RmlUi/Core/Element.h>
 #include <RmlUi/Core/ElementDocument.h>
 #include <RmlUi/Core/Elements/ElementFormControlInput.h>
@@ -120,6 +121,7 @@ void EffectsPanel::renderOptions()
     }
     const auto& ps = fx->Params();
     std::string rml;
+    if (fx->HasView()) rml += "<fxanalyzer id=\"fx-view\"/>";
     for (size_t i = 0; i < ps.size(); ++i) {
         const ParamInfo& p = ps[i];
         const std::string si = std::to_string(i);
@@ -141,6 +143,7 @@ void EffectsPanel::renderOptions()
     syncing_ = true;
     box->SetInnerRML(rml);
     syncing_ = false;
+    if (auto* view = dynamic_cast<AnalyzerView*>(doc_->GetElementById("fx-view"))) view->SetTarget(State().fxTarget(), sel());
     shownVals_.assign(ps.size(), std::string("\x01"));
     shownDis_.assign(ps.size(), -1);
     refreshValues(true);

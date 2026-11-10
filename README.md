@@ -56,6 +56,12 @@ It is built with plain `make`, with no CMake.
     mid to the side: widens even mono sources), Bass mono (keeps the side out below 20-500 Hz),
     Auto gain (keeps the loudness). The header shows the stereo correlation (+1 mono, 0 wide,
     negative = phase problems in mono).
+  - **Analyzer**: passes the audio unchanged and shows it, drawn with nanovg: **Spectrum** (log
+    frequency, filled curve, peak hold; click to reset) or **Sonogram** (scrolling time x frequency).
+    Source mid / side / left / right / left + right, FFT size 1024-8192, smoothing (1/12-1/3 oct),
+    slope (0-6 dB/oct tilt so a typical mix looks flat), speed, range. The header shows momentary
+    and short-term loudness (ITU-R BS.1770 / EBU R128 LUFS) and the sample peak. Put it last on a
+    channel or on the master.
 * **Play with MIDI notes.**
   - MIDI input uses the ALSA sequencer. It connects to every MIDI source by itself, including
     devices you plug in later.
@@ -125,7 +131,8 @@ Besides song files, the current state is autosaved: the session (SoundFont, prog
     src/audio/Sampler.*     WAV loader + per-channel sampler voices
     src/audio/Effects.*     insert effect framework (parameters, registry) + Echo, Filter,
                             Reverb, Compressor, Distortion, Chorus, Flanger, Vibrato,
-                            Stereo Expander
+                            Stereo Expander, Analyzer
+    src/ui/AnalyzerView.*   nanovg spectrum / sonogram display of the Analyzer (FFT on the UI thread)
     src/audio/MidiIn.*      ALSA sequencer MIDI input
     src/ui/                 WindowManager, BrowserPanel, RackPanel, PlaylistView, PianoRollView,
                             KeyboardView, MixerView, EffectsPanel, NvgView

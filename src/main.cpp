@@ -15,6 +15,7 @@
 #include "Remote.h"
 #include "audio/Engine.h"
 #include "audio/MidiIn.h"
+#include "ui/AnalyzerView.h"
 #include "ui/BrowserPanel.h"
 #include "ui/EffectsPanel.h"
 #include "ui/IconView.h"
@@ -282,6 +283,7 @@ int main(int argc, char** argv)
     Rml::ElementInstancerGeneric<daw::KeyboardView> keyboardInstancer;
     Rml::ElementInstancerGeneric<daw::MixerView> mixerInstancer;
     Rml::ElementInstancerGeneric<daw::IconView> iconInstancer;
+    Rml::ElementInstancerGeneric<daw::AnalyzerView> analyzerInstancer;
     Rml::ElementInstancerGeneric<daw::PlaylistView> playlistInstancer;
     Rml::ElementInstancerGeneric<daw::PianoRollView> pianoRollInstancer;
     Rml::Factory::RegisterElementInstancer("playlist", &playlistInstancer);
@@ -289,6 +291,7 @@ int main(int argc, char** argv)
     Rml::Factory::RegisterElementInstancer("keyboard", &keyboardInstancer);
     Rml::Factory::RegisterElementInstancer("mixer", &mixerInstancer);
     Rml::Factory::RegisterElementInstancer("icon", &iconInstancer);
+    Rml::Factory::RegisterElementInstancer("fxanalyzer", &analyzerInstancer);
 
     app.context = Rml::CreateContext("main", Rml::Vector2i(fbW, fbH));
     app.context->SetDensityIndependentPixelRatio(dpr);

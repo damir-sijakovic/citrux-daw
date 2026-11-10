@@ -836,6 +836,123 @@ private:
     std::atomic<float> corr_{1};
 };
 
+} // namespace
+
+/* ------------------------------------------------------------ analyzer */
+
+Analyzer::Analyzer()
+    : ringL_(new std::atomic<float>[kRing]), ringR_(new std::atomic<float>[kRing]), mom_(-INFINITY), short_(-INFINITY)
+{
+    for (int i = 0; i < kRing; ++i) { ringL_[i].store(0.f, std::memory_order_relaxed); ringR_[i].store(0.f, std::memory_order_relaxed); }
+}
+
+const std::vector<ParamInfo>& Analyzer::Params() const
+{
+    using K = ParamInfo::Kind;
+    static const std::vector<ParamInfo> ps = {
+        {"View", K::Choice, 0, 1, 0, "", {"Spectrum", "Sonogram"}},
+        {"Source", K::Choice, 0, 4, 0, "", {"Mid (L+R)", "Side (L-R)", "Left", "Right", "Left + Right"}},
+        {"FFT size", K::Choice, 0, 3, 2, "", {"1024", "2048", "4096", "8192"}},
+        {"Smoothing", K::Choice, 0, 3, 2, "", {"Off", "1/12 oct", "1/6 oct", "1/3 oct"}},
+        {"Slope", K::Choice, 0, 3, 2, "", {"0 dB/oct", "3 dB/oct", "4.5 dB/oct", "6 dB/oct"}},
+        {"Speed", K::Choice, 0, 2, 1, "", {"Fast", "Medium", "Slow"}},
+        {"Range", K::Choice, 0, 2, 1, "", {"60 dB", "90 dB", "120 dB"}},
+        {"Peak hold", K::Toggle, 0, 1, 1},
+    };
+    return ps;
+}
+
+void Analyzer::Prepare(int rate)
+{
+    rate_ = rate;
+    // ITU-R BS.1770 K-weighting, designed for this sample rate (same constants as libebur128)
+    {
+        const double f0 = 1681.974450955533, G = 3.999843853973347, Q = .7071752369554196;
+        const double K = std::tan(3.14159265358979 * f0 / rate), Vh = std::pow(10.0, G / 20), Vb = std::pow(Vh, .4996667741545416);
+        const double a0 = 1 + K / Q + K * K;
+        shelf_.b0 = float((Vh + Vb * K / Q + K * K) / a0);
+        shelf_.b1 = float(2 * (K * K - Vh) / a0);
+        shelf_.b2 = float((Vh - Vb * K / Q + K * K) / a0);
+        shelf_.a1 = float(2 * (K * K - 1) / a0);
+        shelf_.a2 = float((1 - K / Q + K * K) / a0);
+    }
+    {
+        const double f0 = 38.13547087602444, Q = .5003270373238773;
+        const double K = std::tan(3.14159265358979 * f0 / rate), a0 = 1 + K / Q + K * K;
+        highpass_.b0 = 1;
+        highpass_.b1 = -2;
+        highpass_.b2 = 1;
+        highpass_.a1 = float(2 * (K * K - 1) / a0);
+        highpass_.a2 = float((1 - K / Q + K * K) / a0);
+    }
+    blockLen_ = std::max(1, rate / 10);
+    blockSum_ = 0;
+    blockN_ = blockIdx_ = blocksFilled_ = 0;
+}
+
+void Analyzer::Process(float* lr, int frames, const FxContext&)
+{
+    uint64_t w = written_.load(std::memory_order_relaxed);
+    float peak = peak_.load(std::memory_order_relaxed) * std::exp(-frames / (1.5f * rate_)); // meter falls back
+    for (int i = 0; i < frames; ++i) {
+        const float l = lr[2 * i], r = lr[2 * i + 1];
+        ringL_[w % kRing].store(l, std::memory_order_relaxed);
+        ringR_[w % kRing].store(r, std::memory_order_relaxed);
+        ++w;
+        peak = std::max(peak, std::max(std::fabs(l), std::fabs(r)));
+        const float kl = highpass_.run(shelf_.run(l, 0), 0), kr = highpass_.run(shelf_.run(r, 1), 1);
+        blockSum_ += double(kl) * kl + double(kr) * kr;
+        if (++blockN_ == blockLen_) { // a 100 ms block is complete: update momentary and short-term
+            blocks_[blockIdx_] = blockSum_ / blockLen_;
+            blockIdx_ = (blockIdx_ + 1) % 30;
+            blocksFilled_ = std::min(blocksFilled_ + 1, 30);
+            blockSum_ = 0;
+            blockN_ = 0;
+            auto lufs = [&](int n) {
+                double sum = 0;
+                for (int k = 1; k <= n; ++k) sum += blocks_[(blockIdx_ - k + 30) % 30];
+                const double ms = sum / n;
+                return ms > 1e-12 ? float(-0.691 + 10 * std::log10(ms)) : -INFINITY;
+            };
+            mom_.store(lufs(std::min(4, blocksFilled_)), std::memory_order_relaxed);
+            short_.store(lufs(blocksFilled_), std::memory_order_relaxed);
+        }
+    }
+    written_.store(w, std::memory_order_release);
+    peak_.store(peak, std::memory_order_relaxed);
+}
+
+int Analyzer::Capture(float* l, float* r, int n) const
+{
+    const uint64_t w = written_.load(std::memory_order_acquire);
+    n = int(std::min<uint64_t>(uint64_t(std::min(n, kRing)), w));
+    for (int i = 0; i < n; ++i) {
+        const uint64_t k = (w - uint64_t(n) + uint64_t(i)) % kRing;
+        l[i] = ringL_[k].load(std::memory_order_relaxed);
+        r[i] = ringR_[k].load(std::memory_order_relaxed);
+    }
+    return n;
+}
+
+float Analyzer::PeakDb() const
+{
+    const float p = peak_.load(std::memory_order_relaxed);
+    return p > 1e-6f ? 20 * std::log10(p) : -INFINITY;
+}
+
+std::string Analyzer::Status() const
+{
+    auto f = [](float v) {
+        char b[16];
+        if (std::isfinite(v) && v > -70) std::snprintf(b, sizeof b, "%.1f", v);
+        else std::snprintf(b, sizeof b, "-inf");
+        return std::string(b);
+    };
+    return "M " + f(Momentary()) + "  S " + f(ShortTerm()) + " LUFS   pk " + f(PeakDb()) + " dB";
+}
+
+namespace {
+
 template <class T> std::unique_ptr<Effect> make() { return std::make_unique<T>(); }
 
 } // namespace
@@ -852,6 +969,7 @@ const std::vector<EffectType>& EffectTypes()
         {"flanger", "Flanger", "Swept comb filter (jet), feedback, tempo sync", &make<Flanger>},
         {"vibrato", "Vibrato", "Pitch vibrato in cents: shapes, sync, stereo, mid/side", &make<Vibrato>},
         {"stereo", "Stereo Expander", "Mid/side widener, mono-compatible, bass mono", &make<StereoExpander>},
+        {"analyzer", "Analyzer", "Spectrum / sonogram with loudness (LUFS) and peak meter", &make<Analyzer>},
     };
     return types;
 }
