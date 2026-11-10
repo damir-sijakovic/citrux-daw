@@ -486,7 +486,6 @@ std::string RemoteServer::handle(const std::string& line)
             const std::string kind = lower(arg(t, 1, "soundfont or sample"));
             if (kind != "soundfont" && kind != "sample") fail("channel_add takes soundfont or sample");
             const int c = AddInstrument(kind == "sample");
-            st.chooseSample = false; // no file dialog for remote callers
             if (c < 0) fail("all " + std::to_string(kChannels) + " channels are in use");
             return "{\"ok\":true,\"channel\":" + std::to_string(c + 1) + "}";
         }

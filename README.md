@@ -18,7 +18,8 @@ It is built with plain `make`, with no CMake.
   *SoundFonts* browser tab, or by dropping a `.sf2` file on the window. The program remembers it between runs.
 * **Channels.** The Channel Rack and the Mixer show only the channels in use; a new song starts
   with one (a SoundFont piano). **Add instrument…** in the rack adds a channel in the next free
-  slot (up to 32) with a **SoundFont** preset or a **Sample**, and opens the Instrument window. The
+  slot (up to 32) with a **SoundFont** preset or an empty **Sample** channel, and opens the
+  Instrument window (pick the WAV there with *Choose…*, or click one in the browser's Samples tab). The
   × on a rack row removes the channel together with its patterns (asks first; not the last one).
   Slot numbers stay fixed (CH 01, 02, 10…), so MIDI channels and saved songs keep matching.
   Channel 10 is the usual home of GM drums (bank 128). Songs saved before this list existed get

@@ -119,7 +119,6 @@ int AddInstrument(bool sample)
     st.used[size_t(ch)] = true;
     st.selectChannel(ch);
     st.openInstrument = true;
-    if (sample) st.chooseSample = true;
     st.touch();
     return ch;
 }
