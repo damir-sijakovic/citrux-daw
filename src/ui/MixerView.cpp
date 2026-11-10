@@ -339,7 +339,11 @@ void MixerView::ProcessDefaultAction(Rml::Event& e)
         const int i = hitStrip(p);
         if (i < 0) break;
         const StripLayout L = layout(i);
-        if (i != kMaster && L.knob.hit(p)) strip(i).pan = 0.f;
+        if (L.head.hit(p)) { // the strip's effects (the Effects window follows the selection)
+            if (i == kMaster) State().selectMaster();
+            else State().selectChannel(i);
+            State().openEffects = true;
+        } else if (i != kMaster && L.knob.hit(p)) strip(i).pan = 0.f;
         else if (L.fader.hit(p) || L.meter.hit(p) || L.readout.hit(p)) strip(i).gain = 1.f;
         break;
     }

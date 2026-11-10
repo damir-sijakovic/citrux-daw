@@ -462,6 +462,7 @@ void WindowManager::Update(double dt)
     }
     if (st.openPianoRoll) { st.openPianoRoll = false; ShowWindow("pianoroll", true); }
     if (st.openInstrument) { st.openInstrument = false; ShowWindow("instrument", true); }
+    if (st.openEffects) { st.openEffects = false; ShowWindow("effects", true); }
     if (st.chooseSample) {
         st.chooseSample = false;
         std::string start = State().root + "/resources/samples/";

@@ -35,6 +35,7 @@ struct AppState {
     EditTool pianoTool = EditTool::Draw;
     bool openPianoRoll = false;  // request from other views (double-click a clip)
     bool openInstrument = false; // request: show the Instrument window
+    bool openEffects = false;    // request: show the Effects window
     bool quit = false;           // request: close the program (after the close dialog)
     size_t savedHash = 0;        // StateHash() when the song was last saved / loaded / created
     bool chooseSample = false;   // request: file dialog for the selected channel's sample

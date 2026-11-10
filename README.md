@@ -43,7 +43,8 @@ It is built with plain `make`, with no CMake.
   The left column lists the available effects (click = add after the selected one), the middle is the
   channel's chain in processing order (▲▼ move, BYP / LED = bypass, × remove, up to 8), and the right
   shows the options of the selected effect (drag or mouse wheel, Shift = fine, double-click the name =
-  default). The chain runs before the channel's fader and pan. Strips with effects show **FX** in the mixer.
+  default). The chain runs before the channel's fader and pan. Double-click a mixer strip's header
+  (number / name, or MASTER) to open its effects. Strips with effects show **FX** in the mixer.
   - **Channel 00 = master.** Step above channel 01 (↑, the CH arrows or the wheel) or click the
     MASTER strip header in the mixer: the Effects window then edits the master bus chain, which runs
     before the master fader. Notes keep playing the last instrument channel.
