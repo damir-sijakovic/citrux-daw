@@ -49,12 +49,26 @@ public:
     void Set(int i, float v);    // clamped to the parameter range
     void ResetParams();          // all parameters to their defaults
     virtual std::string Status() const { return {}; } // live readout for the UI (e.g. gain reduction)
-    virtual bool HasView() const { return false; }     // the Effects window shows a custom view (analyzer)
+    virtual const char* ViewTag() const { return nullptr; } // element tag of a custom view in the Effects window
 
     std::atomic<bool> bypass{false};
 
 protected:
     std::atomic<float> p_[kMaxParams];
+};
+
+// Lock-free copy of the latest samples, written by the audio thread, read by the UI (a reader
+// may see a few samples being overwritten: fine for displays).
+struct SampleRing {
+    static constexpr int kSize = 16384;
+    SampleRing();
+    void Push(float l, float r);       // audio thread
+    int Capture(float* l, float* r, int n) const; // UI thread: latest n samples, returns how many
+    void Publish() { written_.store(w_, std::memory_order_release); } // after a block of pushes
+private:
+    std::unique_ptr<std::atomic<float>[]> l_, r_;
+    uint64_t w_ = 0;
+    std::atomic<uint64_t> written_{0};
 };
 
 // Spectrum analyzer / sonogram with a loudness meter. Audio passes unchanged: the audio thread
@@ -63,7 +77,7 @@ protected:
 class Analyzer : public Effect {
 public:
     enum { kView, kSource, kSize, kSmooth, kSlope, kSpeed, kRange, kPeakHold };
-    static constexpr int kRing = 16384;
+    static constexpr int kRing = SampleRing::kSize;
 
     Analyzer();
     const char* TypeId() const override { return "analyzer"; }
@@ -72,10 +86,10 @@ public:
     void Prepare(int rate) override;
     void Process(float* lr, int frames, const FxContext& ctx) override;
     std::string Status() const override;
-    bool HasView() const override { return true; }
+    const char* ViewTag() const override { return "fxanalyzer"; }
 
     // UI thread: the latest n samples (n <= kRing); returns how many were available.
-    int Capture(float* l, float* r, int n) const;
+    int Capture(float* l, float* r, int n) const { return ring_.Capture(l, r, n); }
     int Rate() const { return rate_; }
     float Momentary() const { return mom_.load(std::memory_order_relaxed); } // LUFS (-inf = silence)
     float ShortTerm() const { return short_.load(std::memory_order_relaxed); }
@@ -93,8 +107,7 @@ private:
             return y;
         }
     };
-    std::unique_ptr<std::atomic<float>[]> ringL_, ringR_;
-    std::atomic<uint64_t> written_{0};
+    SampleRing ring_;
     int rate_ = 48000;
     Biquad shelf_, highpass_;     // K-weighting stages
     double blockSum_ = 0;         // K-weighted power of the current 100 ms block
@@ -102,6 +115,31 @@ private:
     double blocks_[30] = {};      // last 3 s of 100 ms blocks
     int blockIdx_ = 0, blocksFilled_ = 0;
     std::atomic<float> mom_, short_, peak_{0};
+};
+
+// Oscilloscope. Audio passes unchanged; samples go to a ring buffer and the view (ScopeView)
+// draws them. Sync Pitch detects the period (on the UI thread) and shows whole cycles from a
+// rising zero crossing, so a held note stands still; Trigger shows a fixed time from a zero
+// crossing; Free just shows the latest samples.
+class Oscilloscope : public Effect {
+public:
+    enum { kSync, kCycles, kTime, kSource, kAutoGain, kZoom, kFreeze };
+
+    const char* TypeId() const override { return "oscilloscope"; }
+    const char* Name() const override { return "Oscilloscope"; }
+    const std::vector<ParamInfo>& Params() const override;
+    void Prepare(int rate) override { rate_ = rate; }
+    void Process(float* lr, int frames, const FxContext& ctx) override;
+    std::string Status() const override;
+    const char* ViewTag() const override { return "fxscope"; }
+
+    int Capture(float* l, float* r, int n) const { return ring_.Capture(l, r, n); }
+    int Rate() const { return rate_; }
+    std::atomic<float> detectedHz{0}; // written by the view's pitch detector (0 = none)
+
+private:
+    SampleRing ring_;
+    int rate_ = 48000;
 };
 
 struct EffectType {

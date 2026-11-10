@@ -1,5 +1,5 @@
 #pragma once
-#include "ui/NvgView.h"
+#include "ui/FxView.h"
 #include <complex>
 #include <vector>
 
@@ -10,12 +10,12 @@ class Analyzer;
 // Display of an Analyzer effect (in the Effects window): spectrum or sonogram, drawn with
 // nanovg. The FFT runs here on the UI thread from the effect's sample ring buffer.
 // Click: reset the peak hold.
-class AnalyzerView : public NvgView {
+class AnalyzerView : public FxView {
 public:
-    explicit AnalyzerView(const Rml::String& tag) : NvgView(tag) {}
+    explicit AnalyzerView(const Rml::String& tag) : FxView(tag) {}
     ~AnalyzerView() override;
 
-    void SetTarget(int chain, int index); // chain: channel or kMasterFx
+    void SetTarget(int chain, int index) override;
 
 protected:
     void Draw(NVGcontext* vg, float w, float h) override;

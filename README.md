@@ -62,6 +62,11 @@ It is built with plain `make`, with no CMake.
     slope (0-6 dB/oct tilt so a typical mix looks flat), speed, range. The header shows momentary
     and short-term loudness (ITU-R BS.1770 / EBU R128 LUFS) and the sample peak. Put it last on a
     channel or on the master.
+  - **Oscilloscope**: passes the audio unchanged and draws the waveform (nanovg). Sync **Pitch**
+    detects the note (YIN) and shows 1-8 whole cycles from the same point of the cycle, so a held
+    note stands still; **Trigger** shows a fixed time (1-500 ms) from a rising zero crossing;
+    **Free** shows the latest samples. Source mid / side / left / right / left + right, auto gain
+    or zoom, freeze. The header shows the detected pitch, e.g. `220.0 Hz A3 +2 ct`.
 * **Play with MIDI notes.**
   - MIDI input uses the ALSA sequencer. It connects to every MIDI source by itself, including
     devices you plug in later.
@@ -131,8 +136,9 @@ Besides song files, the current state is autosaved: the session (SoundFont, prog
     src/audio/Sampler.*     WAV loader + per-channel sampler voices
     src/audio/Effects.*     insert effect framework (parameters, registry) + Echo, Filter,
                             Reverb, Compressor, Distortion, Chorus, Flanger, Vibrato,
-                            Stereo Expander, Analyzer
+                            Stereo Expander, Analyzer, Oscilloscope
     src/ui/AnalyzerView.*   nanovg spectrum / sonogram display of the Analyzer (FFT on the UI thread)
+    src/ui/ScopeView.*      nanovg oscilloscope display with YIN pitch sync
     src/audio/MidiIn.*      ALSA sequencer MIDI input
     src/ui/                 WindowManager, BrowserPanel, RackPanel, PlaylistView, PianoRollView,
                             KeyboardView, MixerView, EffectsPanel, NvgView

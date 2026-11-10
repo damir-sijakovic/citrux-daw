@@ -840,11 +840,31 @@ private:
 
 /* ------------------------------------------------------------ analyzer */
 
-Analyzer::Analyzer()
-    : ringL_(new std::atomic<float>[kRing]), ringR_(new std::atomic<float>[kRing]), mom_(-INFINITY), short_(-INFINITY)
+SampleRing::SampleRing() : l_(new std::atomic<float>[kSize]), r_(new std::atomic<float>[kSize])
 {
-    for (int i = 0; i < kRing; ++i) { ringL_[i].store(0.f, std::memory_order_relaxed); ringR_[i].store(0.f, std::memory_order_relaxed); }
+    for (int i = 0; i < kSize; ++i) { l_[i].store(0.f, std::memory_order_relaxed); r_[i].store(0.f, std::memory_order_relaxed); }
 }
+
+void SampleRing::Push(float l, float r)
+{
+    l_[w_ % kSize].store(l, std::memory_order_relaxed);
+    r_[w_ % kSize].store(r, std::memory_order_relaxed);
+    ++w_;
+}
+
+int SampleRing::Capture(float* l, float* r, int n) const
+{
+    const uint64_t w = written_.load(std::memory_order_acquire);
+    n = int(std::min<uint64_t>(uint64_t(std::min(n, kSize)), w));
+    for (int i = 0; i < n; ++i) {
+        const uint64_t k = (w - uint64_t(n) + uint64_t(i)) % kSize;
+        l[i] = l_[k].load(std::memory_order_relaxed);
+        r[i] = r_[k].load(std::memory_order_relaxed);
+    }
+    return n;
+}
+
+Analyzer::Analyzer() : mom_(-INFINITY), short_(-INFINITY) {}
 
 const std::vector<ParamInfo>& Analyzer::Params() const
 {
@@ -892,13 +912,10 @@ void Analyzer::Prepare(int rate)
 
 void Analyzer::Process(float* lr, int frames, const FxContext&)
 {
-    uint64_t w = written_.load(std::memory_order_relaxed);
     float peak = peak_.load(std::memory_order_relaxed) * std::exp(-frames / (1.5f * rate_)); // meter falls back
     for (int i = 0; i < frames; ++i) {
         const float l = lr[2 * i], r = lr[2 * i + 1];
-        ringL_[w % kRing].store(l, std::memory_order_relaxed);
-        ringR_[w % kRing].store(r, std::memory_order_relaxed);
-        ++w;
+        ring_.Push(l, r);
         peak = std::max(peak, std::max(std::fabs(l), std::fabs(r)));
         const float kl = highpass_.run(shelf_.run(l, 0), 0), kr = highpass_.run(shelf_.run(r, 1), 1);
         blockSum_ += double(kl) * kl + double(kr) * kr;
@@ -918,26 +935,49 @@ void Analyzer::Process(float* lr, int frames, const FxContext&)
             short_.store(lufs(blocksFilled_), std::memory_order_relaxed);
         }
     }
-    written_.store(w, std::memory_order_release);
+    ring_.Publish();
     peak_.store(peak, std::memory_order_relaxed);
-}
-
-int Analyzer::Capture(float* l, float* r, int n) const
-{
-    const uint64_t w = written_.load(std::memory_order_acquire);
-    n = int(std::min<uint64_t>(uint64_t(std::min(n, kRing)), w));
-    for (int i = 0; i < n; ++i) {
-        const uint64_t k = (w - uint64_t(n) + uint64_t(i)) % kRing;
-        l[i] = ringL_[k].load(std::memory_order_relaxed);
-        r[i] = ringR_[k].load(std::memory_order_relaxed);
-    }
-    return n;
 }
 
 float Analyzer::PeakDb() const
 {
     const float p = peak_.load(std::memory_order_relaxed);
     return p > 1e-6f ? 20 * std::log10(p) : -INFINITY;
+}
+
+/* ------------------------------------------------------------ oscilloscope */
+
+const std::vector<ParamInfo>& Oscilloscope::Params() const
+{
+    using K = ParamInfo::Kind;
+    static const std::vector<ParamInfo> ps = {
+        {"Sync", K::Choice, 0, 2, 0, "", {"Pitch", "Trigger", "Free"}},
+        {"Cycles", K::Choice, 0, 5, 1, "", {"1", "2", "3", "4", "6", "8"}, kSync},
+        {"Time", K::Log, 1, 500, 20, "ms"},
+        {"Source", K::Choice, 0, 4, 0, "", {"Mid (L+R)", "Side (L-R)", "Left", "Right", "Left + Right"}},
+        {"Auto gain", K::Toggle, 0, 1, 1},
+        {"Zoom", K::Log, .25f, 16, 1, "x", {}, kAutoGain},
+        {"Freeze", K::Toggle, 0, 1, 0},
+    };
+    return ps;
+}
+
+void Oscilloscope::Process(float* lr, int frames, const FxContext&)
+{
+    for (int i = 0; i < frames; ++i) ring_.Push(lr[2 * i], lr[2 * i + 1]);
+    ring_.Publish();
+}
+
+std::string Oscilloscope::Status() const
+{
+    const float hz = detectedHz.load(std::memory_order_relaxed);
+    if (hz <= 0) return "no pitch";
+    static const char* names[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+    const float midi = 69 + 12 * std::log2(hz / 440.f);
+    const int key = int(std::lround(midi));
+    char b[48];
+    std::snprintf(b, sizeof b, "%.1f Hz  %s%d %+d ct", hz, names[((key % 12) + 12) % 12], key / 12 - 1, int(std::lround((midi - key) * 100)));
+    return b;
 }
 
 std::string Analyzer::Status() const
@@ -970,6 +1010,7 @@ const std::vector<EffectType>& EffectTypes()
         {"vibrato", "Vibrato", "Pitch vibrato in cents: shapes, sync, stereo, mid/side", &make<Vibrato>},
         {"stereo", "Stereo Expander", "Mid/side widener, mono-compatible, bass mono", &make<StereoExpander>},
         {"analyzer", "Analyzer", "Spectrum / sonogram with loudness (LUFS) and peak meter", &make<Analyzer>},
+        {"oscilloscope", "Oscilloscope", "Waveform display, pitch-synced so notes stand still", &make<Oscilloscope>},
     };
     return types;
 }
