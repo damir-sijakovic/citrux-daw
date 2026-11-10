@@ -252,7 +252,7 @@ mixer { display: block; flex: 1 1 0; drag: drag; }
 /* effects window */
 .fxwb { flex-direction: row; }
 .fxcol { display: flex; flex-direction: column; gap: 2dp; }
-.fxavail { width: 140dp; }
+.fxavail { width: 160dp; }
 .fxchain { width: 190dp; }
 .fxopts { flex: 1 1 0; min-width: 220dp; }
 .fxhdr { height: 20dp; display: flex; align-items: center; gap: 3dp; padding: 0 3dp 0 6dp; text-transform: uppercase; font-size: 9dp; }

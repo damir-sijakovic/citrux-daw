@@ -51,6 +51,11 @@ It is built with plain `make`, with no CMake.
     (1/16 … 1 bar); shape: sine, triangle (two alternating pitches, trill-like), square (pitch
     blips), saw up/down (steady detune, the wrap is crossfaded), random (drift); smooth (rounds
     the shape); stereo (LFO offset); channels: stereo, mid only or side only; mix (lower = chorus).
+  - **Stereo Expander**: mid/side widener that only changes the side signal, so the mono sum stays
+    the same (mono-compatible). Width 0-200 % (0 = mono), Expand + Delay (adds a delayed copy of the
+    mid to the side: widens even mono sources), Bass mono (keeps the side out below 20-500 Hz),
+    Auto gain (keeps the loudness). The header shows the stereo correlation (+1 mono, 0 wide,
+    negative = phase problems in mono).
 * **Play with MIDI notes.**
   - MIDI input uses the ALSA sequencer. It connects to every MIDI source by itself, including
     devices you plug in later.
@@ -119,7 +124,8 @@ Besides song files, the current state is autosaved: the session (SoundFont, prog
     src/audio/Engine.*      SoundFont engine, sequencer, per-channel mixer, ALSA output
     src/audio/Sampler.*     WAV loader + per-channel sampler voices
     src/audio/Effects.*     insert effect framework (parameters, registry) + Echo, Filter,
-                            Reverb, Compressor, Distortion, Chorus, Flanger, Vibrato
+                            Reverb, Compressor, Distortion, Chorus, Flanger, Vibrato,
+                            Stereo Expander
     src/audio/MidiIn.*      ALSA sequencer MIDI input
     src/ui/                 WindowManager, BrowserPanel, RackPanel, PlaylistView, PianoRollView,
                             KeyboardView, MixerView, EffectsPanel, NvgView
