@@ -61,6 +61,9 @@ It is built with plain `make`, with no CMake.
     release, In / Out Gain and a gain per band. The view shows each band's level against the lift
     (blue) and squash (red) zones and where the output lands. On the master keep Depth low
     (10-30 %); it is strongest on single sounds and buses.
+  - **Graphic EQ**: 10 bands (31 Hz - 16 kHz, octave peaking filters), +-12 dB each, and an
+    Output gain. Drag a band's knob (red while dragged) or click on its track, wheel for 0.5 dB
+    steps (near 0 it snaps to 0), double-click resets the band.
   - **Binaural Room**: hear two loudspeakers in a room over headphones. Each path from a speaker
     to an ear (the direct sound and six first reflections from walls, floor and ceiling) gets the
     interaural delay and head shadow of a spherical head model (Brown-Duda) for its direction; a
@@ -190,6 +193,7 @@ song / pattern mode) are kept in `~/.config/ds-daw2/session.ini`.
     src/ui/Dialog.*         modal message box (confirmations)
     src/ui/StereoView.*     nanovg goniometer / polar / panorama display of the Stereoscope
     src/ui/BandsView.*      nanovg band meters of Squash
+    src/ui/GeqView.*        nanovg sliders of the Graphic EQ
     src/ui/Fft.h            shared FFT for the display views
     src/audio/MidiIn.*      ALSA sequencer MIDI input
     src/ui/                 WindowManager, BrowserPanel, RackPanel, PlaylistView, PianoRollView,

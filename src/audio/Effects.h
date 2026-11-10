@@ -23,6 +23,7 @@ struct ParamInfo {
     const char* unit = "";             // shown after the value ("ms", "%", "Hz")
     std::vector<const char*> choices{}; // Choice: one label per value 0..n-1
     int disabledBy = -1;               // greyed out while that parameter is not 0
+    bool inView = false;               // edited in the effect's view, not listed as a row
 };
 
 // Value <-> slider position 0..1 (log parameters map exponentially).

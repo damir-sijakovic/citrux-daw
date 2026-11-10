@@ -126,7 +126,7 @@ void EffectsPanel::renderOptions()
     if (const char* tag = fx->ViewTag()) rml += std::string("<") + tag + " id=\"fx-view\"/>";
     for (size_t i = 0; i < ps.size(); ++i) {
         const ParamInfo& p = ps[i];
-        if (p.kind == ParamInfo::Kind::Hidden) continue;
+        if (p.kind == ParamInfo::Kind::Hidden || p.inView) continue;
         const std::string si = std::to_string(i);
         rml += "<div class=\"fxp\" id=\"fxp" + si + "\"><span class=\"fxpn\" fxdef=\"" + si + "\" title=\"Double-click: default\">" +
                esc(p.name) + "</span>";
@@ -174,7 +174,7 @@ void EffectsPanel::refreshValues(bool sliders)
     syncing_ = true;
     for (size_t i = 0; i < ps.size(); ++i) {
         const ParamInfo& p = ps[i];
-        if (p.kind == ParamInfo::Kind::Hidden) continue;
+        if (p.kind == ParamInfo::Kind::Hidden || p.inView) continue;
         const std::string si = std::to_string(i);
         const float v = fx->Get(int(i));
         const std::string text = FormatParam(p, v);
