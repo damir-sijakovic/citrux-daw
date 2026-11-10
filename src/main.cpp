@@ -17,6 +17,7 @@
 #include "audio/MidiIn.h"
 #include "ui/AnalyzerView.h"
 #include "ui/ScopeView.h"
+#include "ui/StereoView.h"
 #include "ui/BrowserPanel.h"
 #include "ui/Dialog.h"
 #include "ui/EffectsPanel.h"
@@ -300,6 +301,7 @@ int main(int argc, char** argv)
     Rml::ElementInstancerGeneric<daw::AnalyzerView> analyzerInstancer;
     Rml::ElementInstancerGeneric<daw::ScopeView> scopeInstancer;
     Rml::ElementInstancerGeneric<daw::SampleView> sampleInstancer;
+    Rml::ElementInstancerGeneric<daw::StereoView> stereoInstancer;
     Rml::ElementInstancerGeneric<daw::PlaylistView> playlistInstancer;
     Rml::ElementInstancerGeneric<daw::PianoRollView> pianoRollInstancer;
     Rml::Factory::RegisterElementInstancer("playlist", &playlistInstancer);
@@ -310,6 +312,7 @@ int main(int argc, char** argv)
     Rml::Factory::RegisterElementInstancer("fxanalyzer", &analyzerInstancer);
     Rml::Factory::RegisterElementInstancer("fxscope", &scopeInstancer);
     Rml::Factory::RegisterElementInstancer("samplewave", &sampleInstancer);
+    Rml::Factory::RegisterElementInstancer("fxstereo", &stereoInstancer);
 
     app.context = Rml::CreateContext("main", Rml::Vector2i(fbW, fbH));
     app.context->SetDensityIndependentPixelRatio(dpr);

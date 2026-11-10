@@ -153,6 +153,35 @@ private:
     int rate_ = 48000;
 };
 
+// Stereo field analyzer. The view (StereoView) shows a goniometer, a polar plot or a
+// per-frequency panorama of the input; correlation, width and balance are measured here
+// (smoothed, ~300 ms). Solo replaces the output with one part of the input (mid, side, left or
+// right, as mono) to listen to it; the display always shows the input.
+class Stereoscope : public Effect {
+public:
+    enum { kMode, kSolo, kAutoGain, kZoom, kPersistence };
+
+    const char* TypeId() const override { return "stereoscope"; }
+    const char* Name() const override { return "Stereoscope"; }
+    const std::vector<ParamInfo>& Params() const override;
+    void Prepare(int rate) override { rate_ = rate; cLR_ = cLL_ = cRR_ = cM_ = cS_ = 0; }
+    void Process(float* lr, int frames, const FxContext& ctx) override;
+    std::string Status() const override;
+    const char* ViewTag() const override { return "fxstereo"; }
+
+    int Capture(float* l, float* r, int n) const { return ring_.Capture(l, r, n); }
+    int Rate() const { return rate_; }
+    float Correlation() const { return corr_.load(std::memory_order_relaxed); } // -1..1
+    float Width() const { return width_.load(std::memory_order_relaxed); }      // side share 0..1
+    float BalanceDb() const { return bal_.load(std::memory_order_relaxed); }    // + = right louder
+
+private:
+    SampleRing ring_;
+    int rate_ = 48000;
+    double cLR_ = 0, cLL_ = 0, cRR_ = 0, cM_ = 0, cS_ = 0;
+    std::atomic<float> corr_{1}, width_{0}, bal_{0};
+};
+
 // FL-style peak controller: follows the level of the signal passing through and publishes a
 // control value under its ID: Base + Volume * envelope (Invert: Base - Volume * envelope),
 // clamped to 0..1. Peaks are taken instantly; Decay sets the fall time and Tension its curve

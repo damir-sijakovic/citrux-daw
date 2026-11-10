@@ -1033,6 +1033,59 @@ float Analyzer::PeakDb() const
     return p > 1e-6f ? 20 * std::log10(p) : -INFINITY;
 }
 
+/* ------------------------------------------------------------ stereoscope */
+
+const std::vector<ParamInfo>& Stereoscope::Params() const
+{
+    using K = ParamInfo::Kind;
+    static const std::vector<ParamInfo> ps = {
+        {"Mode", K::Choice, 0, 2, 0, "", {"Goniometer", "Polar", "Panorama"}},
+        {"Solo", K::Choice, 0, 4, 0, "", {"Off", "Mid", "Side", "Left", "Right"}},
+        {"Auto gain", K::Toggle, 0, 1, 1},
+        {"Zoom", K::Log, .25f, 16, 1, "x", {}, kAutoGain},
+        {"Persistence", K::Linear, 0, 100, 50, "%"},
+    };
+    return ps;
+}
+
+void Stereoscope::Process(float* lr, int frames, const FxContext&)
+{
+    const double a = 1.0 - std::exp(-double(frames) / (.3 * rate_)); // ~300 ms smoothing, once per block
+    double lr2 = 0, ll = 0, rr = 0, mm = 0, ss = 0;
+    for (int i = 0; i < frames; ++i) {
+        const float l = lr[2 * i], r = lr[2 * i + 1];
+        ring_.Push(l, r);
+        lr2 += double(l) * r; ll += double(l) * l; rr += double(r) * r;
+        const double m = (l + r) * .5, s = (l - r) * .5;
+        mm += m * m; ss += s * s;
+    }
+    ring_.Publish();
+    cLR_ += (lr2 / frames - cLR_) * a; cLL_ += (ll / frames - cLL_) * a; cRR_ += (rr / frames - cRR_) * a;
+    cM_ += (mm / frames - cM_) * a; cS_ += (ss / frames - cS_) * a;
+    const double den = std::sqrt(cLL_ * cRR_);
+    corr_.store(den > 1e-12 ? float(std::clamp(cLR_ / den, -1.0, 1.0)) : 1.f, std::memory_order_relaxed);
+    width_.store(cM_ + cS_ > 1e-12 ? float(cS_ / (cM_ + cS_)) : 0.f, std::memory_order_relaxed);
+    // balance: right vs left power; one silent side reads as fully left / right (+-60 dB)
+    bal_.store(cLL_ + cRR_ > 1e-12 ? float(std::clamp(10 * std::log10((cRR_ + 1e-12) / (cLL_ + 1e-12)), -60.0, 60.0)) : 0.f,
+               std::memory_order_relaxed);
+
+    const int solo = int(Get(kSolo));
+    if (solo == 0) return;
+    for (int i = 0; i < frames; ++i) { // listen to one part, as mono
+        const float l = lr[2 * i], r = lr[2 * i + 1];
+        const float v = solo == 1 ? (l + r) * .5f : solo == 2 ? (l - r) * .5f : solo == 3 ? l : r;
+        lr[2 * i] = lr[2 * i + 1] = v;
+    }
+}
+
+std::string Stereoscope::Status() const
+{
+    char b[80];
+    std::snprintf(b, sizeof b, "corr %+.2f  width %.0f%%  bal %+.1f dB%s", Correlation(), Width() * 100, BalanceDb(),
+                  int(Get(kSolo)) ? "  SOLO" : "");
+    return b;
+}
+
 /* ------------------------------------------------------------ oscilloscope */
 
 const std::vector<ParamInfo>& Oscilloscope::Params() const
@@ -1100,6 +1153,7 @@ const std::vector<EffectType>& EffectTypes()
         {"analyzer", "Analyzer", "Spectrum / sonogram with loudness (LUFS) and peak meter", &make<Analyzer>},
         {"oscilloscope", "Oscilloscope", "Waveform display, pitch-synced so notes stand still", &make<Oscilloscope>},
         {"sidechain", "Sidechain", "Peak controller: drives a Compressor's sidechain by ID", &make<Sidechain>},
+        {"stereoscope", "Stereoscope", "Goniometer, polar and per-frequency panorama; correlation", &make<Stereoscope>},
     };
     return types;
 }

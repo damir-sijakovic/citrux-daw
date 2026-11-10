@@ -53,6 +53,13 @@ It is built with plain `make`, with no CMake.
   - **Reverb**: size, damp, width, pre-delay, wet, dry (Freeverb).
   - **Compressor**: threshold, ratio, attack, release, knee, makeup, mix (parallel compression),
     **Sidechain** (Off or one of the song's Sidechain effects by ID); shows the gain reduction.
+  - **Stereoscope**: passes the audio unchanged and shows the stereo field (nanovg):
+    **Goniometer** (Lissajous: mono is vertical, wide spreads out, out of phase lies flat),
+    **Polar** (each sample at its stereo angle and level; red = out of phase) or **Panorama**
+    (per frequency band from 30 Hz to 16 kHz: pan position, level as dot size, phase as colour,
+    spread as line length), with correlation and balance bars. The header shows correlation,
+    width (side share) and balance. **Solo** mid / side / left / right lets you listen to one part
+    (as mono; turn it off again!). Auto gain or zoom, persistence (trace afterglow).
   - **Sidechain**: an FL-style peak controller. Put it on the trigger (e.g. the kick); it follows
     the level and publishes a control value under its ID, shown as "Sidechain #N": Base + Volume x
     envelope (Invert: Base - Volume x envelope). Peaks are instant; Decay sets the fall and Tension
@@ -158,12 +165,14 @@ Besides song files, the current state is autosaved: the session (SoundFont, prog
     src/audio/Sampler.*     WAV loader + per-channel sampler voices
     src/audio/Effects.*     insert effect framework (parameters, registry) + Echo, Filter,
                             Reverb, Compressor, Distortion, Chorus, Flanger, Vibrato,
-                            Stereo Expander, Analyzer, Oscilloscope
+                            Stereo Expander, Analyzer, Oscilloscope, Stereoscope, Sidechain
     src/ui/AnalyzerView.*   nanovg spectrum / sonogram display of the Analyzer (FFT on the UI thread)
     src/ui/ScopeView.*      nanovg oscilloscope display with YIN pitch sync
     src/ui/InstrumentPanel.* Instrument window (type, preset, sample, sampler options)
     src/ui/SampleView.*     nanovg sample waveform with draggable start / end
     src/ui/Dialog.*         modal message box (confirmations)
+    src/ui/StereoView.*     nanovg goniometer / polar / panorama display of the Stereoscope
+    src/ui/Fft.h            shared FFT for the display views
     src/audio/MidiIn.*      ALSA sequencer MIDI input
     src/ui/                 WindowManager, BrowserPanel, RackPanel, PlaylistView, PianoRollView,
                             KeyboardView, MixerView, EffectsPanel, NvgView

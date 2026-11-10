@@ -1,4 +1,5 @@
 #include "ui/AnalyzerView.h"
+#include "ui/Fft.h"
 #include "audio/Engine.h"
 #include "ui/Theme.h"
 #include <algorithm>
@@ -11,30 +12,6 @@ using namespace theme;
 
 namespace {
 constexpr float kFLo = 20, kFHi = 20000, kTop = 6; // display: 20 Hz .. 20 kHz, up to +6 dB
-
-void fftInPlace(std::vector<std::complex<float>>& a)
-{
-    const size_t n = a.size();
-    for (size_t i = 1, j = 0; i < n; ++i) { // bit reversal
-        size_t bit = n >> 1;
-        for (; j & bit; bit >>= 1) j ^= bit;
-        j ^= bit;
-        if (i < j) std::swap(a[i], a[j]);
-    }
-    for (size_t len = 2; len <= n; len <<= 1) {
-        const float ang = -2 * 3.14159265f / float(len);
-        const std::complex<float> wl(std::cos(ang), std::sin(ang));
-        for (size_t i = 0; i < n; i += len) {
-            std::complex<float> w(1, 0);
-            for (size_t k = 0; k < len / 2; ++k) {
-                const std::complex<float> u = a[i + k], v = a[i + k + len / 2] * w;
-                a[i + k] = u + v;
-                a[i + k + len / 2] = u - v;
-                w *= wl;
-            }
-        }
-    }
-}
 
 float freqAt(float x, float w) { return kFLo * std::pow(kFHi / kFLo, std::clamp(x / std::max(w, 1.f), 0.f, 1.f)); }
 float xAt(float f, float w) { return std::log(f / kFLo) / std::log(kFHi / kFLo) * w; }
@@ -106,7 +83,7 @@ void AnalyzerView::analyze(Analyzer& a, int columns, float w)
             float x = source == 0 ? (L + R) * .5f : source == 1 ? (L - R) * .5f : source == 2 ? L : source == 3 ? R : (c ? R : L);
             fft_[size_t(i)] = {x * window_[size_t(i)], 0.f};
         }
-        fftInPlace(fft_);
+        FftInPlace(fft_);
         power_[c].resize(size_t(n / 2 + 1));
         for (int k = 0; k <= n / 2; ++k) power_[c][size_t(k)] = std::norm(fft_[size_t(k)]) * norm * norm;
     }
