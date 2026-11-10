@@ -1,0 +1,112 @@
+# DS-DAW 2 song: instruments, samples, effects and mixer, then the song after [song]
+soundfont=resources/soundfonts/FluidR3_GM.sf2
+program1=128,25
+strip1=0.8044,0.000,0,0
+program2=0,21
+strip2=1.0000,0.000,0,0
+program3=0,28
+strip3=0.5072,0.000,0,0
+program4=0,25
+strip4=1.0000,0.000,0,0
+program5=0,80
+strip5=1.0000,0.000,0,0
+program6=0,89
+strip6=1.0000,0.000,0,0
+program7=0,61
+strip7=1.0000,0.000,0,0
+program8=0,73
+strip8=1.0000,0.000,0,0
+program9=0,4
+strip9=1.0000,0.000,0,0
+program10=128,0
+strip10=1.0000,0.000,0,0
+program11=0,44
+strip11=1.0000,0.000,0,0
+program12=0,25
+strip12=1.0000,0.000,0,0
+program13=0,10
+strip13=1.0000,0.000,0,0
+program14=0,40
+strip14=1.0000,0.000,0,0
+program15=0,29
+strip15=1.0000,0.000,0,0
+program16=0,95
+strip16=1.0000,0.000,0,0
+program17=0,1
+strip17=1.0000,0.000,0,0
+program18=0,5
+strip18=1.0000,0.000,0,0
+program19=0,16
+strip19=1.0000,0.000,0,0
+program20=0,24
+strip20=1.0000,0.000,0,0
+program21=0,27
+strip21=1.0000,0.000,0,0
+program22=0,32
+strip22=1.0000,0.000,0,0
+program23=0,38
+strip23=1.0000,0.000,0,0
+program24=0,42
+strip24=1.0000,0.000,0,0
+program25=0,50
+strip25=1.0000,0.000,0,0
+program26=0,52
+strip26=1.0000,0.000,0,0
+program27=0,57
+strip27=1.0000,0.000,0,0
+program28=0,65
+strip28=1.0000,0.000,0,0
+program29=0,71
+strip29=1.0000,0.000,0,0
+program30=0,80
+strip30=1.0000,0.000,0,0
+program31=0,88
+strip31=1.0000,0.000,0,0
+program32=0,98
+strip32=1.0000,0.000,0,0
+fx1=filter:0:0,6714.75,20;distortion:0:0,21.96,8000,-6,100;echo:0:375,4,40,20.4,6000,0
+fx3=echo:1:375,4,61.18,100,6000,0;distortion:1:1,33.92,8000,-13.65,100;filter:1:1,122.188,20;reverb:0:100,40,100,10,25,100
+fx13=echo:0:375,4,40,73.4,6000,0;distortion:0:0,12,8000,-6,100
+fx0=compressor:1:-18,4,10,120,6,2.16,47.9
+master=0.8000,0.000,0,0
+[song]
+dsdaw2-song 1
+bpm 120
+lastid 1132
+track 0 86 103 109 0 Track 1
+track 1 86 103 109 0 Track 2
+track 2 86 103 109 0 Track 3
+track 3 86 103 109 0 Track 4
+track 4 86 103 109 0 Track 5
+track 5 86 103 109 0 Track 6
+track 6 86 103 109 0 Track 7
+track 7 86 103 109 0 Track 8
+track 8 86 103 109 0 Track 9
+track 9 86 103 109 0 Track 10
+track 10 86 103 109 0 Track 11
+track 11 86 103 109 0 Track 12
+track 12 86 103 109 0 Track 13
+track 13 86 103 109 0 Track 14
+track 14 86 103 109 0 Track 15
+track 15 86 103 109 0 Track 16
+pattern 1099 8 0 183 222 167 Pattern 1
+note 1110 36 0 1 100
+note 1111 36 4 1 100
+note 1112 38 2 1 100
+note 1113 38 6 1 100
+note 1114 40 2 1 100
+note 1115 40 6 1 100
+note 1116 34 1 0.25 50
+note 1117 34 2.25 0.25 100
+note 1118 34 4 0.25 100
+note 1119 34 4.75 0.25 100
+note 1120 34 6.5 0.25 100
+note 1121 34 7.5 0.25 100
+note 1123 44 5.25 0.25 50
+note 1124 44 1.5 0.25 50
+note 1125 44 7.25 0.25 50
+pattern 1127 16 1 127 196 214 Pattern 2
+note 1129 32 0 8 50
+note 1132 31 8 8 50
+clip 1109 0 1099 0 16 0
+clip 1128 1 1127 0 16 0
