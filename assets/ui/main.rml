@@ -45,6 +45,10 @@
 </div>
 
 <div id="appmenu" class="menu metal">
+	<div class="mitem" act="songopen" title="Open a .dsong file (resources/songs)">Open Song...</div>
+	<div class="mitem" act="songsave" title="Save to the current song file (Ctrl+S)">Save Song</div>
+	<div class="mitem" act="songsaveas" title="Save to a new .dsong file">Save Song As...</div>
+	<div class="msep"/>
 	<div class="mitem" id="mi-new" act="newsong" title="Empty the song, reset the rack and mixer">New Song</div>
 </div>
 

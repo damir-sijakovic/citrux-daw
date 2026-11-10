@@ -304,31 +304,60 @@ void WindowManager::syncSelects()
 
 /* ------------------------------------------------------------ dialog */
 
-void WindowManager::OpenSoundFontDialog()
+// Runs a zenity file dialog on a thread; Update() picks up the result (kind + path).
+void WindowManager::fileDialog(const std::string& kind, const std::string& args)
 {
     {
         std::lock_guard<std::mutex> lock(dialogMutex_);
         if (dialogOpen_) return;
         dialogOpen_ = true;
     }
-    std::string start = Audio().SoundFontPath();
-    if (start.empty()) start = State().root + "/resources/soundfonts/";
-    std::thread([this, start] {
-        const std::string cmd = "zenity --file-selection --title='Set main SoundFont' --file-filter='SoundFont (*.sf2) | *.sf2 *.SF2' "
-                                "--file-filter='All files | *' --filename=" + shq(start) + " 2>/dev/null";
+    std::thread([this, kind, args] {
+        const std::string cmd = "zenity --file-selection " + args + " 2>/dev/null";
         std::string out;
         if (FILE* p = popen(cmd.c_str(), "r")) {
             char buf[4096];
             while (std::fgets(buf, sizeof buf, p)) out += buf;
             pclose(p);
         } else {
-            std::fprintf(stderr, "zenity not available; drop a .sf2 on the window instead\n");
+            std::fprintf(stderr, "zenity not available\n");
         }
         while (!out.empty() && (out.back() == '\n' || out.back() == '\r')) out.pop_back();
         std::lock_guard<std::mutex> lock(dialogMutex_);
         dialogResult_ = out;
+        dialogKind_ = kind;
         dialogOpen_ = false;
     }).detach();
+}
+
+void WindowManager::OpenSoundFontDialog()
+{
+    std::string start = Audio().SoundFontPath();
+    if (start.empty()) start = State().root + "/resources/soundfonts/";
+    fileDialog("sf", "--title='Set main SoundFont' --file-filter='SoundFont (*.sf2) | *.sf2 *.SF2' --file-filter='All files | *' --filename=" +
+                         shq(start));
+}
+
+void WindowManager::OpenSongDialog()
+{
+    const std::string start = State().songFile.empty() ? SongsDir() + "/" : State().songFile;
+    fileDialog("open", "--title='Open song' --file-filter='DS-DAW song (*.dsong) | *.dsong' --filename=" + shq(start));
+}
+
+void WindowManager::SaveSongDialog()
+{
+    const std::string start = State().songFile.empty() ? SongsDir() + "/untitled.dsong" : State().songFile;
+    std::error_code ec;
+    std::filesystem::create_directories(SongsDir(), ec);
+    fileDialog("save", "--save --confirm-overwrite --title='Save song as' --file-filter='DS-DAW song (*.dsong) | *.dsong' --filename=" + shq(start));
+}
+
+void WindowManager::SaveSong()
+{
+    if (State().songFile.empty()) { SaveSongDialog(); return; }
+    std::string err;
+    if (SaveSongFile(State().songFile, err)) State().notify("SAVED " + std::filesystem::path(State().songFile).stem().string());
+    else State().notify(err);
 }
 
 /* ------------------------------------------------------------ keys */
@@ -360,6 +389,7 @@ bool WindowManager::OnKey(Rml::Input::KeyIdentifier key, int modifiers)
     case KI_A: if (!ctrl || typing || !pr) return false; pr->SelectAll(); return true;
     case KI_Q: if (!ctrl || typing || !pr) return false; pr->Quantize(); return true;
     case KI_R: if (!ctrl || typing) return false; ToggleRecord(); return true;
+    case KI_S: if (!ctrl || typing) return false; SaveSong(); return true;
     default: return false;
     }
 }
@@ -381,7 +411,18 @@ void WindowManager::Update(double dt)
 
     {
         std::lock_guard<std::mutex> lock(dialogMutex_);
-        if (!dialogResult_.empty()) { st.pendingSf = dialogResult_; dialogResult_.clear(); }
+        if (!dialogResult_.empty()) {
+            std::string err;
+            if (dialogKind_ == "sf") st.pendingSf = dialogResult_;
+            else if (dialogKind_ == "open" && !LoadSongFile(dialogResult_, err)) st.notify(err);
+            else if (dialogKind_ == "save") {
+                std::string path = dialogResult_;
+                if (std::filesystem::path(path).extension() != ".dsong") path += ".dsong";
+                if (SaveSongFile(path, err)) st.notify("SAVED " + std::filesystem::path(path).stem().string());
+                else st.notify(err);
+            }
+            dialogResult_.clear();
+        }
     }
 
     // recording + sequence publishing
@@ -398,6 +439,7 @@ void WindowManager::Update(double dt)
     // transport readouts
     const double pos = eng.Position();
     setText("time", fmtPos(pos));
+    setText("bpm", std::to_string(int(std::lround(st.song.bpm)))); // follows edits from anywhere (remote, session)
     if (auto* led = doc_->GetElementById("beat-led")) led->SetClass("on", playing && std::fmod(pos, 1.0) < .15);
     if (auto* b = doc_->GetElementById("btn-play")) {
         if (b->IsClassSet("on") != playing) {
@@ -483,6 +525,9 @@ void WindowManager::ProcessEvent(Rml::Event& e)
 
     case Rml::EventId::Click:
         if (verb != "menu" && verb != "newsong") ShowMenu(false); // any other click closes the menu
+        if (verb == "songopen") OpenSongDialog();
+        else if (verb == "songsave") SaveSong();
+        else if (verb == "songsaveas") SaveSongDialog();
         if (verb == "menu") {
             Rml::Element* m = doc_->GetElementById("appmenu");
             ShowMenu(!(m && m->IsClassSet("open")));

@@ -116,7 +116,17 @@ void Song::clear()
 bool Song::save(const std::string& path) const
 {
     std::ofstream o(path);
-    if (!o) return false;
+    return o && save(o);
+}
+
+bool Song::load(const std::string& path)
+{
+    std::ifstream in(path);
+    return in && load(in);
+}
+
+bool Song::save(std::ostream& o) const
+{
     o << "dsdaw2-song 1\nbpm " << bpm << "\nlastid " << lastId << "\n";
     for (size_t i = 0; i < tracks.size(); ++i) {
         const Track& t = tracks[i];
@@ -131,11 +141,10 @@ bool Song::save(const std::string& path) const
     return bool(o);
 }
 
-bool Song::load(const std::string& path)
+bool Song::load(std::istream& in)
 {
-    std::ifstream in(path);
     std::string line;
-    if (!in || !std::getline(in, line) || line.rfind("dsdaw2-song", 0) != 0) return false;
+    if (!std::getline(in, line) || line.rfind("dsdaw2-song", 0) != 0) return false;
     Song s;
     s.tracks.clear();
     Pattern* cur = nullptr;

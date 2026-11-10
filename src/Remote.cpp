@@ -1,0 +1,706 @@
+#include "Remote.h"
+#include "AppState.h"
+#include "audio/Engine.h"
+#include <algorithm>
+#include <cctype>
+#include <cerrno>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <map>
+#include <poll.h>
+#include <sstream>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/un.h>
+#include <unistd.h>
+#include <vector>
+
+// Commands (channels 1-32, 0 = master where noted; times in beats, 1 bar = 4 beats; pattern
+// note starts are relative to the pattern start):
+//   state                                  song, channels, patterns, clips, transport
+//   presets [query]                        SoundFont presets (bank, program, name)
+//   samples                                WAV files under resources/samples
+//   effects                                effect types and their parameters
+//   new [bpm]                              empty song, GM rack, no effects, mixer reset
+//   bpm <value>
+//   instrument <ch> <bank> <program>       SoundFont preset (drops a sample)
+//   sample <ch> <path> [root= oneshot= reverse= attack=ms release=ms start=% end=%]
+//   pattern_new <ch> <beats> [name]        -> id (also shown in the piano roll)
+//   pattern_edit <id> [name=] [channel=] [length=beats]
+//   pattern_delete <id>                    also deletes its clips
+//   pattern <id>                           notes of a pattern
+//   notes <id> replace|add key:start:length:velocity ...
+//   clip <track> <pattern> <start> [length] -> id   (track 1-16)
+//   clip_delete <id>
+//   clips_clear [track]
+//   track <n> <name>
+//   mixer <ch|0> [volume=dB] [pan=-1..1] [mute=0|1] [solo=0|1]
+//   fx_add <ch|0> <type> [param=value ...] -> index (1-based)
+//   fx_set <ch|0> <index> [bypass=0|1] [param=value ...]
+//   fx_remove <ch|0> <index>
+//   fx_clear <ch|0>
+//   play [song|pattern] [beat]  |  pause  |  stop
+//   select <ch|0>                          select a channel (0 = master) in the UI
+//   save                                   write the session (autosave) now
+//   songs                                  .dsong files in resources/songs
+//   song_save <name|path>                  save everything to resources/songs/<name>.dsong
+//   song_load <name|path>                  replace everything with a saved song
+
+namespace daw {
+
+RemoteServer& Remote()
+{
+    static RemoteServer r;
+    return r;
+}
+
+RemoteServer::~RemoteServer() { Stop(); }
+
+std::string RemoteServer::SocketPath()
+{
+    if (const char* env = std::getenv("DSDAW_SOCKET"); env && *env) return env;
+    const char* rt = std::getenv("XDG_RUNTIME_DIR");
+    if (rt && *rt) return std::string(rt) + "/ds-daw2.sock";
+    return "/tmp/ds-daw2-" + std::to_string(getuid()) + ".sock";
+}
+
+bool RemoteServer::Start()
+{
+    if (running_) return true;
+    const std::string path = SocketPath();
+    sockaddr_un addr{};
+    addr.sun_family = AF_UNIX;
+    if (path.size() >= sizeof addr.sun_path) {
+        std::fprintf(stderr, "remote: socket path too long (%zu > %zu): %s (set DSDAW_SOCKET)\n", path.size(), sizeof addr.sun_path - 1, path.c_str());
+        return false;
+    }
+    std::strcpy(addr.sun_path, path.c_str());
+
+    // a live socket means another DS-DAW is running; a dead one is left over from a crash
+    const int probe = socket(AF_UNIX, SOCK_STREAM, 0);
+    if (probe >= 0) {
+        const bool live = connect(probe, reinterpret_cast<sockaddr*>(&addr), sizeof addr) == 0;
+        close(probe);
+        if (live) { std::fprintf(stderr, "remote: %s is in use (another DS-DAW running?)\n", path.c_str()); return false; }
+    }
+    unlink(path.c_str());
+
+    listenFd_ = socket(AF_UNIX, SOCK_STREAM, 0);
+    if (listenFd_ < 0) return false;
+    const mode_t old = umask(0177); // socket file 0600: only this user may connect
+    const bool bound = bind(listenFd_, reinterpret_cast<sockaddr*>(&addr), sizeof addr) == 0;
+    umask(old);
+    if (!bound || listen(listenFd_, 4) != 0) {
+        std::fprintf(stderr, "remote: cannot listen on %s: %s\n", path.c_str(), std::strerror(errno));
+        close(listenFd_);
+        listenFd_ = -1;
+        return false;
+    }
+    running_ = true;
+    thread_ = std::thread([this] { acceptLoop(); });
+    std::printf("remote: listening on %s\n", path.c_str());
+    return true;
+}
+
+void RemoteServer::Stop()
+{
+    if (!running_) return;
+    running_ = false;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        for (Request* r : queue_) { r->reply = R"({"ok":false,"error":"DAW is closing"})"; r->done = true; }
+        queue_.clear();
+    }
+    cv_.notify_all();
+    if (thread_.joinable()) thread_.join();
+    if (listenFd_ >= 0) close(listenFd_);
+    listenFd_ = -1;
+    unlink(SocketPath().c_str());
+}
+
+void RemoteServer::acceptLoop()
+{
+    while (running_) {
+        pollfd p{listenFd_, POLLIN, 0};
+        if (poll(&p, 1, 200) <= 0) continue;
+        const int fd = accept(listenFd_, nullptr, nullptr);
+        if (fd >= 0) { serve(fd); close(fd); }
+    }
+}
+
+// One client at a time; each line is queued for the UI thread and answered in order.
+void RemoteServer::serve(int fd)
+{
+    std::string buf;
+    char chunk[4096];
+    while (running_) {
+        pollfd p{fd, POLLIN, 0};
+        const int pr = poll(&p, 1, 200);
+        if (pr < 0) return;
+        if (pr == 0) continue;
+        const ssize_t n = read(fd, chunk, sizeof chunk);
+        if (n <= 0) return;
+        buf.append(chunk, size_t(n));
+        if (buf.size() > (1u << 20)) return; // 1 MB without a newline: not our protocol
+        for (size_t nl; (nl = buf.find('\n')) != std::string::npos;) {
+            Request req;
+            req.line = buf.substr(0, nl);
+            buf.erase(0, nl + 1);
+            {
+                std::unique_lock<std::mutex> lock(mutex_);
+                queue_.push_back(&req);
+                if (!cv_.wait_for(lock, std::chrono::seconds(10), [&] { return req.done || !running_; })) {
+                    queue_.erase(std::remove(queue_.begin(), queue_.end(), &req), queue_.end());
+                    req.reply = R"j({"ok":false,"error":"DAW did not answer (UI busy?)"})j";
+                } else if (!req.done) {
+                    req.reply = R"({"ok":false,"error":"DAW is closing"})";
+                }
+            }
+            req.reply += "\n";
+            for (size_t off = 0; off < req.reply.size();) {
+                const ssize_t w = write(fd, req.reply.data() + off, req.reply.size() - off);
+                if (w <= 0) return;
+                off += size_t(w);
+            }
+        }
+    }
+}
+
+void RemoteServer::Poll()
+{
+    std::unique_lock<std::mutex> lock(mutex_);
+    while (!queue_.empty()) {
+        Request* r = queue_.front();
+        queue_.pop_front();
+        const std::string line = r->line;
+        lock.unlock();
+        std::string reply = handle(line);
+        lock.lock();
+        r->reply = std::move(reply);
+        r->done = true;
+    }
+    lock.unlock();
+    cv_.notify_all();
+}
+
+/* ------------------------------------------------------------ helpers */
+
+namespace {
+
+struct Error {
+    std::string msg;
+};
+[[noreturn]] void fail(const std::string& m) { throw Error{m}; }
+
+std::string q(const std::string& s) // JSON string
+{
+    std::string o = "\"";
+    for (unsigned char c : s) {
+        if (c == '"' || c == '\\') { o += '\\'; o += char(c); }
+        else if (c == '\n') o += "\\n";
+        else if (c < 0x20) { char b[8]; std::snprintf(b, sizeof b, "\\u%04x", c); o += b; }
+        else o += char(c);
+    }
+    return o + "\"";
+}
+std::string num(double v)
+{
+    char b[32];
+    std::snprintf(b, sizeof b, "%.6g", v);
+    return b;
+}
+std::string lower(std::string s)
+{
+    for (char& c : s) c = char(std::tolower(static_cast<unsigned char>(c)));
+    return s;
+}
+std::string squash(const std::string& s) // "Ping-pong" -> "pingpong", "1/8 D" -> "1/8d"
+{
+    std::string o;
+    for (char c : lower(s))
+        if (c != ' ' && c != '-' && c != '_') o += c;
+    return o;
+}
+
+std::vector<std::string> tokenize(const std::string& line)
+{
+    std::vector<std::string> t;
+    std::string cur;
+    bool inQ = false, any = false;
+    for (char c : line) {
+        if (c == '"') { inQ = !inQ; any = true; }
+        else if (!inQ && (c == ' ' || c == '\t' || c == '\r')) {
+            if (any) { t.push_back(cur); cur.clear(); any = false; }
+        } else { cur += c; any = true; }
+    }
+    if (any) t.push_back(cur);
+    return t;
+}
+
+double toNum(const std::string& s, const char* what)
+{
+    char* end = nullptr;
+    const double v = std::strtod(s.c_str(), &end);
+    if (s.empty() || *end || !std::isfinite(v)) fail(std::string("bad ") + what + ": '" + s + "'");
+    return v;
+}
+int toInt(const std::string& s, const char* what)
+{
+    const double v = toNum(s, what);
+    if (v != std::floor(v)) fail(std::string("bad ") + what + ": '" + s + "'");
+    return int(v);
+}
+bool toBool(const std::string& s)
+{
+    const std::string l = lower(s);
+    if (l == "1" || l == "on" || l == "true" || l == "yes") return true;
+    if (l == "0" || l == "off" || l == "false" || l == "no") return false;
+    fail("bad on/off value: '" + s + "'");
+}
+
+// key=value words from index `from`
+std::map<std::string, std::string> options(const std::vector<std::string>& t, size_t from)
+{
+    std::map<std::string, std::string> o;
+    for (size_t i = from; i < t.size(); ++i) {
+        const size_t eq = t[i].find('=');
+        if (eq == std::string::npos || eq == 0) fail("expected name=value, got '" + t[i] + "'");
+        o[squash(t[i].substr(0, eq))] = t[i].substr(eq + 1);
+    }
+    return o;
+}
+
+const std::string& arg(const std::vector<std::string>& t, size_t i, const char* what)
+{
+    if (i >= t.size()) fail(std::string("missing ") + what);
+    return t[i];
+}
+
+int channelArg(const std::string& s, bool allowMaster) // 1-based (0 = master) -> engine index
+{
+    if (allowMaster && lower(s) == "master") return kMasterFx;
+    const int c = toInt(s, "channel");
+    if (c == 0 && allowMaster) return kMasterFx;
+    if (c < 1 || c > kChannels) fail("channel must be 1-" + std::to_string(kChannels) + (allowMaster ? " (or 0 = master)" : ""));
+    return c - 1;
+}
+
+Pattern& patternArg(const std::string& s)
+{
+    Pattern* p = State().song.findPattern(toInt(s, "pattern id"));
+    if (!p) fail("no pattern with id " + s);
+    return *p;
+}
+
+const char* kNames[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+std::string noteName(int k) { return std::string(kNames[k % 12]) + std::to_string(k / 12 - 1); }
+
+std::string channelJson(int c)
+{
+    Engine& eng = Audio();
+    std::string o = "{\"channel\":" + std::to_string(c + 1) + ",\"name\":" + q(eng.ChannelName(c));
+    if (auto s = eng.ChannelSample(c)) {
+        const SamplerParams& p = eng.sampler[c];
+        o += ",\"type\":\"sample\",\"path\":" + q(s->path) + ",\"seconds\":" + num(s->Seconds()) + ",\"root\":" + std::to_string(p.root.load()) +
+             ",\"oneshot\":" + (p.oneShot ? "true" : "false");
+    } else {
+        o += ",\"type\":\"soundfont\",\"bank\":" + std::to_string(eng.ChannelBank(c)) + ",\"program\":" + std::to_string(eng.ChannelProgram(c));
+    }
+    return o;
+}
+
+std::string stripJson(const Strip& s)
+{
+    return ",\"volume_db\":" + num(std::round(GainToDb(s.gain.load()) * 10) / 10) + ",\"pan\":" + num(s.pan.load()) +
+           ",\"mute\":" + (s.mute ? "true" : "false") + ",\"solo\":" + (s.solo ? "true" : "false");
+}
+
+std::string fxListJson(int c)
+{
+    Engine& eng = Audio();
+    std::string o = "[";
+    for (int i = 0; i < eng.FxCount(c); ++i) {
+        const Effect* fx = eng.Fx(c, i);
+        o += std::string(i ? "," : "") + "{\"index\":" + std::to_string(i + 1) + ",\"type\":" + q(fx->TypeId()) +
+             ",\"bypass\":" + (fx->bypass ? "true" : "false") + ",\"params\":{";
+        const auto& ps = fx->Params();
+        for (size_t k = 0; k < ps.size(); ++k)
+            o += std::string(k ? "," : "") + q(ps[k].name) + ":" + q(FormatParam(ps[k], fx->Get(int(k))));
+        o += "}}";
+    }
+    return o + "]";
+}
+
+void setFxParams(Effect* fx, const std::map<std::string, std::string>& opts)
+{
+    const auto& ps = fx->Params();
+    for (const auto& [key, val] : opts) {
+        if (key == "bypass") { fx->bypass = toBool(val); continue; }
+        int idx = -1;
+        for (size_t k = 0; k < ps.size(); ++k)
+            if (squash(ps[k].name) == key) idx = int(k);
+        if (idx < 0) {
+            std::string names;
+            for (const auto& p : ps) names += std::string(names.empty() ? "" : ", ") + squash(p.name);
+            fail(std::string(fx->Name()) + " has no parameter '" + key + "' (has: " + names + ")");
+        }
+        const ParamInfo& p = ps[size_t(idx)];
+        float v;
+        if (p.kind == ParamInfo::Kind::Choice) {
+            v = -1;
+            for (size_t k = 0; k < p.choices.size(); ++k)
+                if (squash(p.choices[k]) == squash(val)) v = float(k);
+            if (v < 0) v = float(toInt(val, p.name));
+        } else if (p.kind == ParamInfo::Kind::Toggle) v = toBool(val) ? 1.f : 0.f;
+        else v = float(toNum(val, p.name));
+        if (v < p.min || v > p.max) fail(std::string(p.name) + " must be " + num(p.min) + ".." + num(p.max) + (*p.unit ? std::string(" ") + p.unit : ""));
+        fx->Set(idx, v);
+    }
+}
+
+} // namespace
+
+/* ------------------------------------------------------------ commands */
+
+std::string RemoteServer::handle(const std::string& line)
+{
+    try {
+        const std::vector<std::string> t = tokenize(line);
+        if (t.empty()) fail("empty command");
+        const std::string cmd = lower(t[0]);
+        AppState& st = State();
+        Song& song = st.song;
+        Engine& eng = Audio();
+        const std::string OK = "{\"ok\":true}";
+
+        if (cmd == "state") {
+            std::string o = "{\"ok\":true,\"bpm\":" + num(song.bpm) + ",\"playing\":" + (eng.Playing() ? "true" : "false") +
+                            ",\"mode\":" + q(st.songMode ? "song" : "pattern") + ",\"position_beats\":" + num(eng.Position()) +
+                            ",\"song_end_beats\":" + num(song.endBeat()) + ",\"soundfont\":" + q(std::filesystem::path(eng.SoundFontPath()).filename().string()) +
+                            ",\"selected_channel\":" + std::to_string(st.master ? 0 : st.channel + 1) + ",\"current_pattern\":" + std::to_string(st.currentPattern);
+            o += ",\"channels\":[";
+            for (int c = 0; c < kChannels; ++c) {
+                o += (c ? "," : "") + channelJson(c) + stripJson(eng.strip[c]);
+                if (eng.FxCount(c)) o += ",\"effects\":" + fxListJson(c);
+                o += "}";
+            }
+            o += "],\"master\":{\"channel\":0" + stripJson(eng.master) + ",\"effects\":" + fxListJson(kMasterFx) + "}";
+            o += ",\"patterns\":[";
+            for (size_t i = 0; i < song.patterns.size(); ++i) {
+                const Pattern& p = song.patterns[i];
+                o += std::string(i ? "," : "") + "{\"id\":" + std::to_string(p.id) + ",\"name\":" + q(p.name) + ",\"channel\":" +
+                     std::to_string(p.channel + 1) + ",\"length_beats\":" + num(p.length) + ",\"notes\":" + std::to_string(p.notes.size()) + "}";
+            }
+            o += "],\"tracks\":[";
+            for (size_t i = 0; i < song.tracks.size(); ++i)
+                o += std::string(i ? "," : "") + "{\"track\":" + std::to_string(i + 1) + ",\"name\":" + q(song.tracks[i].name) +
+                     ",\"muted\":" + (song.tracks[i].muted ? "true" : "false") + "}";
+            o += "],\"clips\":[";
+            for (size_t i = 0; i < song.clips.size(); ++i) {
+                const Clip& c = song.clips[i];
+                o += std::string(i ? "," : "") + "{\"id\":" + std::to_string(c.id) + ",\"track\":" + std::to_string(c.track + 1) +
+                     ",\"pattern\":" + std::to_string(c.patternId) + ",\"start_beat\":" + num(c.start) + ",\"length_beats\":" + num(c.length) +
+                     ",\"muted\":" + (c.muted ? "true" : "false") + "}";
+            }
+            return o + "]}";
+        }
+        if (cmd == "presets") {
+            std::string query;
+            for (size_t i = 1; i < t.size(); ++i) query += (i > 1 ? " " : "") + lower(t[i]);
+            std::string o = "{\"ok\":true,\"presets\":[";
+            bool first = true;
+            for (const Preset& p : eng.Presets()) {
+                if (!query.empty() && lower(p.name).find(query) == std::string::npos) continue;
+                o += std::string(first ? "" : ",") + "{\"bank\":" + std::to_string(p.bank) + ",\"program\":" + std::to_string(p.program) +
+                     ",\"name\":" + q(p.name) + "}";
+                first = false;
+            }
+            return o + "]}";
+        }
+        if (cmd == "samples") {
+            namespace fs = std::filesystem;
+            std::vector<std::string> files;
+            std::error_code ec;
+            const fs::path dir = fs::path(st.root) / "resources" / "samples";
+            for (auto it = fs::recursive_directory_iterator(dir, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec))
+                if (it->is_regular_file(ec) && lower(it->path().extension().string()) == ".wav") files.push_back(it->path().string());
+            std::sort(files.begin(), files.end());
+            std::string o = "{\"ok\":true,\"samples\":[";
+            for (size_t i = 0; i < files.size(); ++i) o += (i ? "," : "") + q(files[i]);
+            return o + "]}";
+        }
+        if (cmd == "effects") {
+            std::string o = "{\"ok\":true,\"effects\":[";
+            bool first = true;
+            for (const EffectType& et : EffectTypes()) {
+                auto fx = MakeEffect(et.id);
+                o += std::string(first ? "" : ",") + "{\"type\":" + q(et.id) + ",\"info\":" + q(et.info) + ",\"params\":[";
+                first = false;
+                const auto& ps = fx->Params();
+                for (size_t k = 0; k < ps.size(); ++k) {
+                    const ParamInfo& p = ps[k];
+                    o += std::string(k ? "," : "") + "{\"name\":" + q(squash(p.name)) + ",\"default\":" + num(p.def);
+                    if (p.kind == ParamInfo::Kind::Choice) {
+                        o += ",\"choices\":[";
+                        for (size_t c = 0; c < p.choices.size(); ++c) o += (c ? "," : "") + q(p.choices[c]);
+                        o += "]";
+                    } else if (p.kind == ParamInfo::Kind::Toggle) o += ",\"toggle\":true";
+                    else o += ",\"min\":" + num(p.min) + ",\"max\":" + num(p.max) + ",\"unit\":" + q(p.unit);
+                    o += "}";
+                }
+                o += "]}";
+            }
+            return o + "]}";
+        }
+        if (cmd == "new") {
+            NewSong();
+            if (t.size() > 1) song.bpm = std::clamp(toNum(t[1], "bpm"), 20.0, 400.0);
+            st.touch();
+            return "{\"ok\":true,\"pattern\":" + std::to_string(st.currentPattern) + "}";
+        }
+        if (cmd == "bpm") {
+            song.bpm = std::clamp(toNum(arg(t, 1, "bpm"), "bpm"), 20.0, 400.0);
+            st.touch();
+            return OK;
+        }
+        if (cmd == "instrument") {
+            const int c = channelArg(arg(t, 1, "channel"), false);
+            const int bank = toInt(arg(t, 2, "bank"), "bank"), prog = toInt(arg(t, 3, "program"), "program");
+            if (!eng.FindPreset(bank, prog)) fail("the SoundFont has no preset " + std::to_string(bank) + ":" + std::to_string(prog) + " (see presets)");
+            AssignPreset(c, bank, prog);
+            return "{\"ok\":true,\"name\":" + q(eng.FindPreset(bank, prog)->name) + "}";
+        }
+        if (cmd == "sample") {
+            const int c = channelArg(arg(t, 1, "channel"), false);
+            std::string path = arg(t, 2, "path");
+            if (!std::filesystem::path(path).is_absolute()) {
+                const std::string inSamples = st.root + "/resources/samples/" + path;
+                path = std::filesystem::exists(inSamples) ? inSamples : st.root + "/" + path;
+            }
+            const auto opts = options(t, 3);
+            st.noticeTime = 0;
+            if (!AssignSample(c, path)) fail(st.notice.empty() ? "cannot load " + path : st.notice);
+            SamplerParams& p = eng.sampler[c];
+            for (const auto& [k, v] : opts) {
+                if (k == "root") p.root = std::clamp(toInt(v, "root"), 0, 127);
+                else if (k == "oneshot") p.oneShot = toBool(v);
+                else if (k == "reverse") p.reverse = toBool(v);
+                else if (k == "attack") p.attack = float(std::clamp(toNum(v, "attack"), 0.0, 10000.0) / 1000);
+                else if (k == "release") p.release = float(std::clamp(toNum(v, "release"), 0.0, 10000.0) / 1000);
+                else if (k == "start") p.start = float(std::clamp(toNum(v, "start"), 0.0, 100.0) / 100);
+                else if (k == "end") p.end = float(std::clamp(toNum(v, "end"), 0.0, 100.0) / 100);
+                else fail("unknown sampler option '" + k + "' (root, oneshot, reverse, attack, release, start, end)");
+            }
+            return "{\"ok\":true," + channelJson(c).substr(1) + "}";
+        }
+        if (cmd == "pattern_new") {
+            const int c = channelArg(arg(t, 1, "channel"), false);
+            const double len = toNum(arg(t, 2, "length in beats"), "length");
+            if (len < .25 || len > 1024) fail("pattern length must be 0.25..1024 beats");
+            Pattern& p = song.addPattern(c);
+            p.length = len;
+            if (t.size() > 3) {
+                p.name.clear();
+                for (size_t i = 3; i < t.size(); ++i) p.name += (i > 3 ? " " : "") + t[i];
+            }
+            const int id = p.id;
+            st.selectPattern(id);
+            st.touch();
+            return "{\"ok\":true,\"id\":" + std::to_string(id) + "}";
+        }
+        if (cmd == "pattern_edit") {
+            Pattern& p = patternArg(arg(t, 1, "pattern id"));
+            for (const auto& [k, v] : options(t, 2)) {
+                if (k == "name") p.name = v;
+                else if (k == "channel") p.channel = channelArg(v, false);
+                else if (k == "length") {
+                    const double len = toNum(v, "length");
+                    if (len < .25 || len > 1024) fail("pattern length must be 0.25..1024 beats");
+                    p.length = len;
+                } else fail("unknown pattern option '" + k + "' (name, channel, length)");
+            }
+            st.touch();
+            return OK;
+        }
+        if (cmd == "pattern_delete") {
+            const int id = patternArg(arg(t, 1, "pattern id")).id;
+            auto& ps = song.patterns;
+            ps.erase(std::remove_if(ps.begin(), ps.end(), [id](const Pattern& p) { return p.id == id; }), ps.end());
+            auto& cl = song.clips;
+            cl.erase(std::remove_if(cl.begin(), cl.end(), [id](const Clip& c) { return c.patternId == id; }), cl.end());
+            if (ps.empty()) song.addPattern(st.channel);
+            if (st.currentPattern == id) { st.currentPattern = 0; st.selectPattern(ps[0].id); }
+            st.touch();
+            return OK;
+        }
+        if (cmd == "pattern") {
+            const Pattern& p = patternArg(arg(t, 1, "pattern id"));
+            std::vector<Note> ns = p.notes;
+            std::sort(ns.begin(), ns.end(), [](const Note& a, const Note& b) { return a.start != b.start ? a.start < b.start : a.key < b.key; });
+            std::string o = "{\"ok\":true,\"id\":" + std::to_string(p.id) + ",\"name\":" + q(p.name) + ",\"channel\":" + std::to_string(p.channel + 1) +
+                            ",\"length_beats\":" + num(p.length) + ",\"notes\":[";
+            for (size_t i = 0; i < ns.size(); ++i)
+                o += std::string(i ? "," : "") + "[" + std::to_string(ns[i].key) + "," + num(ns[i].start) + "," + num(ns[i].length) + "," +
+                     std::to_string(ns[i].velocity) + "," + q(noteName(ns[i].key)) + "]";
+            return o + "],\"note_format\":\"[key,start,length,velocity,name]\"}";
+        }
+        if (cmd == "notes") {
+            Pattern& p = patternArg(arg(t, 1, "pattern id"));
+            const std::string mode = lower(arg(t, 2, "replace|add"));
+            if (mode != "replace" && mode != "add") fail("second word must be replace or add");
+            std::vector<Note> add;
+            for (size_t i = 3; i < t.size(); ++i) {
+                double v[4] = {0, 0, 1, 100};
+                std::stringstream ss(t[i]);
+                std::string part;
+                int k = 0;
+                for (; k < 4 && std::getline(ss, part, ':'); ++k) v[k] = toNum(part, "note value");
+                if (k < 3) fail("note '" + t[i] + "' must be key:start:length[:velocity]");
+                if (v[0] < 0 || v[0] > 127 || v[0] != std::floor(v[0])) fail("note key must be 0..127: '" + t[i] + "'");
+                if (v[1] < 0 || v[1] >= p.length) fail("note start must be 0..<pattern length (" + num(p.length) + " beats): '" + t[i] + "'");
+                if (v[2] <= 0) fail("note length must be > 0: '" + t[i] + "'");
+                Note n;
+                n.key = int(v[0]);
+                n.start = v[1];
+                n.length = std::min(v[2], 1024.0);
+                n.velocity = std::clamp(int(std::lround(v[3])), 1, 127);
+                add.push_back(n);
+            }
+            if (mode == "replace") p.notes.clear();
+            for (Note& n : add) { n.id = song.newId(); p.notes.push_back(n); }
+            st.touch();
+            return "{\"ok\":true,\"notes\":" + std::to_string(p.notes.size()) + "}";
+        }
+        if (cmd == "clip") {
+            const int track = toInt(arg(t, 1, "track"), "track");
+            if (track < 1 || track > int(song.tracks.size())) fail("track must be 1-" + std::to_string(song.tracks.size()));
+            const Pattern& p = patternArg(arg(t, 2, "pattern id"));
+            const double start = toNum(arg(t, 3, "start beat"), "start");
+            const double len = t.size() > 4 ? toNum(t[4], "length") : p.length;
+            if (start < 0 || len <= 0) fail("start must be >= 0 and length > 0 (beats)");
+            Clip c;
+            c.id = song.newId();
+            c.track = track - 1;
+            c.patternId = p.id;
+            c.start = start;
+            c.length = len;
+            song.clips.push_back(c);
+            st.touch();
+            return "{\"ok\":true,\"id\":" + std::to_string(c.id) + "}";
+        }
+        if (cmd == "clip_delete") {
+            const int id = toInt(arg(t, 1, "clip id"), "clip id");
+            auto& cl = song.clips;
+            const size_t before = cl.size();
+            cl.erase(std::remove_if(cl.begin(), cl.end(), [id](const Clip& c) { return c.id == id; }), cl.end());
+            if (cl.size() == before) fail("no clip with id " + std::to_string(id));
+            st.touch();
+            return OK;
+        }
+        if (cmd == "clips_clear") {
+            auto& cl = song.clips;
+            if (t.size() > 1) {
+                const int track = toInt(t[1], "track") - 1;
+                cl.erase(std::remove_if(cl.begin(), cl.end(), [track](const Clip& c) { return c.track == track; }), cl.end());
+            } else cl.clear();
+            st.touch();
+            return OK;
+        }
+        if (cmd == "track") {
+            const int track = toInt(arg(t, 1, "track"), "track");
+            if (track < 1 || track > int(song.tracks.size())) fail("track must be 1-" + std::to_string(song.tracks.size()));
+            std::string name;
+            for (size_t i = 2; i < t.size(); ++i) name += (i > 2 ? " " : "") + t[i];
+            if (name.empty()) fail("missing track name");
+            song.tracks[size_t(track - 1)].name = name;
+            st.touch();
+            return OK;
+        }
+        if (cmd == "mixer") {
+            const int c = channelArg(arg(t, 1, "channel"), true);
+            Strip& s = c == kMasterFx ? eng.master : eng.strip[c];
+            for (const auto& [k, v] : options(t, 2)) {
+                if (k == "volume") s.gain = std::clamp(float(std::pow(10.0, toNum(v, "volume") / 20)), 0.f, 2.f);
+                else if (k == "pan") s.pan = std::clamp(float(toNum(v, "pan")), -1.f, 1.f);
+                else if (k == "mute") s.mute = toBool(v);
+                else if (k == "solo") s.solo = toBool(v);
+                else fail("unknown mixer option '" + k + "' (volume, pan, mute, solo)");
+            }
+            return "{\"ok\":true" + stripJson(s) + "}";
+        }
+        if (cmd == "fx_add") {
+            const int c = channelArg(arg(t, 1, "channel"), true);
+            const std::string type = lower(arg(t, 2, "effect type"));
+            const auto opts = options(t, 3);
+            Effect* fx = eng.AddFx(c, type);
+            if (!fx) fail(eng.FxCount(c) >= Engine::kMaxFx ? "effect chain is full" : "unknown effect '" + type + "' (see effects)");
+            try { setFxParams(fx, opts); } catch (const Error&) { eng.RemoveFx(c, eng.FxCount(c) - 1); throw; }
+            return "{\"ok\":true,\"index\":" + std::to_string(eng.FxCount(c)) + ",\"chain\":" + fxListJson(c) + "}";
+        }
+        if (cmd == "fx_set" || cmd == "fx_remove") {
+            const int c = channelArg(arg(t, 1, "channel"), true);
+            const int i = toInt(arg(t, 2, "effect index"), "effect index") - 1;
+            Effect* fx = eng.Fx(c, i);
+            if (!fx) fail("no effect " + std::to_string(i + 1) + " on that channel (it has " + std::to_string(eng.FxCount(c)) + ")");
+            if (cmd == "fx_remove") eng.RemoveFx(c, i);
+            else setFxParams(fx, options(t, 3));
+            return "{\"ok\":true,\"chain\":" + fxListJson(c) + "}";
+        }
+        if (cmd == "fx_clear") {
+            eng.ClearFx(channelArg(arg(t, 1, "channel"), true));
+            return OK;
+        }
+        if (cmd == "play") {
+            for (size_t i = 1; i < t.size(); ++i) {
+                const std::string a = lower(t[i]);
+                if (a == "song") st.songMode = true;
+                else if (a == "pattern") st.songMode = false;
+                else eng.Locate(std::max(0.0, toNum(t[i], "start beat")));
+            }
+            eng.Play();
+            return OK;
+        }
+        if (cmd == "pause") { eng.Pause(); return OK; }
+        if (cmd == "stop") { eng.Stop(); eng.AllNotesOff(); return OK; }
+        if (cmd == "select") {
+            const int c = channelArg(arg(t, 1, "channel"), true);
+            if (c == kMasterFx) st.selectMaster();
+            else st.selectChannel(c);
+            return OK;
+        }
+        if (cmd == "save") {
+            SaveSession();
+            return OK;
+        }
+        if (cmd == "songs") {
+            namespace fs = std::filesystem;
+            std::vector<std::pair<std::string, std::string>> files;
+            std::error_code ec;
+            for (auto it = fs::directory_iterator(SongsDir(), ec); !ec && it != fs::directory_iterator(); it.increment(ec))
+                if (it->path().extension() == ".dsong") files.push_back({it->path().stem().string(), it->path().string()});
+            std::sort(files.begin(), files.end());
+            std::string o = "{\"ok\":true,\"dir\":" + q(SongsDir()) + ",\"current\":" + q(st.songFile) + ",\"songs\":[";
+            for (size_t i = 0; i < files.size(); ++i) o += std::string(i ? "," : "") + "{\"name\":" + q(files[i].first) + ",\"path\":" + q(files[i].second) + "}";
+            return o + "]}";
+        }
+        if (cmd == "song_save" || cmd == "song_load") {
+            std::string name;
+            for (size_t i = 1; i < t.size(); ++i) name += (i > 1 ? " " : "") + t[i];
+            if (name.empty()) fail("missing song name");
+            if (name.find("..") != std::string::npos) fail("song name must not contain '..'");
+            const std::string path = SongFilePath(name);
+            std::string err;
+            if (cmd == "song_save" ? !SaveSongFile(path, err) : !LoadSongFile(path, err)) fail(err);
+            return "{\"ok\":true,\"path\":" + q(path) + "}";
+        }
+        fail("unknown command '" + t[0] + "'");
+    } catch (const Error& e) {
+        return "{\"ok\":false,\"error\":" + q(e.msg) + "}";
+    }
+}
+
+} // namespace daw

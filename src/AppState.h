@@ -17,6 +17,7 @@ struct AppState {
     std::string root;      // project root (assets/, resources/)
     std::string pendingSf; // SoundFont to load at the start of the next frame
     std::string status;    // short message for the status display
+    std::string songFile;  // .dsong file the song was loaded from / saved to ("" = untitled)
     std::string notice;    // message shown in the stat display for a few seconds
     double noticeTime = 0;
     void notify(const std::string& msg);
@@ -56,6 +57,12 @@ void AssignPreset(int ch, int bank, int program);
 // New song: stops the transport, empties the song, resets the rack to the GM defaults
 // (drops all samples), removes all effects and resets the mixer. The main SoundFont stays loaded.
 void NewSong();
+
+// Song files (.dsong, text): rack + effects + mixer + song, in resources/songs by default.
+std::string SongsDir();
+std::string SongFilePath(const std::string& nameOrPath); // "my tune" -> <SongsDir>/my tune.dsong
+bool SaveSongFile(const std::string& path, std::string& error);
+bool LoadSongFile(const std::string& path, std::string& error);
 
 // Compile the song (or the current pattern in pattern mode) and hand it to the sequencer.
 void PublishSequence();

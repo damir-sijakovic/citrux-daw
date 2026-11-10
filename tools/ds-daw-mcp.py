@@ -1,0 +1,430 @@
+#!/usr/bin/env python3
+"""MCP server (stdio) that lets an AI assistant make music in a running DS-DAW 2.
+
+It speaks JSON-RPC 2.0 / MCP on stdin/stdout and forwards each tool call as a text command to
+the DAW's remote-control socket (see src/Remote.h and src/Remote.cpp). Standard library only.
+
+    claude mcp add ds-daw -- python3 tools/ds-daw-mcp.py      (or use the project's .mcp.json)
+"""
+import json
+import os
+import re
+import socket
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"]
+
+
+def socket_path():
+    if os.environ.get("DSDAW_SOCKET"):
+        return os.environ["DSDAW_SOCKET"]
+    rt = os.environ.get("XDG_RUNTIME_DIR")
+    return os.path.join(rt, "ds-daw2.sock") if rt else "/tmp/ds-daw2-%d.sock" % os.getuid()
+
+
+class DawError(Exception):
+    pass
+
+
+def daw(*words):
+    """Send one command to the DAW, return the decoded JSON reply (raises DawError)."""
+    line = " ".join(word(w) for w in words) + "\n"
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.settimeout(15)
+    try:
+        s.connect(socket_path())
+    except OSError:
+        s.close()
+        raise DawError("DS-DAW 2 is not running (no socket at %s). Use daw_launch to start it." % socket_path())
+    try:
+        s.sendall(line.encode())
+        buf = b""
+        while not buf.endswith(b"\n"):
+            chunk = s.recv(65536)
+            if not chunk:
+                break
+            buf += chunk
+    finally:
+        s.close()
+    if not buf:
+        raise DawError("the DAW closed the connection without answering")
+    reply = json.loads(buf.decode())
+    if not reply.get("ok"):
+        raise DawError(reply.get("error", "unknown error"))
+    reply.pop("ok", None)
+    return reply
+
+
+def value(v):
+    """Plain text of a value: booleans as 1/0, numbers as is (quoting is done by word)."""
+    if isinstance(v, bool):
+        return "1" if v else "0"
+    if isinstance(v, float):
+        return repr(round(v, 6))
+    return str(v).replace('"', "'").replace("\n", " ")
+
+
+def word(v):
+    """One protocol word, in double quotes when it contains spaces (also 'name=a b')."""
+    s = value(v)
+    return '"%s"' % s if (not s or re.search(r"\s", s)) else s
+
+
+NOTE_RE = re.compile(r"^\s*([A-Ga-g])([#b]?)(-?\d+)\s*$")
+PITCH = {"c": 0, "d": 2, "e": 4, "f": 5, "g": 7, "a": 9, "b": 11}
+
+
+def midi_key(n):
+    if isinstance(n, (int, float)):
+        return int(n)
+    m = NOTE_RE.match(str(n))
+    if not m:
+        raise DawError("bad note '%s' (use a MIDI number 0-127 or a name like C4, F#3, Bb2; C4 = 60)" % n)
+    key = (int(m.group(3)) + 1) * 12 + PITCH[m.group(1).lower()] + {"#": 1, "b": -1, "": 0}[m.group(2)]
+    if not 0 <= key <= 127:
+        raise DawError("note '%s' is outside 0-127" % n)
+    return key
+
+
+def note_words(notes):
+    out = []
+    for n in notes:
+        if not isinstance(n, dict):
+            raise DawError("each note must be an object {note, start, length, velocity}")
+        key = midi_key(n.get("note", n.get("key")))
+        out.append("%d:%s:%s:%d" % (key, repr(float(n["start"])), repr(float(n.get("length", 1))), int(n.get("velocity", 100))))
+    return out
+
+
+def opts(d, mapping):
+    """{arg: value} -> ['name=value', ...] for the keys present in mapping {arg: protocol name}."""
+    return ["%s=%s" % (mapping[k], value(v)) for k, v in d.items() if k in mapping and v is not None]
+
+
+# ---------------------------------------------------------------- tools
+
+def t_launch(a):
+    try:
+        daw("state")
+        return {"already_running": True}
+    except DawError:
+        pass
+    exe = os.path.join(ROOT, "ds-daw2")
+    if not os.access(exe, os.X_OK):
+        raise DawError("%s not found; build it with make in %s" % (exe, ROOT))
+    log = open(os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "ds-daw2.log"), "ab")
+    subprocess.Popen([exe], cwd=ROOT, stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
+    for _ in range(100):  # loading the SoundFont takes a moment
+        time.sleep(0.2)
+        try:
+            daw("state")
+            return {"started": True}
+        except DawError:
+            pass
+    raise DawError("started ds-daw2 but it did not open its socket within 20 s (see %s)" % log.name)
+
+
+def t_state(a):
+    s = daw("state")
+    if not a.get("all_channels"):  # keep the overview short: channels that differ from an idle default
+        used = {p["channel"] for p in s["patterns"]}
+        s["channels"] = [c for c in s["channels"]
+                         if c["channel"] in used or c["type"] == "sample" or c.get("effects") or c["mute"] or c["solo"]
+                         or abs(c["volume_db"]) > 0.05 or abs(c["pan"]) > 0.001]
+        s["note"] = "channels list shows only channels in use; pass all_channels=true for all 32"
+    return s
+
+
+def t_instruments(a):
+    if a.get("samples"):
+        return daw("samples")
+    return daw("presets", *(a.get("query", "").split() or []))
+
+
+def t_effects(a):
+    return daw("effects")
+
+
+def t_new_song(a):
+    return daw("new", *([a["bpm"]] if a.get("bpm") else []))
+
+
+def t_tempo(a):
+    return daw("bpm", a["bpm"])
+
+
+def t_instrument(a):
+    ch = a["channel"]
+    if a.get("sample"):
+        return daw("sample", ch, a["sample"], *opts(a, {"root": "root", "oneshot": "oneshot", "reverse": "reverse", "attack_ms": "attack",
+                                                         "release_ms": "release", "start_percent": "start", "end_percent": "end"}))
+    if a.get("program") is None:
+        raise DawError("give program (and bank, default 0; drums: bank 128) or sample")
+    return daw("instrument", ch, a.get("bank", 128 if ch == 10 else 0), a["program"])
+
+
+def t_write_pattern(a):
+    pid = a.get("pattern_id")
+    if pid is None:
+        if a.get("channel") is None:
+            raise DawError("a new pattern needs a channel")
+        r = daw("pattern_new", a["channel"], a.get("length_beats", 16), *( [a["name"]] if a.get("name") else []))
+        pid = r["id"]
+    else:
+        edits = opts(a, {"name": "name", "channel": "channel", "length_beats": "length"})
+        if edits:
+            daw("pattern_edit", pid, *edits)
+    notes = a.get("notes") or []
+    mode = a.get("mode", "replace")
+    if notes or mode == "replace":
+        r = daw("notes", pid, mode, *note_words(notes))
+    else:
+        r = {}
+    return {"pattern_id": pid, "notes_in_pattern": r.get("notes")}
+
+
+def t_get_pattern(a):
+    return daw("pattern", a["pattern_id"])
+
+
+def t_delete_pattern(a):
+    return daw("pattern_delete", a["pattern_id"]) or {"deleted": a["pattern_id"]}
+
+
+def t_arrange(a):
+    clear = a.get("clear")
+    if clear is True:
+        daw("clips_clear")
+    elif isinstance(clear, int) and not isinstance(clear, bool):
+        daw("clips_clear", clear)
+    ids = []
+    for c in a.get("clips", []):
+        start = (c["start_bar"] - 1) * 4 if "start_bar" in c else c.get("start_beat", 0)
+        length = [c["length_bars"] * 4] if c.get("length_bars") else ([c["length_beats"]] if c.get("length_beats") else [])
+        ids.append(daw("clip", c["track"], c["pattern_id"], start, *length)["id"])
+        if c.get("repeat", 1) > 1:  # back-to-back copies
+            plen = length[0] if length else daw("pattern", c["pattern_id"])["length_beats"]
+            for r in range(1, int(c["repeat"])):
+                ids.append(daw("clip", c["track"], c["pattern_id"], start + r * plen, *length)["id"])
+    for t in a.get("track_names", []):
+        daw("track", t["track"], t["name"])
+    return {"clip_ids": ids}
+
+
+def t_delete_clip(a):
+    return daw("clip_delete", a["clip_id"])
+
+
+def t_mixer(a):
+    return daw("mixer", a["channel"], *opts(a, {"volume_db": "volume", "pan": "pan", "mute": "mute", "solo": "solo"}))
+
+
+def t_effect(a):
+    act, ch = a["action"], a["channel"]
+    params = ["%s=%s" % (k, value(v)) for k, v in (a.get("params") or {}).items()]
+    if a.get("bypass") is not None:
+        params.append("bypass=%s" % value(a["bypass"]))
+    if act == "add":
+        return daw("fx_add", ch, a["type"], *params)
+    if act == "set":
+        return daw("fx_set", ch, a["index"], *params)
+    if act == "remove":
+        return daw("fx_remove", ch, a["index"])
+    if act == "clear":
+        return daw("fx_clear", ch)
+    raise DawError("action must be add, set, remove or clear")
+
+
+def t_transport(a):
+    act = a["action"]
+    if act == "play":
+        words = [a["mode"]] if a.get("mode") else []
+        if a.get("from_bar"):
+            words.append((a["from_bar"] - 1) * 4)
+        return daw("play", *words)
+    if act in ("pause", "stop"):
+        return daw(act)
+    raise DawError("action must be play, pause or stop")
+
+
+def t_select(a):
+    return daw("select", a["channel"])
+
+
+def t_save(a):
+    return daw("save")
+
+
+def t_songs(a):
+    return daw("songs")
+
+
+def t_save_song(a):
+    return daw("song_save", a["name"])
+
+
+def t_load_song(a):
+    return daw("song_load", a["name"])
+
+
+NOTE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "note": {"type": ["integer", "string"], "description": "MIDI key 0-127 or name (C4 = 60, F#3, Bb2)"},
+        "start": {"type": "number", "description": "beats from the pattern start (0 = first beat, 0.5 = eighth note later)"},
+        "length": {"type": "number", "description": "beats (1 = quarter note, 0.25 = sixteenth)"},
+        "velocity": {"type": "integer", "minimum": 1, "maximum": 127},
+    },
+    "required": ["note", "start", "length"],
+}
+CH = {"type": "integer", "minimum": 1, "maximum": 32, "description": "rack channel 1-32 (10 = GM drums)"}
+CH0 = {"type": "integer", "minimum": 0, "maximum": 32, "description": "rack channel 1-32, or 0 = master bus"}
+
+
+def tool(name, fn, desc, props=None, required=None):
+    return {"name": name, "fn": fn, "description": desc,
+            "inputSchema": {"type": "object", "properties": props or {}, "required": required or []}}
+
+
+TOOLS = [
+    tool("daw_launch", t_launch, "Start DS-DAW 2 (opens its window) if it is not running yet."),
+    tool("daw_state", t_state, "Overview: tempo, transport, channels in use (instrument, mixer, effects), patterns, tracks and clips.",
+         {"all_channels": {"type": "boolean"}}),
+    tool("daw_find_instruments", t_instruments,
+         "Search the SoundFont presets by name (returns bank/program), or list the WAV samples with samples=true.",
+         {"query": {"type": "string", "description": "e.g. 'bass', 'piano', 'pad', 'string'"}, "samples": {"type": "boolean"}}),
+    tool("daw_list_effects", t_effects, "Effect types with their parameters, ranges and choices."),
+    tool("daw_new_song", t_new_song, "Clear everything (song, instruments to GM defaults, effects, mixer). Asks no confirmation.",
+         {"bpm": {"type": "number"}}),
+    tool("daw_set_tempo", t_tempo, "Set the tempo.", {"bpm": {"type": "number", "minimum": 20, "maximum": 400}}, ["bpm"]),
+    tool("daw_set_instrument", t_instrument,
+         "Give a channel a SoundFont preset (bank/program; channel 10 drums use bank 128) or a WAV sample (sampler).",
+         {"channel": CH, "bank": {"type": "integer"}, "program": {"type": "integer"},
+          "sample": {"type": "string", "description": "path, absolute or relative to resources/samples"},
+          "root": {"type": "integer", "description": "sampler: key that plays the sample unchanged (default 60)"},
+          "oneshot": {"type": "boolean"}, "reverse": {"type": "boolean"}, "attack_ms": {"type": "number"},
+          "release_ms": {"type": "number"}, "start_percent": {"type": "number"}, "end_percent": {"type": "number"}},
+         ["channel"]),
+    tool("daw_write_pattern", t_write_pattern,
+         "Create a pattern (give channel, length_beats, name) or edit one (pattern_id), and write its notes. "
+         "A pattern is MIDI for one channel that loops inside longer clips. mode replace (default) or add.",
+         {"pattern_id": {"type": "integer"}, "channel": CH, "name": {"type": "string"},
+          "length_beats": {"type": "number", "description": "4 beats = 1 bar; default 16"},
+          "notes": {"type": "array", "items": NOTE_SCHEMA}, "mode": {"type": "string", "enum": ["replace", "add"]}}),
+    tool("daw_get_pattern", t_get_pattern, "Notes of a pattern as [key, start, length, velocity, name].",
+         {"pattern_id": {"type": "integer"}}, ["pattern_id"]),
+    tool("daw_delete_pattern", t_delete_pattern, "Delete a pattern and its clips.", {"pattern_id": {"type": "integer"}}, ["pattern_id"]),
+    tool("daw_arrange", t_arrange,
+         "Place pattern clips on the playlist (tracks 1-16). start_bar is 1-based; a clip longer than its pattern loops it. "
+         "repeat places back-to-back copies. clear=true removes all clips first (or a track number to clear one track).",
+         {"clips": {"type": "array", "items": {"type": "object", "properties": {
+             "track": {"type": "integer", "minimum": 1, "maximum": 16}, "pattern_id": {"type": "integer"},
+             "start_bar": {"type": "number"}, "start_beat": {"type": "number"},
+             "length_bars": {"type": "number"}, "length_beats": {"type": "number"}, "repeat": {"type": "integer"}},
+             "required": ["track", "pattern_id"]}},
+          "clear": {"type": ["boolean", "integer"]},
+          "track_names": {"type": "array", "items": {"type": "object", "properties": {
+              "track": {"type": "integer"}, "name": {"type": "string"}}, "required": ["track", "name"]}}}),
+    tool("daw_delete_clip", t_delete_clip, "Remove one clip from the playlist.", {"clip_id": {"type": "integer"}}, ["clip_id"]),
+    tool("daw_mixer", t_mixer, "Set a channel's (or the master's, channel 0) volume in dB (0 = unity, max +6), pan -1..1, mute, solo.",
+         {"channel": CH0, "volume_db": {"type": "number"}, "pan": {"type": "number"}, "mute": {"type": "boolean"}, "solo": {"type": "boolean"}},
+         ["channel"]),
+    tool("daw_effect", t_effect,
+         "Insert effects on a channel or the master (channel 0): add (type + params), set (index + params/bypass), remove, clear. "
+         "Indexes are 1-based in chain order. See daw_list_effects for types and parameter names.",
+         {"channel": CH0, "action": {"type": "string", "enum": ["add", "set", "remove", "clear"]},
+          "type": {"type": "string", "enum": ["echo", "filter", "reverb", "compressor", "distortion"]},
+          "index": {"type": "integer"}, "params": {"type": "object", "description": "e.g. {\"sync\": \"1/8 D\", \"feedback\": 40}"},
+          "bypass": {"type": "boolean"}},
+         ["channel", "action"]),
+    tool("daw_transport", t_transport, "Play (song = playlist, pattern = loop the current pattern), pause or stop.",
+         {"action": {"type": "string", "enum": ["play", "pause", "stop"]}, "mode": {"type": "string", "enum": ["song", "pattern"]},
+          "from_bar": {"type": "number"}}, ["action"]),
+    tool("daw_select_channel", t_select, "Select a channel in the DAW window (0 = master) so the user sees it.", {"channel": CH0}, ["channel"]),
+    tool("daw_save", t_save, "Write the autosave session now (it is also written when the DAW closes)."),
+    tool("daw_list_songs", t_songs, "List saved songs (.dsong files in resources/songs) and the current song file."),
+    tool("daw_save_song", t_save_song,
+         "Save everything (notes, arrangement, instruments, samples, effects, mixer) as resources/songs/<name>.dsong. "
+         "Overwrites a song with the same name.",
+         {"name": {"type": "string", "description": "song name, e.g. 'night drive'"}}, ["name"]),
+    tool("daw_load_song", t_load_song, "Open a saved song (replaces the current one without asking).",
+         {"name": {"type": "string"}}, ["name"]),
+]
+BY_NAME = {t["name"]: t for t in TOOLS}
+
+INSTRUCTIONS = """DS-DAW 2 is a SoundFont DAW (FluidR3 GM) with 32 channels, a playlist and a piano roll.
+Workflow: daw_launch -> daw_state -> daw_new_song(bpm) -> daw_set_instrument per channel ->
+daw_write_pattern (one per part) -> daw_arrange (clips on tracks) -> daw_effect/daw_mixer -> daw_transport play
+-> daw_save_song(name) to keep it in resources/songs.
+Times: beats (quarter notes), 4 beats = 1 bar, pattern note starts are relative to the pattern.
+Channel 10 is GM drums (bank 128): 36 kick, 38 snare, 37 side stick, 39 clap, 42 closed hat, 44 pedal hat,
+46 open hat, 41/43/45/47/48/50 toms, 49 crash, 51 ride, 54 tambourine, 56 cowbell.
+Default rack (GM programs): 1 piano(0), 2 bass(33), 3 strings(48), 4 guitar(25), 5 saw lead(81), 6 pad(89).
+The user hears the result; you cannot, so describe what you made and ask what to change."""
+
+
+# ---------------------------------------------------------------- JSON-RPC loop
+
+def reply(id_, result=None, error=None):
+    msg = {"jsonrpc": "2.0", "id": id_}
+    if error is not None:
+        msg["error"] = error
+    else:
+        msg["result"] = result
+    sys.stdout.write(json.dumps(msg) + "\n")
+    sys.stdout.flush()
+
+
+def handle(msg):
+    method, id_ = msg.get("method"), msg.get("id")
+    if id_ is None:  # notification
+        return
+    if method == "initialize":
+        asked = (msg.get("params") or {}).get("protocolVersion")
+        reply(id_, {"protocolVersion": asked if asked in PROTOCOL_VERSIONS else PROTOCOL_VERSIONS[0],
+                    "capabilities": {"tools": {}},
+                    "serverInfo": {"name": "ds-daw", "version": "1.0.0"},
+                    "instructions": INSTRUCTIONS})
+    elif method == "ping":
+        reply(id_, {})
+    elif method == "tools/list":
+        reply(id_, {"tools": [{k: v for k, v in t.items() if k != "fn"} for t in TOOLS]})
+    elif method == "tools/call":
+        p = msg.get("params") or {}
+        t = BY_NAME.get(p.get("name"))
+        if not t:
+            reply(id_, error={"code": -32602, "message": "unknown tool %s" % p.get("name")})
+            return
+        try:
+            result = t["fn"](p.get("arguments") or {})
+            reply(id_, {"content": [{"type": "text", "text": json.dumps(result, separators=(",", ":"))}]})
+        except (DawError, KeyError, ValueError, TypeError) as e:
+            text = "missing argument %s" % e if isinstance(e, KeyError) else str(e)
+            reply(id_, {"content": [{"type": "text", "text": "Error: " + text}], "isError": True})
+    else:
+        reply(id_, error={"code": -32601, "message": "method not found: %s" % method})
+
+
+def main():
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            msg = json.loads(line)
+        except ValueError:
+            continue
+        for m in msg if isinstance(msg, list) else [msg]:
+            try:
+                handle(m)
+            except Exception as e:  # never let one bad message kill the server
+                if m.get("id") is not None:
+                    reply(m["id"], error={"code": -32603, "message": str(e)})
+
+
+if __name__ == "__main__":
+    main()

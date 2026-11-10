@@ -66,7 +66,21 @@ It is built with plain `make`, with no CMake.
   - **Record** (Ctrl+R) writes what you play (MIDI keyboard, PC keys or on-screen keys) into the
     current pattern while the transport runs. Playback overdubs as it loops.
 
-The session (SoundFont, programs, samples + sampler settings, effects, mixer) is saved to `~/.config/ds-daw2/session.ini` and the song to
+* **Song files.** The logo menu has *Open Song…*, *Save Song* (Ctrl+S) and *Save Song As…*. A `.dsong`
+  file (text) holds everything: patterns, arrangement, instruments, samples, effects and mixer. They go
+  to `resources/songs` by default; paths inside the project are stored relative to it.
+* **AI connector (MCP).** `tools/ds-daw-mcp.py` is an MCP server (Python 3, standard library only)
+  that lets Claude make music in the running DAW: set tempo and instruments, write patterns, arrange
+  clips, add effects, mix and play. The project's `.mcp.json` registers it for Claude Code in this
+  folder (approve it once; `/mcp` shows its status). Another client:
+  `claude mcp add ds-daw -- python3 /path/to/tools/ds-daw-mcp.py`.
+  - The DAW listens on a private Unix socket, `$XDG_RUNTIME_DIR/ds-daw2.sock` (mode 0600, only your
+    user; override with `DSDAW_SOCKET`, disable with `--no-remote`). Commands are one text line each
+    and are listed at the top of `src/Remote.cpp`; you can try them by hand:
+    `echo state | socat - UNIX-CONNECT:$XDG_RUNTIME_DIR/ds-daw2.sock`
+  - Edits appear live in the window and can be undone only by hand, like any edit.
+
+Besides song files, the current state is autosaved: the session (SoundFont, programs, samples + sampler settings, effects, mixer) is saved to `~/.config/ds-daw2/session.ini` and the song to
 `~/.config/ds-daw2/song.txt`. The first run starts with a demo song.
 
 ## Keys
@@ -75,6 +89,7 @@ The session (SoundFont, programs, samples + sampler settings, effects, mixer) is
 |---|---|
 | Space | play / pause |
 | Ctrl+R | record |
+| Ctrl+S | save song (asks for a name the first time) |
 | F5 / F6 / F7 / F4 / F9 / F10 | playlist / channel rack / piano roll / keyboard / mixer / effects |
 | Del, Ctrl+A, Ctrl+Q | piano roll: delete, select all, quantize |
 | Ctrl+↑/↓ (+Shift) | piano roll: transpose selection by a semitone (octave) |
@@ -90,6 +105,8 @@ The session (SoundFont, programs, samples + sampler settings, effects, mixer) is
 ## Layout
 
     src/main.cpp            window, input, main loop
+    src/Remote.*            remote-control socket (commands for the MCP connector)
+    tools/ds-daw-mcp.py     MCP server: tools for AI assistants -> Remote socket
     src/Song.*              song model (patterns, clips, tracks) + song file
     src/AppState.*          UI state, session file, song -> sequence compiler
     src/audio/Engine.*      SoundFont engine, sequencer, per-channel mixer, ALSA output

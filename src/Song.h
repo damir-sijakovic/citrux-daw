@@ -1,6 +1,7 @@
 #pragma once
 // Song data model (UI thread). Times are in beats; 1 bar = 4 beats.
 #include <cstdint>
+#include <iosfwd>
 #include <string>
 #include <vector>
 
@@ -63,6 +64,8 @@ struct Song {
     void clear();
     bool save(const std::string& path) const;
     bool load(const std::string& path);
+    bool save(std::ostream& out) const;
+    bool load(std::istream& in); // from the "dsdaw2-song" line on
 
 private:
     int lastId = 1000;

@@ -6,11 +6,13 @@
 //           [--play]             (start the transport)
 //           [--channel N]        (select rack channel N, 1-based; 0 = master)
 //           [--browser presets|files|samples]
+//           [--no-remote]        (do not open the remote-control socket, see Remote.h)
 #define GLFW_INCLUDE_NONE
 #include "ui/Nvg.h"
 #include "RmlUi_Platform_GLFW.h"
 #include "RmlUi_Renderer_GL3.h"
 #include "AppState.h"
+#include "Remote.h"
 #include "audio/Engine.h"
 #include "audio/MidiIn.h"
 #include "ui/BrowserPanel.h"
@@ -196,7 +198,6 @@ bool loadSoundFont(const std::string& path)
     std::printf("soundfont: %s (%zu presets)\n", path.c_str(), daw::Audio().Presets().size());
     ++st.sfRevision;
     st.status.clear();
-    glfwSetWindowTitle(app.window, ("DS-DAW 2 - " + std::filesystem::path(path).filename().string()).c_str());
     return true;
 }
 
@@ -207,7 +208,7 @@ int main(int argc, char** argv)
     daw::AppState& st = daw::State();
     st.root = findRoot();
 
-    bool autoPlay = false;
+    bool autoPlay = false, remote = true;
     std::string screenshot, openList = "playlist,channels,pianoroll", sfArg, debugNotes, browserTab;
     int debugChannel = -1;
     int frames = 0, winW = 1440, winH = 900;
@@ -219,6 +220,7 @@ int main(int argc, char** argv)
         else if (a == "--size" && i + 1 < argc) std::sscanf(argv[++i], "%dx%d", &winW, &winH);
         else if (a == "--notes" && i + 1 < argc) debugNotes = argv[++i];
         else if (a == "--play") autoPlay = true;
+        else if (a == "--no-remote") remote = false;
         else if (a == "--channel" && i + 1 < argc) debugChannel = std::atoi(argv[++i]);
         else if (a == "--browser" && i + 1 < argc) browserTab = argv[++i];
         else if (a.rfind("--", 0) != 0) sfArg = a;
@@ -322,8 +324,10 @@ int main(int argc, char** argv)
     }
 
     if (autoPlay) daw::Audio().Play();
+    if (remote) daw::Remote().Start();
 
     std::string loadingSf; // two-step load so "LOADING" is drawn before the blocking load
+    std::string shownSongFile = "\x01";  // window title follows the song file
     double last = glfwGetTime();
     for (int frame = 0; !glfwWindowShouldClose(app.window); ++frame) {
         glfwPollEvents();
@@ -337,6 +341,12 @@ int main(int argc, char** argv)
             st.status = "LOADING " + std::filesystem::path(loadingSf).filename().string() + "...";
         }
 
+        daw::Remote().Poll();
+        if (st.songFile != shownSongFile) {
+            shownSongFile = st.songFile;
+            const std::string name = st.songFile.empty() ? "untitled" : std::filesystem::path(st.songFile).stem().string();
+            glfwSetWindowTitle(app.window, ("DS-DAW 2 - " + name).c_str());
+        }
         app.wm.Update(dt);
         app.rack.Update(dt);
         app.effects.Update();
@@ -358,6 +368,7 @@ int main(int argc, char** argv)
         glfwSwapBuffers(app.window);
     }
 
+    daw::Remote().Stop();
     if (screenshot.empty()) daw::SaveSession();
     daw::Midi().Stop();
     daw::Audio().StopDevice();

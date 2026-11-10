@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "ds-daw": {
+      "command": "python3",
+      "args": ["tools/ds-daw-mcp.py"]
+    }
+  }
+}

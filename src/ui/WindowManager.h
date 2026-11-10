@@ -31,6 +31,9 @@ public:
     void StepChannel(int delta);
     void SetOctave(int oct);
     void OpenSoundFontDialog(); // async zenity file chooser
+    void OpenSongDialog();
+    void SaveSongDialog();
+    void SaveSong();            // to the current file, or ask for one
 
     void TogglePlay();
     void Stop();
@@ -54,6 +57,7 @@ private:
     void setText(const char* id, const std::string& text);
     void syncSelects();
     void drainRecording(bool flush);
+    void fileDialog(const std::string& kind, const std::string& zenityArgs);
     void clonePattern();
     void deletePattern();
     PianoRollView* pianoRoll();
@@ -83,7 +87,7 @@ private:
     std::map<int, std::pair<double, int>> recPending_; // key -> (start beat, velocity)
 
     std::mutex dialogMutex_;
-    std::string dialogResult_;
+    std::string dialogResult_, dialogKind_;
     bool dialogOpen_ = false;
 };
 

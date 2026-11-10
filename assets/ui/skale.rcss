@@ -48,6 +48,7 @@ icon { display: block; width: 16dp; height: 16dp; }
 	box-shadow: #0000008c 3dp 4dp 10dp 0dp; }
 .menu.open { display: block; }
 .mitem { height: 20dp; padding: 0 8dp; line-height: 20dp; font-size: 10dp; text-transform: uppercase; white-space: nowrap; }
+.msep { height: 1dp; margin: 3dp 4dp; background-color: #00000088; border-bottom: 1dp #ffffff22; }
 .mitem:hover { decorator: linear-gradient(180deg, #51697f, #3c5266); }
 .mitem.warn { color: #ffb0a0; decorator: linear-gradient(180deg, #8a3a30, #6a2820); }
 .tbtn {

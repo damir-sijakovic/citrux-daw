@@ -6,3 +6,4 @@ ds-daw2
 resources/soundfonts/*.sf2
 # Ableton analysis files
 *.asd
+__pycache__/

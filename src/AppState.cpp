@@ -79,6 +79,7 @@ void NewSong()
     eng.master.gain = 0.8f;
     eng.master.mute = false;
     st.selectChannel(0);
+    st.songFile.clear();
     st.touch();
     st.notify("NEW SONG");
 }
@@ -147,31 +148,36 @@ std::string SessionSoundFont()
     return it == values().end() ? std::string() : it->second;
 }
 
-void LoadSession()
+namespace {
+using Values = std::map<std::string, std::string>;
+
+Values readValues(std::istream& in, const std::string& stopAt = std::string())
 {
-    std::ifstream in(sessionPath());
+    Values v;
     for (std::string line; std::getline(in, line);) {
+        if (!stopAt.empty() && line == stopAt) break;
         const size_t eq = line.find('=');
         if (eq == std::string::npos || line[0] == '#') continue;
-        values()[line.substr(0, eq)] = line.substr(eq + 1);
+        v[line.substr(0, eq)] = line.substr(eq + 1);
     }
-    auto& v = values();
-    Engine& eng = Audio();
-    AppState& st = State();
-    auto geti = [&](const std::string& k, int def) { auto it = v.find(k); return it == v.end() ? def : std::atoi(it->second.c_str()); };
-    st.channel = std::clamp(geti("channel", 0), 0, kChannels - 1);
-    st.octave = std::clamp(geti("octave", 4), 0, 8);
-    st.velocity = std::clamp(geti("velocity", 100), 1, 127);
-    Midi().route = geti("midi_route", 0) ? MidiIn::Route::Multi : MidiIn::Route::Follow;
-    Midi().selectedChannel = st.channel;
-    st.songMode = geti("song_mode", 1) != 0;
-    st.song.load(songPath().string()); // keeps the demo song if there is none
-    st.currentPattern = 0;
-    const int curPat = geti("pattern", 0);
-    if (st.song.findPattern(curPat)) st.currentPattern = curPat;
-    else if (!st.song.patterns.empty()) st.currentPattern = st.song.patterns[0].id;
-    if (const Pattern* p = st.pattern()) st.selectChannel(p->channel);
+    return v;
+}
 
+// Paths inside the project folder are stored relative to it, so song files survive moving the folder.
+std::string storePath(const std::string& path)
+{
+    const std::string root = State().root + "/";
+    return path.rfind(root, 0) == 0 ? path.substr(root.size()) : path;
+}
+std::string loadPath(const std::string& path)
+{
+    return path.empty() || fs::path(path).is_absolute() ? path : State().root + "/" + path;
+}
+
+// Instruments, samples, effects and mixer (what a song needs besides its notes).
+void applyRack(const Values& v)
+{
+    Engine& eng = Audio();
     auto strip = [&](const std::string& key, Strip& s) {
         auto it = v.find(key);
         if (it == v.end()) return;
@@ -193,7 +199,7 @@ void LoadSession()
         it = v.find("sample" + n);
         if (it != v.end() && !it->second.empty()) {
             std::string err;
-            if (eng.LoadSample(c, it->second, err)) {
+            if (eng.LoadSample(c, loadPath(it->second), err)) {
                 SamplerParams& sp = eng.sampler[c];
                 int root = 60, one = 1, rev = 0;
                 float att = 0, rel = .05f, a = 0, b = 1;
@@ -207,47 +213,34 @@ void LoadSession()
                     sp.start = std::clamp(a, 0.f, 1.f);
                     sp.end = std::clamp(b, 0.f, 1.f);
                 }
-            } else std::fprintf(stderr, "session: %s\n", err.c_str());
+            } else State().notify(err);
         }
     }
     // effects: fxN=type:bypass:p0,p1,...;type:bypass:...   (fx0 = master bus)
     for (int c = 0; c <= kMasterFx; ++c) {
         auto it = v.find("fx" + std::to_string(c == kMasterFx ? 0 : c + 1));
-        if (it != v.end()) {
-            std::stringstream chain(it->second);
-            for (std::string item; std::getline(chain, item, ';');) {
-                std::stringstream f(item);
-                std::string type, byp, vals;
-                std::getline(f, type, ':');
-                std::getline(f, byp, ':');
-                std::getline(f, vals);
-                Effect* fx = eng.AddFx(c, type);
-                if (!fx) { std::fprintf(stderr, "session: unknown effect '%s'\n", type.c_str()); continue; }
-                fx->bypass = byp == "1";
-                std::stringstream ps(vals);
-                int i = 0;
-                for (std::string pv; std::getline(ps, pv, ',');) fx->Set(i++, float(std::atof(pv.c_str())));
-            }
+        if (it == v.end()) continue;
+        std::stringstream chain(it->second);
+        for (std::string item; std::getline(chain, item, ';');) {
+            std::stringstream f(item);
+            std::string type, byp, vals;
+            std::getline(f, type, ':');
+            std::getline(f, byp, ':');
+            std::getline(f, vals);
+            Effect* fx = eng.AddFx(c, type);
+            if (!fx) { std::fprintf(stderr, "unknown effect '%s'\n", type.c_str()); continue; }
+            fx->bypass = byp == "1";
+            std::stringstream ps(vals);
+            int i = 0;
+            for (std::string pv; std::getline(ps, pv, ',');) fx->Set(i++, float(std::atof(pv.c_str())));
         }
     }
     strip("master", eng.master);
 }
 
-void SaveSession()
+void writeRack(std::ostream& out)
 {
-    std::error_code ec;
-    const fs::path p = sessionPath();
-    fs::create_directories(p.parent_path(), ec);
-    std::ofstream out(p);
-    if (!out) return;
     Engine& eng = Audio();
-    const AppState& st = State();
-    out << "# DS-DAW 2 session\n";
-    out << "soundfont=" << eng.SoundFontPath() << "\n";
-    out << "channel=" << st.channel << "\noctave=" << st.octave << "\nvelocity=" << st.velocity << "\n";
-    out << "song_mode=" << (st.songMode ? 1 : 0) << "\npattern=" << st.currentPattern << "\n";
-    st.song.save(songPath().string());
-    out << "midi_route=" << (Midi().route == MidiIn::Route::Multi ? 1 : 0) << "\n";
     auto strip = [&](const Strip& s) {
         char b[96];
         std::snprintf(b, sizeof b, "%.4f,%.3f,%d,%d", s.gain.load(), s.pan.load(), s.mute ? 1 : 0, s.solo ? 1 : 0);
@@ -261,21 +254,119 @@ void SaveSession()
             char b[128];
             std::snprintf(b, sizeof b, "%d,%d,%d,%.4f,%.4f,%.5f,%.5f", sp.root.load(), sp.oneShot ? 1 : 0, sp.reverse ? 1 : 0,
                           sp.attack.load(), sp.release.load(), sp.start.load(), sp.end.load());
-            out << "sample" << c + 1 << "=" << s->path << "\nsampler" << c + 1 << "=" << b << "\n";
+            out << "sample" << c + 1 << "=" << storePath(s->path) << "\nsampler" << c + 1 << "=" << b << "\n";
         }
     }
     for (int c = 0; c <= kMasterFx; ++c) {
-        if (eng.FxCount(c)) {
-            out << "fx" << (c == kMasterFx ? 0 : c + 1) << "=";
-            for (int i = 0; i < eng.FxCount(c); ++i) {
-                const Effect* fx = eng.Fx(c, i);
-                out << (i ? ";" : "") << fx->TypeId() << ":" << (fx->bypass ? 1 : 0) << ":";
-                for (size_t k = 0; k < fx->Params().size(); ++k) out << (k ? "," : "") << fx->Get(int(k));
-            }
-            out << "\n";
+        if (!eng.FxCount(c)) continue;
+        out << "fx" << (c == kMasterFx ? 0 : c + 1) << "=";
+        for (int i = 0; i < eng.FxCount(c); ++i) {
+            const Effect* fx = eng.Fx(c, i);
+            out << (i ? ";" : "") << fx->TypeId() << ":" << (fx->bypass ? 1 : 0) << ":";
+            for (size_t k = 0; k < fx->Params().size(); ++k) out << (k ? "," : "") << fx->Get(int(k));
         }
+        out << "\n";
     }
     out << "master=" << strip(eng.master) << "\n";
+}
+
+constexpr const char* kSongMarker = "[song]";
+} // namespace
+
+void LoadSession()
+{
+    std::ifstream in(sessionPath());
+    values() = readValues(in);
+    auto& v = values();
+    AppState& st = State();
+    auto geti = [&](const std::string& k, int def) { auto it = v.find(k); return it == v.end() ? def : std::atoi(it->second.c_str()); };
+    st.channel = std::clamp(geti("channel", 0), 0, kChannels - 1);
+    st.octave = std::clamp(geti("octave", 4), 0, 8);
+    st.velocity = std::clamp(geti("velocity", 100), 1, 127);
+    Midi().route = geti("midi_route", 0) ? MidiIn::Route::Multi : MidiIn::Route::Follow;
+    Midi().selectedChannel = st.channel;
+    st.songMode = geti("song_mode", 1) != 0;
+    if (auto it = v.find("song_file"); it != v.end()) st.songFile = it->second;
+    st.song.load(songPath().string()); // keeps the demo song if there is none
+    st.currentPattern = 0;
+    const int curPat = geti("pattern", 0);
+    if (st.song.findPattern(curPat)) st.currentPattern = curPat;
+    else if (!st.song.patterns.empty()) st.currentPattern = st.song.patterns[0].id;
+    if (const Pattern* p = st.pattern()) st.selectChannel(p->channel);
+    applyRack(v);
+}
+
+void SaveSession()
+{
+    std::error_code ec;
+    const fs::path p = sessionPath();
+    fs::create_directories(p.parent_path(), ec);
+    std::ofstream out(p);
+    if (!out) return;
+    const AppState& st = State();
+    out << "# DS-DAW 2 session\n";
+    out << "soundfont=" << Audio().SoundFontPath() << "\n";
+    out << "channel=" << st.channel << "\noctave=" << st.octave << "\nvelocity=" << st.velocity << "\n";
+    out << "song_mode=" << (st.songMode ? 1 : 0) << "\npattern=" << st.currentPattern << "\n";
+    out << "song_file=" << st.songFile << "\n";
+    out << "midi_route=" << (Midi().route == MidiIn::Route::Multi ? 1 : 0) << "\n";
+    writeRack(out);
+    st.song.save(songPath().string());
+}
+
+/* ------------------------------------------------------------ song files */
+
+std::string SongsDir() { return State().root + "/resources/songs"; }
+
+std::string SongFilePath(const std::string& nameOrPath)
+{
+    std::string p = nameOrPath;
+    if (fs::path(p).extension() != ".dsong") p += ".dsong";
+    if (fs::path(p).is_absolute() || p.find('/') != std::string::npos) return p;
+    return SongsDir() + "/" + p;
+}
+
+bool SaveSongFile(const std::string& path, std::string& error)
+{
+    std::error_code ec;
+    fs::create_directories(fs::path(path).parent_path(), ec);
+    const std::string tmp = path + ".tmp";
+    {
+        std::ofstream out(tmp);
+        if (!out) { error = "cannot write " + path; return false; }
+        out << "# DS-DAW 2 song: instruments, samples, effects and mixer, then the song after " << kSongMarker << "\n";
+        out << "soundfont=" << storePath(Audio().SoundFontPath()) << "\n";
+        writeRack(out);
+        out << kSongMarker << "\n";
+        if (!State().song.save(out) || !out) { error = "cannot write " + path; return false; }
+    }
+    fs::rename(tmp, path, ec); // replace the old file only once the new one is complete
+    if (ec) { error = "cannot write " + path + ": " + ec.message(); return false; }
+    State().songFile = path;
+    return true;
+}
+
+bool LoadSongFile(const std::string& path, std::string& error)
+{
+    std::ifstream in(path);
+    if (!in) { error = "cannot open " + path; return false; }
+    const Values v = readValues(in, kSongMarker);
+    Song song;
+    if (!song.load(in)) { error = "not a DS-DAW song file: " + path; return false; }
+    AppState& st = State();
+    NewSong(); // stop, clear rack / effects / mixer
+    st.song = std::move(song);
+    applyRack(v);
+    if (auto it = v.find("soundfont"); it != v.end()) {
+        const std::string sf = loadPath(it->second);
+        if (!sf.empty() && sf != Audio().SoundFontPath() && fs::exists(sf)) st.pendingSf = sf;
+    }
+    st.currentPattern = 0;
+    if (!st.song.patterns.empty()) st.selectPattern(st.song.patterns[0].id);
+    st.songFile = path;
+    st.touch();
+    st.notify("LOADED " + fs::path(path).stem().string());
+    return true;
 }
 
 } // namespace daw
