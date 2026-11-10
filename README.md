@@ -47,6 +47,10 @@ It is built with plain `make`, with no CMake.
   - **Chorus**: 1-3 voices on sine LFOs; rate, depth, delay, width (stereo spread), mix.
   - **Flanger**: swept short delay with feedback (negative = hollow); rate or tempo sync
     (1/4 … 4 bars), depth, delay, stereo (LFO offset left/right), mix.
+  - **Vibrato**: pitch vibrato with depth in cents (kept the same at any rate); rate or tempo sync
+    (1/16 … 1 bar); shape: sine, triangle (two alternating pitches, trill-like), square (pitch
+    blips), saw up/down (steady detune, the wrap is crossfaded), random (drift); smooth (rounds
+    the shape); stereo (LFO offset); channels: stereo, mid only or side only; mix (lower = chorus).
 * **Play with MIDI notes.**
   - MIDI input uses the ALSA sequencer. It connects to every MIDI source by itself, including
     devices you plug in later.
@@ -115,7 +119,7 @@ Besides song files, the current state is autosaved: the session (SoundFont, prog
     src/audio/Engine.*      SoundFont engine, sequencer, per-channel mixer, ALSA output
     src/audio/Sampler.*     WAV loader + per-channel sampler voices
     src/audio/Effects.*     insert effect framework (parameters, registry) + Echo, Filter,
-                            Reverb, Compressor, Distortion, Chorus, Flanger
+                            Reverb, Compressor, Distortion, Chorus, Flanger, Vibrato
     src/audio/MidiIn.*      ALSA sequencer MIDI input
     src/ui/                 WindowManager, BrowserPanel, RackPanel, PlaylistView, PianoRollView,
                             KeyboardView, MixerView, EffectsPanel, NvgView
