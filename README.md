@@ -61,6 +61,13 @@ It is built with plain `make`, with no CMake.
     release, In / Out Gain and a gain per band. The view shows each band's level against the lift
     (blue) and squash (red) zones and where the output lands. On the master keep Depth low
     (10-30 %); it is strongest on single sounds and buses.
+  - **Binaural Room**: hear two loudspeakers in a room over headphones. Each path from a speaker
+    to an ear (the direct sound and six first reflections from walls, floor and ceiling) gets the
+    interaural delay and head shadow of a spherical head model (Brown-Duda) for its direction; a
+    feedback delay network adds the late reverb. Speaker angle and distance, room size, reverb
+    time (wall absorption by Sabine), room level, head size, speaker voicing (flat, monitor, small,
+    laptop, TV), mode (both, left only, right only, mono check, next door), mix. Put it last on
+    the master while mixing on headphones, and switch it off for the export.
   - **Stereoscope**: passes the audio unchanged and shows the stereo field (nanovg):
     **Goniometer** (Lissajous: mono is vertical, wide spreads out, out of phase lies flat),
     **Polar** (each sample at its stereo angle and level; red = out of phase) or **Panorama**

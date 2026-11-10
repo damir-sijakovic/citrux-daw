@@ -1,5 +1,6 @@
 #include "audio/Effects.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -851,6 +852,194 @@ private:
     std::atomic<float> corr_{1};
 };
 
+/* ------------------------------------------------------------ binaural room */
+
+// Two virtual loudspeakers in a room, heard over headphones. Every path from a speaker to an
+// ear (direct sound and six first reflections from walls, floor and ceiling, as image sources
+// of a rectangular room) gets the interaural delay and head shadow of the Brown-Duda spherical
+// head model for its direction; a feedback delay network adds the late reverb. Wall
+// reflectivity follows the room size and reverb time (Sabine).
+class BinauralRoom : public Effect {
+public:
+    enum { kAngle, kDistance, kSize, kReverb, kRoom, kHead, kSpeaker, kMode, kMix };
+
+    const char* TypeId() const override { return "binaural"; }
+    const char* Name() const override { return "Binaural Room"; }
+    const std::vector<ParamInfo>& Params() const override
+    {
+        using K = ParamInfo::Kind;
+        static const std::vector<ParamInfo> ps = {
+            {"Speaker angle", K::Linear, 10, 90, 30, "deg"},
+            {"Distance", K::Linear, .5f, 5, 1.5f, "m"},
+            {"Room size", K::Linear, 0, 100, 40, "%"},
+            {"Reverb time", K::Log, .1f, 3, .5f, "s"},
+            {"Room level", K::Linear, 0, 100, 50, "%"},
+            {"Head size", K::Linear, 13, 20, 17.5f, "cm"},
+            {"Speaker", K::Choice, 0, 4, 0, "", {"Flat", "Monitor", "Small", "Laptop", "TV"}},
+            {"Mode", K::Choice, 0, 4, 0, "", {"Both", "Left only", "Right only", "Mono", "Next door"}},
+            {"Mix", K::Linear, 0, 100, 100, "%"},
+        };
+        return ps;
+    }
+
+    void Prepare(int rate) override
+    {
+        rate_ = rate;
+        for (auto& l : spk_) l.init(size_t(rate * .2) + 8); // longest reflection path ~ 70 ms
+        pre_.init(size_t(rate * .1) + 8);
+        static const int base[4] = {1031, 1327, 1523, 1871};
+        for (int i = 0; i < 4; ++i) {
+            fdn_[i].assign(size_t(base[i] * 1.6 * rate / 48000) + 8, 0.f);
+            fdnW_[i] = 0;
+            fdnLp_[i] = 0;
+        }
+        for (auto& sv : voice_) sv = Squash::Svf{};
+        for (auto& sv : wall_) sv = Squash::Svf{};
+        for (Tap& t : taps_) t.y1 = t.x1 = 0;
+        sig_ = -1;
+    }
+
+    void Process(float* lr, int frames, const FxContext&) override
+    {
+        update();
+        const int mode = int(Get(kMode)), speaker = int(Get(kSpeaker));
+        const float mix = Get(kMix) / 100.f, late = Get(kRoom) / 100.f * (mode == 4 ? .9f : .35f);
+        for (int i = 0; i < frames; ++i) {
+            const float inL = lr[2 * i], inR = lr[2 * i + 1];
+            float sp[2] = {inL, inR};
+            if (mode == 1) sp[1] = 0;
+            else if (mode == 2) sp[0] = 0;
+            else if (mode == 3) sp[0] = sp[1] = (inL + inR) * .5f;
+            for (int s = 0; s < 2; ++s) { // loudspeaker voicing: high-pass and low-pass (2nd order each)
+                float lo, hi;
+                if (speaker > 0) { voice_[s * 2].run(sp[s], lo, hi); sp[s] = hi; voice_[s * 2 + 1].run(sp[s], lo, hi); sp[s] = lo; }
+                if (mode == 4) { wall_[s * 2].run(sp[s], lo, hi); wall_[s * 2 + 1].run(lo, sp[s], hi); } // through a wall
+                spk_[s].push(sp[s]);
+            }
+            // direct sound + early reflections, each through the head model
+            float ear[2] = {0, 0};
+            for (int k = 0; k < nTaps_; ++k) {
+                Tap& t = taps_[size_t(k)];
+                const float x = spk_[t.speaker].read(t.delay) * t.gain;
+                const float y = t.b0 * x + t.b1 * t.x1 - t.a1 * t.y1; // head shadow (1st order)
+                t.x1 = x;
+                t.y1 = y;
+                ear[t.ear] += y;
+            }
+            // late reverb: predelay -> 4-line FDN (Hadamard), left / right from different taps
+            pre_.push((sp[0] + sp[1]) * .5f);
+            const float in = pre_.read(predelay_);
+            float o[4];
+            for (int l = 0; l < 4; ++l) o[l] = fdn_[l][fdnW_[l]];
+            const float h[4] = {(o[0] + o[1] + o[2] + o[3]) * .5f, (o[0] - o[1] + o[2] - o[3]) * .5f, (o[0] + o[1] - o[2] - o[3]) * .5f,
+                                (o[0] - o[1] - o[2] + o[3]) * .5f};
+            for (int l = 0; l < 4; ++l) {
+                fdnLp_[l] += (h[l] - fdnLp_[l]) * damp_;
+                fdn_[l][fdnW_[l]] = in * .35f + fdnLp_[l] * fdnG_[l];
+                if (++fdnW_[l] >= fdnLen_[l]) fdnW_[l] = 0;
+            }
+            ear[0] += (o[0] + o[2]) * late;
+            ear[1] += (o[1] + o[3]) * late;
+            lr[2 * i] = inL * (1 - mix) + ear[0] * mix;
+            lr[2 * i + 1] = inR * (1 - mix) + ear[1] * mix;
+        }
+    }
+
+    std::string Status() const override
+    {
+        char b[80];
+        std::snprintf(b, sizeof b, "room %.1f x %.1f x %.1f m  RT %.2f s", dimW_, dimL_, dimH_, Get(kReverb));
+        return b;
+    }
+
+private:
+    struct Tap {
+        int speaker = 0, ear = 0;
+        double delay = 1;                // samples
+        float gain = 0, b0 = 1, b1 = 0, a1 = 0, x1 = 0, y1 = 0;
+    };
+    static constexpr float kC = 343; // speed of sound, m/s
+
+    // Recompute the geometry when a parameter changes (cheap: 28 taps).
+    void update()
+    {
+        float sig = 0;
+        for (int i = 0; i < 9; ++i) sig = sig * 1.37f + Get(i);
+        if (sig == sig_) return;
+        sig_ = sig;
+        const float size = Get(kSize) / 100.f, rt = Get(kReverb), dist = Get(kDistance);
+        const float angle = Get(kAngle) * kPi / 180, head = Get(kHead) / 200.f; // radius in m
+        const int mode = int(Get(kMode)), speaker = int(Get(kSpeaker));
+        dimW_ = 3 + 7 * size; dimL_ = 4 + 10 * size; dimH_ = 2.5f + 2 * size;
+        dimW_ = std::max(dimW_, 2 * dist * std::sin(angle) + 1);
+        dimL_ = std::max(dimL_, dist * std::cos(angle) + 2.5f);
+        // Sabine: absorption from volume, surface and RT60 -> wall pressure reflectivity
+        const float V = dimW_ * dimL_ * dimH_, S = 2 * (dimW_ * dimL_ + dimW_ * dimH_ + dimL_ * dimH_);
+        const float alpha = std::clamp(.161f * V / (S * rt), .05f, .95f), refl = std::sqrt(1 - alpha);
+        // listener a bit behind the room centre, ears and speakers 1.2 m high
+        const float lx = 0, ly = -dimL_ * .15f, z = 1.2f;
+        nTaps_ = 0;
+        const float early = Get(kRoom) / 100.f * (mode == 4 ? 0.f : 1.f);
+        for (int s = 0; s < 2; ++s) {
+            const float sx = lx + (s ? 1 : -1) * dist * std::sin(angle), sy = ly + dist * std::cos(angle);
+            struct Img { float x, y, dz, g; } imgs[7] = {
+                {sx, sy, 0, 1},                                  // direct
+                {dimW_ - sx, sy, 0, refl}, {-dimW_ - sx, sy, 0, refl}, // side walls
+                {sx, dimL_ - sy, 0, refl}, {sx, -dimL_ - sy, 0, refl}, // front / back
+                {sx, sy, 2 * z, refl}, {sx, sy, 2 * (dimH_ - z), refl}, // floor / ceiling
+            };
+            for (int k = 0; k < 7; ++k) {
+                const Img& im = imgs[k];
+                if (k > 0 && early <= 0) continue;
+                const float dx = im.x - lx, dy = im.y - ly, r = std::sqrt(dx * dx + dy * dy + im.dz * im.dz);
+                const float az = std::atan2(dx, dy); // 0 = front, + = right
+                const float g = im.g * dist / std::max(r, .3f) * (k ? early : 1.f);
+                for (int e = 0; e < 2; ++e) {
+                    // incidence angle on this ear (left ear at -90 deg, right at +90 deg)
+                    float th = std::fabs(az - (e ? kPi / 2 : -kPi / 2));
+                    if (th > kPi) th = 2 * kPi - th;
+                    // Brown-Duda: interaural delay and head shadow for this incidence
+                    const float itd = th < kPi / 2 ? head / kC * (1 - std::cos(th)) : head / kC * (1 + th - kPi / 2);
+                    const float a = (1 + .05f) + (1 - .05f) * std::cos(th / (150 * kPi / 180) * kPi);
+                    const float w0 = kC / head, K = 2.f * rate_;
+                    const float A0 = K / (2 * w0) + 1, A1 = 1 - K / (2 * w0);
+                    Tap& t = taps_[size_t(nTaps_++)];
+                    t.speaker = s;
+                    t.ear = e;
+                    t.delay = 1.0 + double(r / kC + itd) * rate_;
+                    t.gain = g;
+                    t.b0 = (a * K / (2 * w0) + 1) / A0;
+                    t.b1 = (1 - a * K / (2 * w0)) / A0;
+                    t.a1 = A1 / A0;
+                }
+            }
+        }
+        // loudspeaker voicing (Flat, Monitor, Small, Laptop, TV): high-pass, low-pass corners
+        static const float hp[5] = {20, 45, 120, 350, 180}, lp[5] = {20000, 20000, 14000, 9000, 12000};
+        for (int s = 0; s < 2; ++s) { voice_[s * 2].set(hp[speaker], rate_); voice_[s * 2 + 1].set(lp[speaker], rate_); }
+        for (auto& w : wall_) w.set(250, rate_); // next door: the wall lets the lows through
+        // late reverb: delays scale with the room, feedback from RT60, damping from absorption
+        static const int base[4] = {1031, 1327, 1523, 1871};
+        for (int l = 0; l < 4; ++l) {
+            fdnLen_[l] = std::min(fdn_[l].size() - 1, size_t(base[l] * (.6 + size) * rate_ / 48000));
+            if (fdnW_[l] >= fdnLen_[l]) fdnW_[l] = 0;
+            fdnG_[l] = std::pow(10.f, -3.f * float(fdnLen_[l]) / (rt * rate_));
+        }
+        damp_ = .25f + .7f * (1 - alpha);
+        predelay_ = std::clamp((dimL_ * .5f + dimW_ * .3f) / kC * rate_, 2.f, float(rate_) * .09f);
+    }
+
+    int rate_ = 48000;
+    ModLine spk_[2], pre_;
+    Squash::Svf voice_[4], wall_[4];
+    std::array<Tap, 28> taps_{};
+    int nTaps_ = 0;
+    std::vector<float> fdn_[4];
+    size_t fdnW_[4] = {}, fdnLen_[4] = {1, 1, 1, 1};
+    float fdnG_[4] = {}, fdnLp_[4] = {}, damp_ = .5f, predelay_ = 100;
+    float sig_ = -1, dimW_ = 0, dimL_ = 0, dimH_ = 0;
+};
+
 } // namespace
 
 /* ------------------------------------------------------------ sidechain */
@@ -1278,6 +1467,7 @@ const std::vector<EffectType>& EffectTypes()
         {"sidechain", "Sidechain", "Peak controller: drives a Compressor's sidechain by ID", &make<Sidechain>},
         {"stereoscope", "Stereoscope", "Goniometer, polar and per-frequency panorama; correlation", &make<Stereoscope>},
         {"squash", "Squash", "3-band upward + downward compressor (OTT-style)", &make<Squash>},
+        {"binaural", "Binaural Room", "Loudspeakers in a room over headphones (head model, reflections)", &make<BinauralRoom>},
     };
     return types;
 }
