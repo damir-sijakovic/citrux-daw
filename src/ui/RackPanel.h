@@ -31,8 +31,6 @@ private:
     Rml::ElementDocument* doc_ = nullptr;
     Row rows_[kChannels];
     bool resetAdd_ = false; // show the "Add instrument..." label again
-    int confirmDel_ = -1; // channel whose remove button was clicked once
-    double confirmTime_ = 0;
 };
 
 } // namespace daw

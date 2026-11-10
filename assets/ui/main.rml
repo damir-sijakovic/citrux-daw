@@ -53,6 +53,14 @@
 	<div class="mitem" id="mi-new" act="newsong" title="Empty the song, reset the rack and mixer">New Song</div>
 </div>
 
+<div id="modal">
+	<div class="mbox metal">
+		<div class="mtitle" id="mb-title">-</div>
+		<div class="mtext screen" id="mb-text">-</div>
+		<div class="mbtns" id="mb-btns"></div>
+	</div>
+</div>
+
 <div id="main">
 	<!-- ======================= browser ======================= -->
 	<div id="browser" class="metal">
@@ -207,11 +215,6 @@
 		<div class="win" id="win-instrument">
 			<div class="wt" act="move:instrument"><span class="wtitle" id="inst-title">Instrument</span><div class="btn" act="close:instrument">×</div></div>
 			<div class="wb">
-				<div class="vtool metal">
-					<div class="grow"/>
-					<span class="label">Prev / next</span>
-					<div class="arrows" title="Previous / next preset, or sample in the same folder"><div class="abtn" act="inst:prev">▲</div><div class="abtn" act="inst:next">▼</div></div>
-				</div>
 				<div id="inst-sf" class="instbody">
 					<div class="irow2"><span class="label">SoundFont</span><div class="screen ival" id="inst-sfname" act="sfopen" title="Main SoundFont (click to change)">-</div></div>
 					<div class="irow2"><span class="label">Preset</span><select id="inst-preset"></select></div>

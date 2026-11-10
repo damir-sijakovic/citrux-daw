@@ -110,6 +110,9 @@ public:
     // Channel state as applied by the audio thread (resolved after preset fallback).
     int ChannelBank(int ch) const { return chBank_[ch].load(); }
     int ChannelProgram(int ch) const { return chProgram_[ch].load(); }
+    // Requested preset (applied by the audio thread a moment later; stable right after a load).
+    int RequestedBank(int ch) const { return wantBank_[ch].load(); }
+    int RequestedProgram(int ch) const { return wantProgram_[ch].load(); }
     // Velocity of each held key (0 = up) — for keyboard display.
     int KeyVelocity(int ch, int key) const { return keys_[ch][key].load(std::memory_order_relaxed); }
     // Incremented on every note-on of the channel (activity LEDs).

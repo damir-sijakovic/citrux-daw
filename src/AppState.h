@@ -35,6 +35,8 @@ struct AppState {
     EditTool pianoTool = EditTool::Draw;
     bool openPianoRoll = false;  // request from other views (double-click a clip)
     bool openInstrument = false; // request: show the Instrument window
+    bool quit = false;           // request: close the program (after the close dialog)
+    size_t savedHash = 0;        // StateHash() when the song was last saved / loaded / created
     bool chooseSample = false;   // request: file dialog for the selected channel's sample
 
     // Channels in the rack / mixer. The engine always has kChannels slots; a song uses some of them.
@@ -73,6 +75,11 @@ void DeriveUsedChannels();       // songs saved before the list existed: channel
 // New song: stops the transport, empties the song, resets the rack to the GM defaults
 // (drops all samples), removes all effects and resets the mixer. The main SoundFont stays loaded.
 void NewSong();
+
+// Unsaved changes: a fingerprint of the song, channels, instruments, samples, effects and mixer.
+size_t StateHash();
+void MarkSaved();
+bool Unsaved();
 
 // Song files (.dsong, text): rack + effects + mixer + song, in resources/songs by default.
 std::string SongsDir();

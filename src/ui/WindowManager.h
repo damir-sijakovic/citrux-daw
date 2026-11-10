@@ -34,6 +34,7 @@ public:
     void OpenSongDialog();
     void SaveSongDialog();
     void SaveSong();            // to the current file, or ask for one
+    void AskQuit();             // the window's close button: "save changes?" / "close?"
 
     void TogglePlay();
     void Stop();
@@ -58,6 +59,8 @@ private:
     void syncSelects();
     void drainRecording(bool flush);
     void fileDialog(const std::string& kind, const std::string& zenityArgs);
+    void openSongFile();
+    std::string songName() const;
     void clonePattern();
     void deletePattern();
     PianoRollView* pianoRoll();
@@ -88,6 +91,8 @@ private:
 
     std::mutex dialogMutex_;
     std::string dialogResult_, dialogKind_;
+    bool dialogFinished_ = false; // the file dialog closed (result may be empty: cancelled)
+    bool closeAfterSave_ = false; // "Save" in the close dialog on an untitled song
     bool dialogOpen_ = false;
 };
 

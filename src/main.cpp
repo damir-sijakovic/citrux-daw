@@ -18,6 +18,7 @@
 #include "ui/AnalyzerView.h"
 #include "ui/ScopeView.h"
 #include "ui/BrowserPanel.h"
+#include "ui/Dialog.h"
 #include "ui/EffectsPanel.h"
 #include "ui/InstrumentPanel.h"
 #include "ui/SampleView.h"
@@ -148,6 +149,11 @@ void setupCallbacks(GLFWwindow* w)
 {
     glfwSetKeyCallback(w, [](GLFWwindow*, int key, int, int action, int mods) {
         app.glfwMods = mods;
+        if (daw::Dialog().IsOpen()) { // a message box takes the keyboard: Enter / Esc, nothing plays
+            if (action == GLFW_PRESS)
+                daw::Dialog().OnKey(key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER, key == GLFW_KEY_ESCAPE);
+            return;
+        }
         if (handleNoteKey(key, action, mods)) return;
         if (action == GLFW_PRESS || action == GLFW_REPEAT) {
             const Rml::Input::KeyIdentifier k = RmlGLFW::ConvertKey(key);
@@ -177,6 +183,10 @@ void setupCallbacks(GLFWwindow* w)
             if (ext == ".sf2") { daw::State().pendingSf = p; break; }
             if (ext == ".wav") { daw::UseChannel(daw::State().channel); daw::AssignSample(daw::State().channel, p); break; }
         }
+    });
+    glfwSetWindowCloseCallback(w, [](GLFWwindow* win) { // ask first ("save changes?")
+        glfwSetWindowShouldClose(win, GLFW_FALSE);
+        app.wm.AskQuit();
     });
     glfwSetWindowContentScaleCallback(w, [](GLFWwindow*, float xs, float) { RmlGLFW::ProcessContentScaleCallback(app.context, xs); });
 }
@@ -318,6 +328,7 @@ int main(int argc, char** argv)
     app.rack.Attach(doc);
     app.effects.Attach(doc);
     app.instrument.Attach(doc);
+    daw::Dialog().Attach(doc);
     setupCallbacks(app.window);
 
     loadSoundFont(sfPath);
@@ -336,6 +347,7 @@ int main(int argc, char** argv)
     }
 
     if (autoPlay) daw::Audio().Play();
+    daw::MarkSaved(); // what was loaded at start counts as saved
     if (remote) daw::Remote().Start();
 
     std::string loadingSf; // two-step load so "LOADING" is drawn before the blocking load
@@ -354,6 +366,7 @@ int main(int argc, char** argv)
         }
 
         daw::Remote().Poll();
+        if (st.quit) glfwSetWindowShouldClose(app.window, GLFW_TRUE);
         if (st.songFile != shownSongFile) {
             shownSongFile = st.songFile;
             const std::string name = st.songFile.empty() ? "untitled" : std::filesystem::path(st.songFile).stem().string();

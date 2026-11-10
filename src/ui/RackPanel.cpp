@@ -1,6 +1,7 @@
 #include "ui/RackPanel.h"
 #include "AppState.h"
 #include "audio/Engine.h"
+#include "ui/Dialog.h"
 #include <RmlUi/Core/Element.h>
 #include <RmlUi/Core/ElementDocument.h>
 #include <RmlUi/Core/Elements/ElementFormControlSelect.h>
@@ -75,7 +76,6 @@ void RackPanel::Update(double dt)
 {
     Engine& eng = Audio();
     const AppState& st = State();
-    if (confirmTime_ > 0 && (confirmTime_ -= dt) <= 0) confirmDel_ = -1; // the remove confirmation times out
     if (resetAdd_) {
         resetAdd_ = false;
         if (auto* sel = dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("rack-add"))) sel->SetSelection(0);
@@ -103,7 +103,6 @@ void RackPanel::Update(double dt)
         r.el->SetClass("sel", c == st.channel && !st.master);
         r.mute->SetClass("on", eng.strip[c].mute.load());
         r.solo->SetClass("on", eng.strip[c].solo.load());
-        r.del->SetClass("warn", c == confirmDel_);
         const unsigned n = eng.NoteCounter(c);
         if (n != r.notes) { r.notes = n; r.flash = .12; }
         else r.flash -= dt;
@@ -170,21 +169,25 @@ void RackPanel::ProcessEvent(Rml::Event& e)
         if (verb == "chsel") { st.selectChannel(ch); st.openInstrument = true; }
         return;
     }
-    if (verb != "chdel") confirmDel_ = -1;
     if (verb == "chsel") st.selectChannel(ch);
     else if (verb == "prog+") StepProgram(ch, 1);
     else if (verb == "prog-") StepProgram(ch, -1);
     else if (verb == "mute") eng.strip[ch].mute = !eng.strip[ch].mute.load();
     else if (verb == "solo") eng.strip[ch].solo = !eng.strip[ch].solo.load();
-    else if (verb == "chdel") { // first click arms, second removes (with its patterns)
-        if (confirmDel_ == ch) {
-            confirmDel_ = -1;
-            if (RemoveChannel(ch)) st.notify("CHANNEL " + std::to_string(ch + 1) + " REMOVED");
-        } else {
-            confirmDel_ = ch;
-            confirmTime_ = 3;
-            st.notify("CLICK X AGAIN TO REMOVE CHANNEL " + std::to_string(ch + 1) + " AND ITS PATTERNS");
+    else if (verb == "chdel") {
+        char name[96];
+        std::snprintf(name, sizeof name, "%02d %s", ch + 1, eng.ChannelName(ch).c_str());
+        if (UsedChannels().size() <= 1) {
+            Dialog().Ask("Remove channel", std::string("Channel ") + name + " is the last channel and can not be removed.",
+                         {{"OK", nullptr, DialogButton::Cancel, true}});
+            return;
         }
+        int pats = 0;
+        for (const Pattern& p : st.song.patterns) pats += p.channel == ch;
+        std::string text = std::string("Remove channel ") + name + "?";
+        if (pats) text += "\nIts " + std::to_string(pats) + " pattern" + (pats > 1 ? "s" : "") + " and their clips in the playlist are deleted too.";
+        Dialog().Ask("Remove channel", text,
+                     {{"Remove", [ch] { RemoveChannel(ch); }, DialogButton::Danger, true}, {"Cancel", nullptr, DialogButton::Cancel}});
     }
 }
 

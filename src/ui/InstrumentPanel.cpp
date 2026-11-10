@@ -1,7 +1,6 @@
 #include "ui/InstrumentPanel.h"
 #include "AppState.h"
 #include "audio/Engine.h"
-#include "ui/RackPanel.h"
 #include <RmlUi/Core/Element.h>
 #include <RmlUi/Core/ElementDocument.h>
 #include <RmlUi/Core/Elements/ElementFormControlSelect.h>
@@ -165,9 +164,7 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
     const size_t colon = act.find(':');
     const std::string verb = act.substr(0, colon), rest = colon == std::string::npos ? "" : act.substr(colon + 1);
     if (verb == "inst") {
-        if (rest == "prev") RackPanel::StepProgram(ch, -1);
-        else if (rest == "next") RackPanel::StepProgram(ch, 1);
-        else if (rest == "choose") st.chooseSample = true;
+        if (rest == "choose") st.chooseSample = true;
     } else if (verb == "smp") { // smp:<param>[:+|-]
         if (!eng.IsSampler(ch)) return;
         const size_t c2 = rest.find(':');

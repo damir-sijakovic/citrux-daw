@@ -1,4 +1,5 @@
 #include "ui/WindowManager.h"
+#include "ui/Dialog.h"
 #include "AppState.h"
 #include "audio/Engine.h"
 #include "audio/MidiIn.h"
@@ -332,6 +333,7 @@ void WindowManager::fileDialog(const std::string& kind, const std::string& args)
         std::lock_guard<std::mutex> lock(dialogMutex_);
         dialogResult_ = out;
         dialogKind_ = kind;
+        dialogFinished_ = true;
         dialogOpen_ = false;
     }).detach();
 }
@@ -345,6 +347,16 @@ void WindowManager::OpenSoundFontDialog()
 }
 
 void WindowManager::OpenSongDialog()
+{
+    if (Unsaved() && !Dialog().IsOpen()) {
+        Dialog().Ask("Open song", "\"" + songName() + "\" has unsaved changes. Open another song anyway?",
+                     {{"Open anyway", [this] { openSongFile(); }, DialogButton::Danger, true}, {"Cancel", nullptr, DialogButton::Cancel}});
+        return;
+    }
+    openSongFile();
+}
+
+void WindowManager::openSongFile()
 {
     const std::string start = State().songFile.empty() ? SongsDir() + "/" : State().songFile;
     fileDialog("open", "--title='Open song' --file-filter='DS-DAW song (*.dsong) | *.dsong' --filename=" + shq(start));
@@ -418,18 +430,23 @@ void WindowManager::Update(double dt)
 
     {
         std::lock_guard<std::mutex> lock(dialogMutex_);
+        if (dialogFinished_ && dialogResult_.empty() && dialogKind_ == "save") closeAfterSave_ = false; // save dialog cancelled
+        dialogFinished_ = false;
         if (!dialogResult_.empty()) {
             std::string err;
             if (dialogKind_ == "sf") st.pendingSf = dialogResult_;
-            else if (dialogKind_ == "open" && !LoadSongFile(dialogResult_, err)) st.notify(err);
+            else if (dialogKind_ == "open" && !LoadSongFile(dialogResult_, err)) Dialog().Ask("Open failed", err, {{"OK", nullptr, DialogButton::Cancel, true}});
             else if (dialogKind_ == "sample") {
                 UseChannel(st.channel);
                 if (AssignSample(st.channel, dialogResult_)) st.openInstrument = true;
             } else if (dialogKind_ == "save") {
                 std::string path = dialogResult_;
                 if (std::filesystem::path(path).extension() != ".dsong") path += ".dsong";
-                if (SaveSongFile(path, err)) st.notify("SAVED " + std::filesystem::path(path).stem().string());
-                else st.notify(err);
+                if (SaveSongFile(path, err)) {
+                    st.notify("SAVED " + std::filesystem::path(path).stem().string());
+                    if (closeAfterSave_) st.quit = true;
+                } else Dialog().Ask("Save failed", err, {{"OK", nullptr, DialogButton::Cancel, true}});
+                closeAfterSave_ = false;
             }
             dialogResult_.clear();
         }
@@ -511,12 +528,33 @@ void WindowManager::ShowMenu(bool show)
 {
     if (Rml::Element* m = doc_->GetElementById("appmenu")) m->SetClass("open", show);
     if (Rml::Element* l = doc_->GetElementById("logo")) l->SetClass("on", show);
-    if (Rml::Element* item = doc_->GetElementById("mi-new")) { // back to the unconfirmed state
-        if (item->IsClassSet("warn")) {
-            item->SetClass("warn", false);
-            item->SetInnerRML("New Song");
-        }
+}
+
+std::string WindowManager::songName() const
+{
+    return State().songFile.empty() ? std::string("untitled") : std::filesystem::path(State().songFile).stem().string();
+}
+
+void WindowManager::AskQuit()
+{
+    AppState& st = State();
+    if (Dialog().IsOpen()) return;
+    if (!Unsaved()) {
+        Dialog().Ask("Close DS-DAW 2", "Do you want to close DS-DAW 2?",
+                     {{"Close", [] { State().quit = true; }, DialogButton::Normal, true}, {"Cancel", nullptr, DialogButton::Cancel}});
+        return;
     }
+    Dialog().Ask("Close DS-DAW 2", "Save changes to \"" + songName() + "\" before closing?",
+                 {{"Save",
+                   [this, &st] {
+                       if (st.songFile.empty()) { closeAfterSave_ = true; SaveSongDialog(); return; } // asks for a name first
+                       std::string err;
+                       if (SaveSongFile(st.songFile, err)) st.quit = true;
+                       else Dialog().Ask("Save failed", err, {{"OK", nullptr, DialogButton::Cancel, true}});
+                   },
+                   DialogButton::Normal, true},
+                  {"Don't save", [] { State().quit = true; }, DialogButton::Danger},
+                  {"Cancel", nullptr, DialogButton::Cancel}});
 }
 
 /* ------------------------------------------------------------ events */
@@ -549,15 +587,11 @@ void WindowManager::ProcessEvent(Rml::Event& e)
             Rml::Element* m = doc_->GetElementById("appmenu");
             ShowMenu(!(m && m->IsClassSet("open")));
         } else if (verb == "newsong") {
-            // two clicks: the first one asks for confirmation
-            Rml::Element* item = doc_->GetElementById("mi-new");
-            if (item && item->IsClassSet("warn")) {
-                ShowMenu(false);
-                NewSong();
-            } else if (item) {
-                item->SetClass("warn", true);
-                item->SetInnerRML("Clear everything? Click again");
-            }
+            ShowMenu(false);
+            Dialog().Ask("New song",
+                         std::string("Clear the song, all channels, effects and mixer settings?") +
+                             (Unsaved() ? "\nThe current song has unsaved changes." : ""),
+                         {{"New song", [] { NewSong(); }, DialogButton::Danger, true}, {"Cancel", nullptr, DialogButton::Cancel}});
         } else if (verb == "sidebar") ToggleSidebar();
         else if (verb == "win") ToggleWindow(arg);
         else if (verb == "close") ShowWindow(arg, false);
@@ -589,7 +623,15 @@ void WindowManager::ProcessEvent(Rml::Event& e)
         } else if (verb == "quantize") {
             if (auto* pr = pianoRoll()) pr->Quantize();
         } else if (verb == "patclone") clonePattern();
-        else if (verb == "patdel") deletePattern();
+        else if (verb == "patdel") {
+            if (const Pattern* p = st.pattern()) {
+                int clips = 0;
+                for (const Clip& c : st.song.clips) clips += c.patternId == p->id;
+                Dialog().Ask("Delete pattern",
+                             "Delete pattern \"" + p->name + "\"" + (clips ? " and its " + std::to_string(clips) + " clip" + (clips > 1 ? "s" : "") + " in the playlist" : "") + "?",
+                             {{"Delete", [this] { deletePattern(); }, DialogButton::Danger, true}, {"Cancel", nullptr, DialogButton::Cancel}});
+            }
+        }
         break;
 
     case Rml::EventId::Dblclick:

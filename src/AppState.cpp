@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <fstream>
 #include <map>
+#include <functional>
 #include <sstream>
 
 namespace daw {
@@ -54,6 +55,37 @@ void AssignPreset(int ch, int bank, int program)
     Audio().ClearSample(ch);
     Audio().SetProgram(ch, bank, program);
 }
+
+size_t StateHash()
+{
+    AppState& st = State();
+    Engine& eng = Audio();
+    std::ostringstream o;
+    st.song.save(o);
+    auto strip = [&](const Strip& s) { o << s.gain.load() << ',' << s.pan.load() << ',' << s.mute.load() << ',' << s.solo.load() << ';'; };
+    auto fx = [&](int c) {
+        for (int i = 0; i < eng.FxCount(c); ++i) {
+            const Effect* e = eng.Fx(c, i);
+            o << e->TypeId() << e->bypass.load();
+            for (size_t k = 0; k < e->Params().size(); ++k) o << ',' << e->Get(int(k));
+            o << ';';
+        }
+    };
+    for (int c : UsedChannels()) {
+        o << '#' << c << ':' << eng.RequestedBank(c) << ',' << eng.RequestedProgram(c) << ',' << eng.IsSampler(c);
+        if (auto s = eng.ChannelSample(c)) o << s->path;
+        const SamplerParams& p = eng.sampler[c];
+        o << p.root.load() << p.oneShot.load() << p.reverse.load() << p.attack.load() << p.release.load() << p.start.load() << p.end.load();
+        strip(eng.strip[c]);
+        fx(c);
+    }
+    strip(eng.master);
+    fx(kMasterFx);
+    return std::hash<std::string>{}(o.str());
+}
+
+void MarkSaved() { State().savedHash = StateHash(); }
+bool Unsaved() { return StateHash() != State().savedHash; }
 
 bool ChannelUsed(int ch) { return ch >= 0 && ch < kChannels && State().used[size_t(ch)]; }
 
@@ -164,6 +196,7 @@ void NewSong()
     st.selectChannel(0);
     st.songFile.clear();
     st.touch();
+    MarkSaved();
     st.notify("NEW SONG");
 }
 
@@ -443,6 +476,7 @@ bool SaveSongFile(const std::string& path, std::string& error)
     fs::rename(tmp, path, ec); // replace the old file only once the new one is complete
     if (ec) { error = "cannot write " + path + ": " + ec.message(); return false; }
     State().songFile = path;
+    MarkSaved();
     return true;
 }
 
@@ -465,6 +499,7 @@ bool LoadSongFile(const std::string& path, std::string& error)
     if (!st.song.patterns.empty()) st.selectPattern(st.song.patterns[0].id);
     st.songFile = path;
     st.touch();
+    MarkSaved();
     st.notify("LOADED " + fs::path(path).stem().string());
     return true;
 }

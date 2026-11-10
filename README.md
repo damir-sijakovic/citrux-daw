@@ -28,7 +28,7 @@ It is built with plain `make`, with no CMake.
   - SoundFont: the main SoundFont (click to change) and the **Preset** list
   - Sample: the file and **Choose…**, the waveform (drag the START / END markers) and the
     sampler options below
-  - ▲▼: previous / next preset, or the previous / next WAV in the sample's folder
+  - previous / next preset or WAV: the ▲▼ on the rack row, or ←/→
   - presets can also be picked in the browser's *Presets* tab, samples in its *Samples* tab
 * **Sampler channels.** Any channel can play a WAV file instead of a SoundFont preset. Load one
   from the *Samples* browser tab (`resources/samples`), or drop a `.wav` file on the window; it goes
@@ -108,6 +108,11 @@ It is built with plain `make`, with no CMake.
 * **Song files.** The logo menu has *Open Song…*, *Save Song* (Ctrl+S) and *Save Song As…*. A `.dsong`
   file (text) holds everything: patterns, arrangement, instruments, samples, effects and mixer. They go
   to `resources/songs` by default; paths inside the project are stored relative to it.
+* **Confirmations.** Destructive actions ask in a message box (Enter = the highlighted button,
+  Esc = Cancel): New Song, removing a channel, deleting a pattern, opening a song over unsaved
+  changes, and closing the window ("Save changes to …?" with Save / Don't save / Cancel when the
+  song, channels, instruments, effects or mixer changed since it was last saved or loaded).
+  Commands from the AI connector never ask.
 * **AI connector (MCP).** `tools/ds-daw-mcp.py` is an MCP server (Python 3, standard library only)
   that lets Claude make music in the running DAW: set tempo and instruments, write patterns, arrange
   clips, add effects, mix and play. The project's `.mcp.json` registers it for Claude Code in this
@@ -139,7 +144,7 @@ Besides song files, the current state is autosaved: the session (SoundFont, prog
 | PgUp / PgDn | octave |
 | Esc | panic |
 | F12 | RmlUi debugger |
-| Click the logo | menu: **New Song** (click twice: empties the song, resets rack, effects + mixer, keeps the SoundFont) |
+| Click the logo | menu: Open / Save / Save As, **New Song** (asks first: empties the song, rack, effects + mixer, keeps the SoundFont) |
 
 ## Layout
 
@@ -157,6 +162,7 @@ Besides song files, the current state is autosaved: the session (SoundFont, prog
     src/ui/ScopeView.*      nanovg oscilloscope display with YIN pitch sync
     src/ui/InstrumentPanel.* Instrument window (type, preset, sample, sampler options)
     src/ui/SampleView.*     nanovg sample waveform with draggable start / end
+    src/ui/Dialog.*         modal message box (confirmations)
     src/audio/MidiIn.*      ALSA sequencer MIDI input
     src/ui/                 WindowManager, BrowserPanel, RackPanel, PlaylistView, PianoRollView,
                             KeyboardView, MixerView, EffectsPanel, NvgView

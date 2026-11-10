@@ -50,7 +50,19 @@ icon { display: block; width: 16dp; height: 16dp; }
 .mitem { height: 20dp; padding: 0 8dp; line-height: 20dp; font-size: 10dp; text-transform: uppercase; white-space: nowrap; }
 .msep { height: 1dp; margin: 3dp 4dp; background-color: #00000088; border-bottom: 1dp #ffffff22; }
 .mitem:hover { decorator: linear-gradient(180deg, #51697f, #3c5266); }
-.mitem.warn { color: #ffb0a0; decorator: linear-gradient(180deg, #8a3a30, #6a2820); }
+/* message box */
+#modal { display: none; position: absolute; left: 0; top: 0; right: 0; bottom: 0; z-index: 30000;
+	background-color: #00000099; }
+#modal.open { display: flex; align-items: center; justify-content: center; }
+.mbox { width: 400dp; padding: 6dp; display: flex; flex-direction: column; gap: 6dp;
+	box-shadow: #000000aa 4dp 6dp 18dp 0dp; }
+.mtitle { height: 20dp; line-height: 20dp; padding: 0 4dp; font-size: 11dp; text-transform: uppercase; }
+.mtext { padding: 12dp 10dp; min-height: 54dp; font-family: "JetBrains Mono"; font-weight: normal; font-size: 13dp; color: #d9d9d9; }
+.mbtns { display: flex; justify-content: flex-end; gap: 6dp; }
+.btn.mbtn { height: 24dp; line-height: 22dp; min-width: 84dp; padding: 0 12dp; font-size: 10dp; }
+.btn.mbtn.default { border-color: #b7dea7; }
+.btn.mbtn.danger { decorator: linear-gradient(180deg, #a04a3e, #7a3226 45%, #6a2820); }
+.btn.mbtn.danger:hover { decorator: linear-gradient(180deg, #b05a4e, #8a4236 45%, #7a3226); }
 .tbtn {
 	width: 26dp; height: 22dp; display: flex; align-items: center; justify-content: center;
 	decorator: linear-gradient(180deg, #74868b, #56676d 45%, #44535a);
