@@ -76,6 +76,10 @@ void RackPanel::Update(double dt)
     Engine& eng = Audio();
     const AppState& st = State();
     if (confirmTime_ > 0 && (confirmTime_ -= dt) <= 0) confirmDel_ = -1; // the remove confirmation times out
+    if (resetAdd_) {
+        resetAdd_ = false;
+        if (auto* sel = dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("rack-add"))) sel->SetSelection(0);
+    }
 
     char b[32];
     for (int c = 0; c < kChannels; ++c) {
@@ -145,8 +149,10 @@ void RackPanel::ProcessEvent(Rml::Event& e)
     if (e.GetId() == Rml::EventId::Change) {
         if (t->GetId() == "rack-add") {
             const std::string v = e.GetParameter<Rml::String>("value", "");
-            if (v == "sf" || v == "sample") AddInstrument(v == "sample");
-            if (auto* sel = dynamic_cast<Rml::ElementFormControlSelect*>(t); sel && !v.empty()) sel->SetValue(""); // back to the label
+            if (v == "sf" || v == "sample") {
+                AddInstrument(v == "sample");
+                resetAdd_ = true; // back to the "Add instrument..." label next frame (not from inside its own change event)
+            }
         }
         return;
     }
@@ -159,7 +165,6 @@ void RackPanel::ProcessEvent(Rml::Event& e)
     const int ch = colon == std::string::npos ? -1 : std::atoi(act.c_str() + colon + 1);
     Engine& eng = Audio();
     AppState& st = State();
-    if (verb == "instwin") { st.openInstrument = true; return; }
     if (ch < 0 || ch >= kChannels) return;
     if (e.GetId() == Rml::EventId::Dblclick) {
         if (verb == "chsel") { st.selectChannel(ch); st.openInstrument = true; }

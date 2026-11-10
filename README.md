@@ -23,9 +23,8 @@ It is built with plain `make`, with no CMake.
   Slot numbers stay fixed (CH 01, 02, 10…), so MIDI channels and saved songs keep matching.
   Channel 10 is the usual home of GM drums (bank 128). Songs saved before this list existed get
   their channels from their patterns, samples and effects.
-* **Instrument window** (F3, double-click a rack row, or the rack's *Instrument* button) — always
+* **Instrument window** (F3, double-click a rack row, or the toolbar button) — always
   for the selected channel:
-  - **Type**: SoundFont or Sample (switching keeps the channel and its mixer strip)
   - SoundFont: the main SoundFont (click to change) and the **Preset** list
   - Sample: the file and **Choose…**, the waveform (drag the START / END markers) and the
     sampler options below
@@ -37,8 +36,7 @@ It is built with plain `make`, with no CMake.
   - **Root**: the key that plays the sample at its own pitch (default C4); other keys repitch it
   - **1-Shot**: on = play to the end (drums), off = stop on key release
   - **Rev** (reverse), **Att** / **Rel** (attack / release), **Start** / **End** (trim, Shift+wheel = fine)
-  - ←/→ (or the ▲▼ arrows) step to the previous / next WAV in the same folder; the Type
-    **SoundFont** button drops the sample
+  - ←/→ (or the ▲▼ arrows) step to the previous / next WAV in the same folder
   The sampler reads 8/16/24/32-bit PCM and 32/64-bit float WAVs, mono or stereo.
 * **Effects per channel.** The *Effects* window (F10) always shows the selected channel.
   The left column lists the available effects (click = add after the selected one), the middle is the

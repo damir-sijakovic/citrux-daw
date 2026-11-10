@@ -152,8 +152,6 @@
 						<option value="sf">SoundFont</option>
 						<option value="sample">Sample</option>
 					</select>
-					<div class="grow"/>
-					<div class="btn" act="instwin" title="Instrument window of the selected channel (F3)">Instrument</div>
 				</div>
 				<div id="rack" class="screen"></div>
 			</div>
@@ -210,9 +208,6 @@
 			<div class="wt" act="move:instrument"><span class="wtitle" id="inst-title">Instrument</span><div class="btn" act="close:instrument">×</div></div>
 			<div class="wb">
 				<div class="vtool metal">
-					<span class="label">Type</span>
-					<div class="btn" id="inst-type-sf" act="inst:sf" title="Play a SoundFont preset">SoundFont</div>
-					<div class="btn" id="inst-type-smp" act="inst:smp" title="Play a WAV sample">Sample</div>
 					<div class="grow"/>
 					<span class="label">Prev / next</span>
 					<div class="arrows" title="Previous / next preset, or sample in the same folder"><div class="abtn" act="inst:prev">▲</div><div class="abtn" act="inst:next">▼</div></div>

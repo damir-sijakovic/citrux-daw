@@ -6,8 +6,8 @@ namespace Rml { class Element; class ElementDocument; }
 
 namespace daw {
 
-// Instrument window, always for the selected channel: its type (SoundFont or Sample) and the
-// settings of that type: the preset, or the sample file, its waveform and the sampler options.
+// Instrument window, always for the selected channel: the settings of its instrument, the
+// SoundFont preset, or the sample file, its waveform and the sampler options.
 class InstrumentPanel : public Rml::EventListener {
 public:
     void Attach(Rml::ElementDocument* doc);

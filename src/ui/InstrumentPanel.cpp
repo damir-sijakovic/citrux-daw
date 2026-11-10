@@ -95,8 +95,6 @@ void InstrumentPanel::Update()
         auto show = [&](const char* id, bool on) { if (auto* e = doc_->GetElementById(id)) e->SetProperty("display", on ? "flex" : "none"); };
         std::snprintf(b, sizeof b, "Instrument - CH %02d %s", ch + 1, eng.ChannelName(ch).c_str());
         set("inst-title", b);
-        if (auto* e = doc_->GetElementById("inst-type-sf")) e->SetClass("on", !smp);
-        if (auto* e = doc_->GetElementById("inst-type-smp")) e->SetClass("on", smp);
         show("inst-sf", !smp);
         show("inst-smp", smp);
         set("inst-sfname", eng.SoundFontPath().empty() ? "no SoundFont" : std::filesystem::path(eng.SoundFontPath()).filename().string());
@@ -167,9 +165,7 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
     const size_t colon = act.find(':');
     const std::string verb = act.substr(0, colon), rest = colon == std::string::npos ? "" : act.substr(colon + 1);
     if (verb == "inst") {
-        if (rest == "sf" && eng.IsSampler(ch)) AssignPreset(ch, eng.ChannelBank(ch), eng.ChannelProgram(ch)); // back to its preset
-        else if (rest == "smp" && !eng.IsSampler(ch)) { eng.sampler[ch].Reset(); eng.SetEmptySampler(ch); st.chooseSample = true; }
-        else if (rest == "prev") RackPanel::StepProgram(ch, -1);
+        if (rest == "prev") RackPanel::StepProgram(ch, -1);
         else if (rest == "next") RackPanel::StepProgram(ch, 1);
         else if (rest == "choose") st.chooseSample = true;
     } else if (verb == "smp") { // smp:<param>[:+|-]
