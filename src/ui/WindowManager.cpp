@@ -69,7 +69,7 @@ void WindowManager::Attach(Rml::ElementDocument* doc)
         doc->AddEventListener(id, this);
 
     const struct { const char* id; float minW, minH; } defs[] = {
-        {"playlist", 420, 200}, {"pianoroll", 520, 240}, {"channels", 400, 220}, {"keyboard", 420, 140}, {"mixer", 480, 300}, {"effects", 560, 220}};
+        {"playlist", 420, 200}, {"pianoroll", 520, 240}, {"channels", 400, 220}, {"keyboard", 420, 140}, {"mixer", 480, 300}, {"effects", 560, 220}, {"instrument", 460, 300}};
     for (const auto& d : defs) {
         Win w;
         w.el = doc->GetElementById(std::string("win-") + d.id);
@@ -114,7 +114,7 @@ void WindowManager::ShowWindow(const std::string& id, bool show)
         const struct { const char* id; float x, y, w, h; } P[] = {
             {"playlist", .01f, .01f, .60f, .45f}, {"channels", .62f, .01f, .37f, .45f}, {"pianoroll", .01f, .47f, .98f, .52f},
             {"mixer", .12f, .08f, .80f, .62f}, {"keyboard", .01f, .70f, .98f, .29f},
-            {"effects", .20f, .12f, .60f, .45f}};
+            {"effects", .20f, .12f, .60f, .45f}, {"instrument", .30f, .08f, .45f, .60f}};
         for (const auto& p : P)
             if (id == p.id) {
                 w.w = std::min(std::max(w.minW, p.w * W), W); w.h = std::min(std::max(w.minH, p.h * H), H);
@@ -144,8 +144,14 @@ void WindowManager::ToggleSidebar()
 
 void WindowManager::StepChannel(int delta)
 {
-    // 00 (master) sits above channel 01
-    SelectChannel((State().master ? -1 : State().channel) + delta);
+    // through the channels in use; 00 (master) sits above the first one
+    const std::vector<int> used = UsedChannels();
+    int pos = -1; // -1 = master
+    if (!State().master)
+        for (size_t i = 0; i < used.size(); ++i)
+            if (used[i] == State().channel) pos = int(i);
+    pos = std::clamp(pos + delta, -1, int(used.size()) - 1);
+    SelectChannel(pos < 0 ? -1 : used[size_t(pos)]);
 }
 
 void WindowManager::SelectChannel(int ch)
@@ -287,13 +293,13 @@ void WindowManager::syncSelects()
     // channel list of the piano roll (shows each channel's instrument)
     const Pattern* p = st.pattern();
     std::string csig = std::to_string(p ? p->channel : -1) + "/" + std::to_string(st.sfRevision);
-    for (int c = 0; c < kChannels; ++c) csig += "," + eng.ChannelName(c);
+    for (int c : UsedChannels()) csig += "," + std::to_string(c) + eng.ChannelName(c);
     if (csig != chSig_) {
         chSig_ = csig;
         if (auto* sel = dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("pr-ch"))) {
             sel->RemoveAll();
             char b[96];
-            for (int c = 0; c < kChannels; ++c) {
+            for (int c : UsedChannels()) {
                 std::snprintf(b, sizeof b, "%02d %s", c + 1, eng.ChannelName(c).c_str());
                 sel->Add(esc(b), std::to_string(c));
             }
@@ -370,6 +376,7 @@ bool WindowManager::OnKey(Rml::Input::KeyIdentifier key, int modifiers)
     const bool ctrl = modifiers & KM_CTRL;
     PianoRollView* pr = pianoRoll();
     switch (key) {
+    case KI_F3: ToggleWindow("instrument"); return true;
     case KI_F4: ToggleWindow("keyboard"); return true;
     case KI_F5: ToggleWindow("playlist"); return true;
     case KI_F6: ToggleWindow("channels"); return true;
@@ -415,7 +422,10 @@ void WindowManager::Update(double dt)
             std::string err;
             if (dialogKind_ == "sf") st.pendingSf = dialogResult_;
             else if (dialogKind_ == "open" && !LoadSongFile(dialogResult_, err)) st.notify(err);
-            else if (dialogKind_ == "save") {
+            else if (dialogKind_ == "sample") {
+                UseChannel(st.channel);
+                if (AssignSample(st.channel, dialogResult_)) st.openInstrument = true;
+            } else if (dialogKind_ == "save") {
                 std::string path = dialogResult_;
                 if (std::filesystem::path(path).extension() != ".dsong") path += ".dsong";
                 if (SaveSongFile(path, err)) st.notify("SAVED " + std::filesystem::path(path).stem().string());
@@ -434,6 +444,13 @@ void WindowManager::Update(double dt)
         PublishSequence();
     }
     if (st.openPianoRoll) { st.openPianoRoll = false; ShowWindow("pianoroll", true); }
+    if (st.openInstrument) { st.openInstrument = false; ShowWindow("instrument", true); }
+    if (st.chooseSample) {
+        st.chooseSample = false;
+        std::string start = State().root + "/resources/samples/";
+        if (auto s = eng.ChannelSample(st.channel)) start = s->path;
+        fileDialog("sample", "--title='Choose a sample' --file-filter='WAV (*.wav) | *.wav *.WAV' --file-filter='All files | *' --filename=" + shq(start));
+    }
     syncSelects();
 
     // transport readouts

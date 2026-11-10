@@ -238,13 +238,25 @@ select selectbox option:hover, select selectbox option:checked { background-colo
 .crow .btn.s.on { decorator: linear-gradient(180deg, #a08a30, #7a6620); }
 .crow .cvol { width: 40dp; height: 18dp; line-height: 16dp; text-align: right; padding: 0 4dp;
 	font-family: "JetBrains Mono"; font-weight: normal; font-size: 10dp; color: #9ba4ae; }
-#rack-preset { width: 240dp; }
+/* instrument window */
+.instbody { flex: 1 1 0; display: flex; flex-direction: column; gap: 4dp; padding: 6dp; background-color: #121517;
+	border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }
+.irow2 { display: flex; align-items: center; gap: 8dp; height: 22dp; }
+.irow2 .label { width: 64dp; }
+.ival { flex: 1; height: 18dp; padding: 0 6dp; line-height: 16dp; overflow: hidden; white-space: nowrap;
+	font-family: "JetBrains Mono"; font-weight: normal; font-size: 12dp; color: #b7dea7; }
+#inst-smpname { color: #8fd0ff; }
+#inst-sfname { cursor: pointer; }
+#inst-preset { flex: 1; width: auto; }
+#inst-type-sf.on, #inst-type-smp.on { color: #5cff3c; }
+samplewave { display: block; flex: 1 1 0; min-height: 80dp; drag: drag; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }
+#rack-add { width: 160dp; }
+.crow .btn.cdel { width: 18dp; color: #9ba4ae; }
+.crow .btn.cdel.warn { color: #ffffff; decorator: linear-gradient(180deg, #8a3a30, #6a2820); }
 .crow .cname.smp { color: #8fd0ff; }
-.rsample { width: 240dp; height: 18dp; padding: 0 6dp; line-height: 16dp; overflow: hidden; white-space: nowrap;
-	font-family: "JetBrains Mono"; font-weight: normal; font-size: 12dp; color: #8fd0ff; }
 .vtool.wrap { height: auto; min-height: 24dp; flex-wrap: wrap; padding: 3dp 4dp; row-gap: 3dp; column-gap: 8dp; }
 .vtool .smpv { width: 52dp; }
-#rack-sampler .btn.on { color: #8fd0ff; }
+#inst-sampler .btn.on { color: #8fd0ff; }
 
 keyboard { display: block; flex: 1 1 0; drag: drag; }
 mixer { display: block; flex: 1 1 0; drag: drag; }

@@ -16,18 +16,29 @@ It is built with plain `make`, with no CMake.
 * **Main SoundFont.** The default is `resources/soundfonts/FluidR3_GM.sf2`. You can change it with the
   folder button or by clicking the SoundFont name in the top bar (opens a zenity file dialog), with the
   *SoundFonts* browser tab, or by dropping a `.sf2` file on the window. The program remembers it between runs.
-* **Instrument per channel.** There are 32 channels; channel 10 is drums (bank 128). You can set an
-  instrument in several ways:
-  - click a preset in the *Presets* browser tab (it goes to the selected channel)
-  - use the *Instrument* drop-down in the channel rack
-  - use the ▲▼ arrows on each rack row, or the ←/→ keys
+* **Channels.** The Channel Rack and the Mixer show only the channels in use; a new song starts
+  with one (a SoundFont piano). **Add instrument…** in the rack adds a channel in the next free
+  slot (up to 32) with a **SoundFont** preset or a **Sample**, and opens the Instrument window. The
+  × on a rack row removes the channel together with its patterns (click twice; not the last one).
+  Slot numbers stay fixed (CH 01, 02, 10…), so MIDI channels and saved songs keep matching.
+  Channel 10 is the usual home of GM drums (bank 128). Songs saved before this list existed get
+  their channels from their patterns, samples and effects.
+* **Instrument window** (F3, double-click a rack row, or the rack's *Instrument* button) — always
+  for the selected channel:
+  - **Type**: SoundFont or Sample (switching keeps the channel and its mixer strip)
+  - SoundFont: the main SoundFont (click to change) and the **Preset** list
+  - Sample: the file and **Choose…**, the waveform (drag the START / END markers) and the
+    sampler options below
+  - ▲▼: previous / next preset, or the previous / next WAV in the sample's folder
+  - presets can also be picked in the browser's *Presets* tab, samples in its *Samples* tab
 * **Sampler channels.** Any channel can play a WAV file instead of a SoundFont preset. Load one
   from the *Samples* browser tab (`resources/samples`), or drop a `.wav` file on the window; it goes
-  to the selected channel. The rack then shows the sampler settings:
+  to the selected channel. The Instrument window shows the sampler settings:
   - **Root**: the key that plays the sample at its own pitch (default C4); other keys repitch it
   - **1-Shot**: on = play to the end (drums), off = stop on key release
   - **Rev** (reverse), **Att** / **Rel** (attack / release), **Start** / **End** (trim, Shift+wheel = fine)
-  - ←/→ (or the ▲▼ arrows) step to the previous / next WAV in the same folder; **To SF2** drops the sample
+  - ←/→ (or the ▲▼ arrows) step to the previous / next WAV in the same folder; the Type
+    **SoundFont** button drops the sample
   The sampler reads 8/16/24/32-bit PCM and 32/64-bit float WAVs, mono or stereo.
 * **Effects per channel.** The *Effects* window (F10) always shows the selected channel.
   The left column lists the available effects (click = add after the selected one), the middle is the
@@ -120,11 +131,11 @@ Besides song files, the current state is autosaved: the session (SoundFont, prog
 | Space | play / pause |
 | Ctrl+R | record |
 | Ctrl+S | save song (asks for a name the first time) |
-| F5 / F6 / F7 / F4 / F9 / F10 | playlist / channel rack / piano roll / keyboard / mixer / effects |
+| F5 / F6 / F7 / F4 / F9 / F10 / F3 | playlist / channel rack / piano roll / keyboard / mixer / effects / instrument |
 | Del, Ctrl+A, Ctrl+Q | piano roll: delete, select all, quantize |
 | Ctrl+↑/↓ (+Shift) | piano roll: transpose selection by a semitone (octave) |
 | F8 | browser |
-| ↑ / ↓ | select channel (above 01 is 00 = master) |
+| ↑ / ↓ | select channel (only channels in use; above the first is 00 = master) |
 | Piano roll mouse | drag on empty = new note, drag a note = move (edge = resize), right click = delete, Ctrl+drag = box select, Ctrl+wheel = zoom, Alt+wheel = row height |
 | ← / → | previous / next instrument |
 | PgUp / PgDn | octave |
@@ -146,6 +157,8 @@ Besides song files, the current state is autosaved: the session (SoundFont, prog
                             Stereo Expander, Analyzer, Oscilloscope
     src/ui/AnalyzerView.*   nanovg spectrum / sonogram display of the Analyzer (FFT on the UI thread)
     src/ui/ScopeView.*      nanovg oscilloscope display with YIN pitch sync
+    src/ui/InstrumentPanel.* Instrument window (type, preset, sample, sampler options)
+    src/ui/SampleView.*     nanovg sample waveform with draggable start / end
     src/audio/MidiIn.*      ALSA sequencer MIDI input
     src/ui/                 WindowManager, BrowserPanel, RackPanel, PlaylistView, PianoRollView,
                             KeyboardView, MixerView, EffectsPanel, NvgView

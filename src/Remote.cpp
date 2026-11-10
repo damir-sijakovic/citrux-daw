@@ -26,6 +26,8 @@
 //   samples                                WAV files under resources/samples
 //   effects                                effect types and their parameters
 //   new [bpm]                              empty song, GM rack, no effects, mixer reset
+//   channel_add soundfont|sample           -> new channel in the next free slot
+//   channel_remove <ch>                    removes it with its patterns (not the last one)
 //   bpm <value>
 //   instrument <ch> <bank> <program>       SoundFont preset (drops a sample)
 //   sample <ch> <path> [root= oneshot= reverse= attack=ms release=ms start=% end=%]
@@ -280,12 +282,14 @@ const std::string& arg(const std::vector<std::string>& t, size_t i, const char* 
     return t[i];
 }
 
-int channelArg(const std::string& s, bool allowMaster) // 1-based (0 = master) -> engine index
+int channelArg(const std::string& s, bool allowMaster, bool use = true) // 1-based (0 = master) -> engine index
 {
     if (allowMaster && lower(s) == "master") return kMasterFx;
     const int c = toInt(s, "channel");
     if (c == 0 && allowMaster) return kMasterFx;
     if (c < 1 || c > kChannels) fail("channel must be 1-" + std::to_string(kChannels) + (allowMaster ? " (or 0 = master)" : ""));
+    if (use) UseChannel(c - 1); // giving a channel something brings it into the rack
+    else if (!ChannelUsed(c - 1)) fail("channel " + std::to_string(c) + " is not in the rack");
     return c - 1;
 }
 
@@ -303,7 +307,9 @@ std::string channelJson(int c)
 {
     Engine& eng = Audio();
     std::string o = "{\"channel\":" + std::to_string(c + 1) + ",\"name\":" + q(eng.ChannelName(c));
-    if (auto s = eng.ChannelSample(c)) {
+    if (eng.IsSampler(c) && !eng.ChannelSample(c)) {
+        o += ",\"type\":\"sample\",\"path\":\"\",\"empty\":true";
+    } else if (auto s = eng.ChannelSample(c)) {
         const SamplerParams& p = eng.sampler[c];
         o += ",\"type\":\"sample\",\"path\":" + q(s->path) + ",\"seconds\":" + num(s->Seconds()) + ",\"root\":" + std::to_string(p.root.load()) +
              ",\"oneshot\":" + (p.oneShot ? "true" : "false");
@@ -391,8 +397,10 @@ std::string RemoteServer::handle(const std::string& line)
                             ",\"song_end_beats\":" + num(song.endBeat()) + ",\"soundfont\":" + q(std::filesystem::path(eng.SoundFontPath()).filename().string()) +
                             ",\"selected_channel\":" + std::to_string(st.master ? 0 : st.channel + 1) + ",\"current_pattern\":" + std::to_string(st.currentPattern);
             o += ",\"channels\":[";
-            for (int c = 0; c < kChannels; ++c) {
-                o += (c ? "," : "") + channelJson(c) + stripJson(eng.strip[c]);
+            bool firstCh = true;
+            for (int c : UsedChannels()) {
+                o += (firstCh ? "" : ",") + channelJson(c) + stripJson(eng.strip[c]);
+                firstCh = false;
                 if (eng.FxCount(c)) o += ",\"effects\":" + fxListJson(c);
                 o += "}";
             }
@@ -473,6 +481,20 @@ std::string RemoteServer::handle(const std::string& line)
             if (t.size() > 1) song.bpm = std::clamp(toNum(t[1], "bpm"), 20.0, 400.0);
             st.touch();
             return "{\"ok\":true,\"pattern\":" + std::to_string(st.currentPattern) + "}";
+        }
+        if (cmd == "channel_add") { // channel_add soundfont|sample -> the new channel
+            const std::string kind = lower(arg(t, 1, "soundfont or sample"));
+            if (kind != "soundfont" && kind != "sample") fail("channel_add takes soundfont or sample");
+            const int c = AddInstrument(kind == "sample");
+            st.chooseSample = false; // no file dialog for remote callers
+            if (c < 0) fail("all " + std::to_string(kChannels) + " channels are in use");
+            return "{\"ok\":true,\"channel\":" + std::to_string(c + 1) + "}";
+        }
+        if (cmd == "channel_remove") {
+            const int c = toInt(arg(t, 1, "channel"), "channel") - 1;
+            if (!ChannelUsed(c)) fail("channel " + std::to_string(c + 1) + " is not in the rack");
+            if (!RemoveChannel(c)) fail("the last channel can not be removed");
+            return OK;
         }
         if (cmd == "bpm") {
             song.bpm = std::clamp(toNum(arg(t, 1, "bpm"), "bpm"), 20.0, 400.0);
@@ -679,7 +701,7 @@ std::string RemoteServer::handle(const std::string& line)
         if (cmd == "pause") { eng.Pause(); return OK; }
         if (cmd == "stop") { eng.Stop(); eng.AllNotesOff(); return OK; }
         if (cmd == "select") {
-            const int c = channelArg(arg(t, 1, "channel"), true);
+            const int c = channelArg(arg(t, 1, "channel"), true, false);
             if (c == kMasterFx) st.selectMaster();
             else st.selectChannel(c);
             return OK;

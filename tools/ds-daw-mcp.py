@@ -251,6 +251,10 @@ def t_transport(a):
     raise DawError("action must be play, pause or stop")
 
 
+def t_remove_channel(a):
+    return daw("channel_remove", a["channel"])
+
+
 def t_select(a):
     return daw("select", a["channel"])
 
@@ -344,6 +348,9 @@ TOOLS = [
     tool("daw_transport", t_transport, "Play (song = playlist, pattern = loop the current pattern), pause or stop.",
          {"action": {"type": "string", "enum": ["play", "pause", "stop"]}, "mode": {"type": "string", "enum": ["song", "pattern"]},
           "from_bar": {"type": "number"}}, ["action"]),
+    tool("daw_remove_channel", t_remove_channel,
+         "Remove a channel from the rack and mixer, together with its patterns and clips (not the last channel).",
+         {"channel": CH}, ["channel"]),
     tool("daw_select_channel", t_select, "Select a channel in the DAW window (0 = master) so the user sees it.", {"channel": CH0}, ["channel"]),
     tool("daw_save", t_save, "Write the autosave session now (it is also written when the DAW closes)."),
     tool("daw_list_songs", t_songs, "List saved songs (.dsong files in resources/songs) and the current song file."),
@@ -363,7 +370,9 @@ daw_write_pattern (one per part) -> daw_arrange (clips on tracks) -> daw_effect/
 Times: beats (quarter notes), 4 beats = 1 bar, pattern note starts are relative to the pattern.
 Channel 10 is GM drums (bank 128): 36 kick, 38 snare, 37 side stick, 39 clap, 42 closed hat, 44 pedal hat,
 46 open hat, 41/43/45/47/48/50 toms, 49 crash, 51 ride, 54 tambourine, 56 cowbell.
-Default rack (GM programs): 1 piano(0), 2 bass(33), 3 strings(48), 4 guitar(25), 5 saw lead(81), 6 pad(89).
+The rack shows only the channels in use; a new song has one (channel 1, piano). Any channel 1-32 you
+give an instrument, a pattern, an effect or a mixer setting is added to the rack automatically
+(channel 10 is still the usual home of GM drums, bank 128).
 Sidechain pumping: add a "sidechain" effect on the trigger (e.g. the kick channel; mute=on for a silent
 ghost trigger), note its name "Sidechain #N", then on the ducked channel add a compressor with
 params {"sidechain": N, "threshold": -30, "ratio": 8, "attack": 1, "release": 150}.

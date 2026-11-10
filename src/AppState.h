@@ -1,6 +1,9 @@
 #pragma once
 #include "Song.h"
+#include "audio/Engine.h"
+#include <array>
 #include <string>
+#include <vector>
 
 namespace daw {
 
@@ -31,6 +34,11 @@ struct AppState {
     EditTool playlistTool = EditTool::Draw;
     EditTool pianoTool = EditTool::Draw;
     bool openPianoRoll = false;  // request from other views (double-click a clip)
+    bool openInstrument = false; // request: show the Instrument window
+    bool chooseSample = false;   // request: file dialog for the selected channel's sample
+
+    // Channels in the rack / mixer. The engine always has kChannels slots; a song uses some of them.
+    std::array<bool, kChannels> used{};
     int songRevision = 0;        // bumped on edits: views redraw, the sequence is recompiled
     void touch() { ++songRevision; }
 
@@ -53,6 +61,14 @@ std::string SessionSoundFont(); // main SF2 from the session ("" if none)
 bool AssignSample(int ch, const std::string& path);
 // Back to a SoundFont preset (also drops the channel's sample).
 void AssignPreset(int ch, int bank, int program);
+
+// Rack channels in use (slot numbers stay fixed, so MIDI and saved songs keep their channels).
+bool ChannelUsed(int ch);
+std::vector<int> UsedChannels();
+void UseChannel(int ch);         // show a slot in the rack (e.g. when something gives it an instrument)
+int AddInstrument(bool sample);  // lowest free slot: SoundFont piano or an empty sampler; -1 if full
+bool RemoveChannel(int ch);      // also deletes its patterns and clips; false for the last channel
+void DeriveUsedChannels();       // songs saved before the list existed: channels with patterns, samples or effects
 
 // New song: stops the transport, empties the song, resets the rack to the GM defaults
 // (drops all samples), removes all effects and resets the mixer. The main SoundFont stays loaded.

@@ -145,6 +145,7 @@ bool Engine::LoadSample(int ch, const std::string& path, std::string& error)
         std::fill(std::begin(keys_[ch]), std::end(keys_[ch]), 0);
     }
     uiSample_[ch] = std::move(s); // the previous sample is freed here, on the UI thread
+    samplerMode_[ch] = true;
     return true;
 }
 
@@ -154,6 +155,20 @@ void Engine::ClearSample(int ch)
     {
         std::lock_guard<std::mutex> lock(synthMutex_);
         samplers_[ch].SetSample(nullptr);
+        samplerMode_[ch] = false;
+        std::fill(std::begin(keys_[ch]), std::end(keys_[ch]), 0);
+    }
+    uiSample_[ch].reset();
+}
+
+void Engine::SetEmptySampler(int ch)
+{
+    if (!validCh(ch)) return;
+    {
+        std::lock_guard<std::mutex> lock(synthMutex_);
+        if (synth_[ch]) tsf_channel_sounds_off_all(synth_[ch], ch);
+        samplers_[ch].SetSample(nullptr);
+        samplerMode_[ch] = true;
         std::fill(std::begin(keys_[ch]), std::end(keys_[ch]), 0);
     }
     uiSample_[ch].reset();
@@ -231,7 +246,7 @@ std::vector<Engine::SidechainInfo> Engine::Sidechains() const
 
 std::string Engine::ChannelName(int ch) const
 {
-    if (IsSampler(ch)) return uiSample_[ch]->name;
+    if (IsSampler(ch)) return uiSample_[ch] ? uiSample_[ch]->name : std::string("Sampler (empty)");
     const Preset* p = FindPreset(ChannelBank(ch), ChannelProgram(ch));
     return p ? p->name : std::string("---");
 }
@@ -240,6 +255,7 @@ std::string Engine::ChannelName(int ch) const
 void Engine::chNoteOn(int ch, int key, int vel)
 {
     if (samplers_[ch].Loaded()) samplers_[ch].NoteOn(key, vel / 127.f, sampleRate_);
+    else if (samplerMode_[ch].load(std::memory_order_relaxed)) return; // empty sampler: silent
     else if (synth_[ch]) tsf_channel_note_on(synth_[ch], ch, key, vel / 127.f);
 }
 

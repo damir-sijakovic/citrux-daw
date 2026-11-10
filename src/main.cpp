@@ -19,6 +19,8 @@
 #include "ui/ScopeView.h"
 #include "ui/BrowserPanel.h"
 #include "ui/EffectsPanel.h"
+#include "ui/InstrumentPanel.h"
+#include "ui/SampleView.h"
 #include "ui/IconView.h"
 #include "ui/KeyboardView.h"
 #include "ui/MixerView.h"
@@ -93,6 +95,7 @@ struct App {
     daw::BrowserPanel browser;
     daw::RackPanel rack;
     daw::EffectsPanel effects;
+    daw::InstrumentPanel instrument;
     int glfwMods = 0;
     std::map<int, std::pair<int, int>> heldKeys; // glfw key -> (channel, note)
 } app;
@@ -172,7 +175,7 @@ void setupCallbacks(GLFWwindow* w)
             std::string p = paths[i], ext = std::filesystem::path(p).extension().string();
             for (char& c : ext) c = char(std::tolower(static_cast<unsigned char>(c)));
             if (ext == ".sf2") { daw::State().pendingSf = p; break; }
-            if (ext == ".wav") { daw::AssignSample(daw::State().channel, p); break; }
+            if (ext == ".wav") { daw::UseChannel(daw::State().channel); daw::AssignSample(daw::State().channel, p); break; }
         }
     });
     glfwSetWindowContentScaleCallback(w, [](GLFWwindow*, float xs, float) { RmlGLFW::ProcessContentScaleCallback(app.context, xs); });
@@ -286,6 +289,7 @@ int main(int argc, char** argv)
     Rml::ElementInstancerGeneric<daw::IconView> iconInstancer;
     Rml::ElementInstancerGeneric<daw::AnalyzerView> analyzerInstancer;
     Rml::ElementInstancerGeneric<daw::ScopeView> scopeInstancer;
+    Rml::ElementInstancerGeneric<daw::SampleView> sampleInstancer;
     Rml::ElementInstancerGeneric<daw::PlaylistView> playlistInstancer;
     Rml::ElementInstancerGeneric<daw::PianoRollView> pianoRollInstancer;
     Rml::Factory::RegisterElementInstancer("playlist", &playlistInstancer);
@@ -295,6 +299,7 @@ int main(int argc, char** argv)
     Rml::Factory::RegisterElementInstancer("icon", &iconInstancer);
     Rml::Factory::RegisterElementInstancer("fxanalyzer", &analyzerInstancer);
     Rml::Factory::RegisterElementInstancer("fxscope", &scopeInstancer);
+    Rml::Factory::RegisterElementInstancer("samplewave", &sampleInstancer);
 
     app.context = Rml::CreateContext("main", Rml::Vector2i(fbW, fbH));
     app.context->SetDensityIndependentPixelRatio(dpr);
@@ -312,6 +317,7 @@ int main(int argc, char** argv)
     app.browser.Attach(doc);
     app.rack.Attach(doc);
     app.effects.Attach(doc);
+    app.instrument.Attach(doc);
     setupCallbacks(app.window);
 
     loadSoundFont(sfPath);
@@ -356,6 +362,7 @@ int main(int argc, char** argv)
         app.wm.Update(dt);
         app.rack.Update(dt);
         app.effects.Update();
+        app.instrument.Update();
         app.browser.Update();
         app.context->Update();
         daw::NvgView::RenderAll(vg, dt);

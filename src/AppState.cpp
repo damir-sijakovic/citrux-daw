@@ -55,6 +55,85 @@ void AssignPreset(int ch, int bank, int program)
     Audio().SetProgram(ch, bank, program);
 }
 
+bool ChannelUsed(int ch) { return ch >= 0 && ch < kChannels && State().used[size_t(ch)]; }
+
+std::vector<int> UsedChannels()
+{
+    std::vector<int> out;
+    for (int c = 0; c < kChannels; ++c)
+        if (State().used[size_t(c)]) out.push_back(c);
+    return out;
+}
+
+void UseChannel(int ch)
+{
+    if (ch >= 0 && ch < kChannels) State().used[size_t(ch)] = true;
+}
+
+int AddInstrument(bool sample)
+{
+    AppState& st = State();
+    Engine& eng = Audio();
+    int ch = -1;
+    for (int c = 0; c < kChannels && ch < 0; ++c)
+        if (!st.used[size_t(c)]) ch = c;
+    if (ch < 0) { st.notify("ALL 32 CHANNELS IN USE"); return -1; }
+    eng.ClearFx(ch);
+    eng.sampler[ch].Reset();
+    Strip& s = eng.strip[ch];
+    s.gain = 1.f; s.pan = 0.f; s.mute = false; s.solo = false;
+    if (sample) eng.SetEmptySampler(ch);
+    else AssignPreset(ch, 0, 0); // piano; the Instrument window picks another
+    st.used[size_t(ch)] = true;
+    st.selectChannel(ch);
+    st.openInstrument = true;
+    if (sample) st.chooseSample = true;
+    st.touch();
+    return ch;
+}
+
+bool RemoveChannel(int ch)
+{
+    AppState& st = State();
+    Engine& eng = Audio();
+    if (!ChannelUsed(ch)) return false;
+    if (UsedChannels().size() <= 1) { st.notify("THE LAST CHANNEL CAN NOT BE REMOVED"); return false; }
+    auto& ps = st.song.patterns;
+    std::vector<int> gone;
+    for (const Pattern& p : ps)
+        if (p.channel == ch) gone.push_back(p.id);
+    ps.erase(std::remove_if(ps.begin(), ps.end(), [ch](const Pattern& p) { return p.channel == ch; }), ps.end());
+    auto& cl = st.song.clips;
+    cl.erase(std::remove_if(cl.begin(), cl.end(), [&](const Clip& c) { return std::find(gone.begin(), gone.end(), c.patternId) != gone.end(); }), cl.end());
+    eng.AllNotesOff();
+    eng.ClearSample(ch);
+    eng.ClearFx(ch);
+    eng.sampler[ch].Reset();
+    Strip& s = eng.strip[ch];
+    s.gain = 1.f; s.pan = 0.f; s.mute = false; s.solo = false;
+    st.used[size_t(ch)] = false;
+    const int first = UsedChannels().front();
+    if (st.channel == ch) st.selectChannel(first);
+    if (!st.song.findPattern(st.currentPattern)) {
+        if (ps.empty()) st.song.addPattern(first);
+        st.currentPattern = 0;
+        st.selectPattern(ps.front().id);
+    }
+    st.touch();
+    return true;
+}
+
+void DeriveUsedChannels()
+{
+    AppState& st = State();
+    Engine& eng = Audio();
+    st.used.fill(false);
+    for (const Pattern& p : st.song.patterns) UseChannel(p.channel);
+    for (int c = 0; c < kChannels; ++c)
+        if (eng.IsSampler(c) || eng.FxCount(c) > 0) UseChannel(c);
+    if (UsedChannels().empty()) UseChannel(0);
+}
+
 void NewSong()
 {
     Engine& eng = Audio();
@@ -79,6 +158,9 @@ void NewSong()
     eng.ResetSidechainIds();
     eng.master.gain = 0.8f;
     eng.master.mute = false;
+    st.used.fill(false);
+    st.used[0] = true; // one channel: a SoundFont piano
+    AssignPreset(0, 0, 0);
     st.selectChannel(0);
     st.songFile.clear();
     st.touch();
@@ -198,6 +280,7 @@ void applyRack(const Values& v)
         if (it != v.end() && std::sscanf(it->second.c_str(), "%d,%d", &bank, &prog) == 2) eng.SetProgram(c, bank, prog);
         strip("strip" + n, eng.strip[c]);
         it = v.find("sample" + n);
+        if (it != v.end() && it->second.empty()) eng.SetEmptySampler(c);
         if (it != v.end() && !it->second.empty()) {
             std::string err;
             if (eng.LoadSample(c, loadPath(it->second), err)) {
@@ -237,6 +320,18 @@ void applyRack(const Values& v)
         }
     }
     strip("master", eng.master);
+
+    // channels in the rack: saved list, or (older files) derived from patterns / samples / effects
+    AppState& st = State();
+    auto it = v.find("channels");
+    if (it != v.end() && !it->second.empty()) {
+        st.used.fill(false);
+        std::stringstream list(it->second);
+        for (std::string n; std::getline(list, n, ',');) UseChannel(std::atoi(n.c_str()) - 1);
+    } else DeriveUsedChannels();
+    for (const Pattern& p : st.song.patterns) UseChannel(p.channel); // a pattern's channel is always shown
+    if (UsedChannels().empty()) UseChannel(0);
+    if (!ChannelUsed(st.channel)) st.selectChannel(UsedChannels().front());
 }
 
 void writeRack(std::ostream& out)
@@ -247,8 +342,12 @@ void writeRack(std::ostream& out)
         std::snprintf(b, sizeof b, "%.4f,%.3f,%d,%d", s.gain.load(), s.pan.load(), s.mute ? 1 : 0, s.solo ? 1 : 0);
         return std::string(b);
     };
+    out << "channels=";
+    for (int c : UsedChannels()) out << (c == UsedChannels().front() ? "" : ",") << c + 1;
+    out << "\n";
     for (int c = 0; c < kChannels; ++c) {
         out << "program" << c + 1 << "=" << eng.ChannelBank(c) << "," << eng.ChannelProgram(c) << "\n";
+        if (eng.IsSampler(c) && !eng.ChannelSample(c)) out << "sample" << c + 1 << "=\n"; // empty sampler
         out << "strip" << c + 1 << "=" << strip(eng.strip[c]) << "\n";
         if (auto s = eng.ChannelSample(c)) {
             const SamplerParams& sp = eng.sampler[c];

@@ -25,16 +25,24 @@ std::string presetName(int ch)
 
 Strip& MixerView::strip(int i) { return i == kMaster ? Audio().master : Audio().strip[i]; }
 
+void MixerView::refreshVisible()
+{
+    visible_ = UsedChannels();
+    std::fill(std::begin(pos_), std::end(pos_), -1);
+    for (size_t k = 0; k < visible_.size(); ++k) pos_[visible_[k]] = int(k);
+}
+
 float MixerView::stripWidth() const
 {
     const float avail = ContentSize().x - kMasterW - 8;
-    return std::clamp((avail - kGap * (kChannels - 1)) / kChannels, kMinStripW, kMaxStripW);
+    const float n = float(std::max<size_t>(1, visible_.size()));
+    return std::clamp((avail - kGap * (n - 1)) / n, kMinStripW, kMaxStripW);
 }
 
 void MixerView::clampScroll()
 {
     const float sw = stripWidth();
-    const float total = kChannels * (sw + kGap);
+    const float total = float(visible_.size()) * (sw + kGap);
     scrollX_ = std::clamp(scrollX_, 0.f, std::max(0.f, total - (ContentSize().x - kMasterW - 8)));
 }
 
@@ -42,7 +50,7 @@ MixerView::StripLayout MixerView::layout(int i) const
 {
     const Rml::Vector2f s = ContentSize();
     const float sw = i == kMaster ? kMasterW : stripWidth();
-    const float x = i == kMaster ? s.x - kMasterW - 2 : 2 + i * (stripWidth() + kGap) - scrollX_;
+    const float x = i == kMaster ? s.x - kMasterW - 2 : 2 + float(std::max(0, pos_[i])) * (stripWidth() + kGap) - scrollX_;
     StripLayout L;
     L.all = {x, 2, sw, s.y - 4};
     float y = 2;
@@ -64,7 +72,7 @@ int MixerView::hitStrip(Rml::Vector2f p) const
 {
     if (layout(kMaster).all.hit(p)) return kMaster;
     if (p.x >= ContentSize().x - kMasterW - 6) return -1;
-    for (int i = 0; i < kChannels; ++i)
+    for (int i : visible_)
         if (layout(i).all.hit(p)) return i;
     return -1;
 }
@@ -80,6 +88,7 @@ float MixerView::faderPosAt(const StripLayout& L, float y) const
 void MixerView::Tick(double dt)
 {
     bool dirty = false;
+    refreshVisible();
     for (int i = 0; i <= kChannels; ++i) {
         Strip& s = strip(i);
         const float l = meterPos(s.peakL.load()), r = meterPos(s.peakR.load());
@@ -96,6 +105,7 @@ void MixerView::Tick(double dt)
     // controls / names
     std::string sig = std::to_string(State().channel) + (State().master ? "M" : "") + "|" + std::to_string(State().sfRevision) + "|" +
                       std::to_string(Audio().FxRevision());
+    for (int c : visible_) sig += "#" + std::to_string(c);
     for (int i = 0; i <= kChannels; ++i) {
         const Strip& s = strip(i);
         char b[64];
@@ -115,10 +125,11 @@ void MixerView::Draw(NVGcontext* vg, float w, float h)
     clampScroll();
     nvgSave(vg);
     nvgScissor(vg, 0, 0, w - kMasterW - 6, h);
-    for (int i = 0; i < kChannels; ++i) drawStrip(vg, i);
+    refreshVisible();
+    for (int i : visible_) drawStrip(vg, i);
     nvgRestore(vg);
     // horizontal scroll indicator when the strips do not fit
-    const float viewW = w - kMasterW - 8, total = kChannels * (stripWidth() + kGap);
+    const float viewW = w - kMasterW - 8, total = float(visible_.size()) * (stripWidth() + kGap);
     if (total > viewW + 1) {
         const float tw = std::max(30.f, viewW * viewW / total), tx = scrollX_ / (total - viewW) * (viewW - tw);
         nvgBeginPath(vg); nvgRect(vg, 0, h - 5, viewW, 5); nvgFillColor(vg, rgb(10, 12, 13)); nvgFill(vg);

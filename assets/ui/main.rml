@@ -41,6 +41,7 @@
 	<div class="tbtn" id="btn-channels" act="win:channels" title="Channel rack (F6)"><icon kind="channels"/></div>
 	<div class="tbtn" id="btn-keyboard" act="win:keyboard" title="Keyboard (F4)"><icon kind="keyboard"/></div>
 	<div class="tbtn" id="btn-mixer" act="win:mixer" title="Mixer (F9)"><icon kind="mixer"/></div>
+	<div class="tbtn" id="btn-instrument" act="win:instrument" title="Instrument of the selected channel (F3)"><icon kind="instrument"/></div>
 	<div class="tbtn" id="btn-effects" act="win:effects" title="Effects of the selected channel (F10)"><icon kind="fx"/></div>
 </div>
 
@@ -146,21 +147,13 @@
 			<div class="wt" act="move:channels"><span class="wtitle">Channel rack</span><div class="btn" act="close:channels">×</div></div>
 			<div class="wb">
 				<div class="vtool metal">
-					<span class="label">Instrument</span>
-					<select id="rack-preset"></select>
-					<div class="screen rsample" id="rack-sample" title="Sample of the selected channel (Left/Right: previous/next file in its folder)">-</div>
+					<select id="rack-add" title="Add a channel with a new instrument">
+						<option value="" selected>Add instrument...</option>
+						<option value="sf">SoundFont</option>
+						<option value="sample">Sample</option>
+					</select>
 					<div class="grow"/>
-					<div class="btn" id="rack-tosf" act="smpclear" title="Drop the sample, play the SoundFont preset again">To SF2</div>
-					<div class="btn" act="resetrack" title="Load the default GM instruments (drops all samples)">GM reset</div>
-				</div>
-				<div class="vtool metal wrap" id="rack-sampler">
-					<div class="pctrl"><span class="label">Root</span><div class="vnum screen smpv" id="smp-root" sv="root" title="Key that plays the sample at its own pitch (wheel)">C4</div><div class="arrows"><div class="abtn" act="smp:root:+">▲</div><div class="abtn" act="smp:root:-">▼</div></div></div>
-					<div class="btn" id="smp-oneshot" act="smp:oneshot" title="On: play to the end. Off: stop on key release">1-Shot</div>
-					<div class="btn" id="smp-reverse" act="smp:reverse" title="Play backwards">Rev</div>
-					<div class="pctrl"><span class="label">Att</span><div class="vnum screen smpv" id="smp-attack" sv="attack" title="Attack time (wheel)">0ms</div><div class="arrows"><div class="abtn" act="smp:attack:+">▲</div><div class="abtn" act="smp:attack:-">▼</div></div></div>
-					<div class="pctrl"><span class="label">Rel</span><div class="vnum screen smpv" id="smp-release" sv="release" title="Release time after key up, gated mode (wheel)">50ms</div><div class="arrows"><div class="abtn" act="smp:release:+">▲</div><div class="abtn" act="smp:release:-">▼</div></div></div>
-					<div class="pctrl"><span class="label">Start</span><div class="vnum screen smpv" id="smp-start" sv="start" title="Start point, % of the sample (wheel, Shift = fine)">0%</div><div class="arrows"><div class="abtn" act="smp:start:+">▲</div><div class="abtn" act="smp:start:-">▼</div></div></div>
-					<div class="pctrl"><span class="label">End</span><div class="vnum screen smpv" id="smp-end" sv="end" title="End point, % of the sample (wheel, Shift = fine)">100%</div><div class="arrows"><div class="abtn" act="smp:end:+">▲</div><div class="abtn" act="smp:end:-">▼</div></div></div>
+					<div class="btn" act="instwin" title="Instrument window of the selected channel (F3)">Instrument</div>
 				</div>
 				<div id="rack" class="screen"></div>
 			</div>
@@ -211,6 +204,38 @@
 				</div>
 			</div>
 			<div class="rs" act="resize:effects"/>
+		</div>
+
+		<div class="win" id="win-instrument">
+			<div class="wt" act="move:instrument"><span class="wtitle" id="inst-title">Instrument</span><div class="btn" act="close:instrument">×</div></div>
+			<div class="wb">
+				<div class="vtool metal">
+					<span class="label">Type</span>
+					<div class="btn" id="inst-type-sf" act="inst:sf" title="Play a SoundFont preset">SoundFont</div>
+					<div class="btn" id="inst-type-smp" act="inst:smp" title="Play a WAV sample">Sample</div>
+					<div class="grow"/>
+					<span class="label">Prev / next</span>
+					<div class="arrows" title="Previous / next preset, or sample in the same folder"><div class="abtn" act="inst:prev">▲</div><div class="abtn" act="inst:next">▼</div></div>
+				</div>
+				<div id="inst-sf" class="instbody">
+					<div class="irow2"><span class="label">SoundFont</span><div class="screen ival" id="inst-sfname" act="sfopen" title="Main SoundFont (click to change)">-</div></div>
+					<div class="irow2"><span class="label">Preset</span><select id="inst-preset"></select></div>
+				</div>
+				<div id="inst-smp" class="instbody">
+					<div class="irow2"><span class="label">Sample</span><div class="screen ival" id="inst-smpname">-</div><div class="btn" act="inst:choose" title="Choose a WAV file">Choose...</div></div>
+					<samplewave id="inst-wave"/>
+					<div class="vtool metal wrap" id="inst-sampler">
+						<div class="pctrl"><span class="label">Root</span><div class="vnum screen smpv" id="smp-root" sv="root" title="Key that plays the sample at its own pitch (wheel)">C4</div><div class="arrows"><div class="abtn" act="smp:root:+">▲</div><div class="abtn" act="smp:root:-">▼</div></div></div>
+						<div class="btn" id="smp-oneshot" act="smp:oneshot" title="On: play to the end. Off: stop on key release">1-Shot</div>
+						<div class="btn" id="smp-reverse" act="smp:reverse" title="Play backwards">Rev</div>
+						<div class="pctrl"><span class="label">Att</span><div class="vnum screen smpv" id="smp-attack" sv="attack" title="Attack time (wheel)">0ms</div><div class="arrows"><div class="abtn" act="smp:attack:+">▲</div><div class="abtn" act="smp:attack:-">▼</div></div></div>
+						<div class="pctrl"><span class="label">Rel</span><div class="vnum screen smpv" id="smp-release" sv="release" title="Release time after key up, gated mode (wheel)">50ms</div><div class="arrows"><div class="abtn" act="smp:release:+">▲</div><div class="abtn" act="smp:release:-">▼</div></div></div>
+						<div class="pctrl"><span class="label">Start</span><div class="vnum screen smpv" id="smp-start" sv="start" title="Start point, % of the sample (wheel, Shift = fine)">0%</div><div class="arrows"><div class="abtn" act="smp:start:+">▲</div><div class="abtn" act="smp:start:-">▼</div></div></div>
+						<div class="pctrl"><span class="label">End</span><div class="vnum screen smpv" id="smp-end" sv="end" title="End point, % of the sample (wheel, Shift = fine)">100%</div><div class="arrows"><div class="abtn" act="smp:end:+">▲</div><div class="abtn" act="smp:end:-">▼</div></div></div>
+					</div>
+				</div>
+			</div>
+			<div class="rs" act="resize:instrument"/>
 		</div>
 
 		<div class="win" id="win-mixer">

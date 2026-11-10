@@ -83,8 +83,10 @@ public:
     // ClearSample turns it back into a SoundFont channel.
     bool LoadSample(int ch, const std::string& path, std::string& error);
     void ClearSample(int ch);
-    bool IsSampler(int ch) const { return ch >= 0 && ch < kChannels && uiSample_[ch] != nullptr; }
-    std::shared_ptr<const SampleData> ChannelSample(int ch) const { return IsSampler(ch) ? uiSample_[ch] : nullptr; }
+    // A sampler channel may be empty (no sample chosen yet): it plays nothing.
+    void SetEmptySampler(int ch);
+    bool IsSampler(int ch) const { return ch >= 0 && ch < kChannels && samplerMode_[ch].load(std::memory_order_relaxed); }
+    std::shared_ptr<const SampleData> ChannelSample(int ch) const { return ch >= 0 && ch < kChannels ? uiSample_[ch] : nullptr; }
     std::string ChannelName(int ch) const; // sample name or preset name ("---" if none)
     SamplerParams sampler[kChannels];
 
@@ -161,6 +163,7 @@ private:
     std::vector<Preset> presets_;
     std::array<Sampler, kChannels> samplers_;                   // audio side, guarded by synthMutex_
     std::shared_ptr<const SampleData> uiSample_[kChannels];     // UI side copy
+    std::atomic<bool> samplerMode_[kChannels] = {};             // sampler channel (with or without a sample)
     std::vector<std::unique_ptr<Effect>> fx_[kChannels + 1];     // + master; changed under synthMutex_
     int fxRev_ = 0;
     int nextSidechainId_ = 1;     // IDs are not reused while a song is open

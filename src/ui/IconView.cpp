@@ -1,6 +1,7 @@
 #include "ui/IconView.h"
 #include "ui/Theme.h"
 #include <algorithm>
+#include <cmath>
 
 namespace daw {
 using namespace theme;
@@ -66,6 +67,12 @@ void IconView::Draw(NVGcontext* vg, float w, float h)
     } else if (kind == "keyboard") {
         frame(1, 4, 14, 9);
         nvgBeginPath(vg); rect(3.5f, 4.5f, 1.6f, 5); rect(6.5f, 4.5f, 1.6f, 5); rect(10.5f, 4.5f, 1.6f, 5); fill();
+    } else if (kind == "instrument") { // a key with a wave above it
+        frame(1, 2, 14, 12);
+        nvgBeginPath(vg); nvgMoveTo(vg, 3, 6.5f);
+        for (int i = 1; i <= 10; ++i) nvgLineTo(vg, 3 + i, 6.5f - 2.5f * std::sin(i * .9f));
+        nvgStrokeColor(vg, fg); nvgStrokeWidth(vg, 1.2f); nvgStroke(vg);
+        nvgBeginPath(vg); rect(3, 9, 3, 3.5f); rect(7, 9, 3, 3.5f); rect(11, 9, 2, 3.5f); fill();
     } else if (kind == "fx") { // insert chain: three boxes on a signal line
         nvgBeginPath(vg); nvgMoveTo(vg, 1, 8); nvgLineTo(vg, 15, 8); nvgStrokeColor(vg, outline); nvgStroke(vg);
         nvgBeginPath(vg); rect(2.5f, 4, 3, 8); rect(6.5f, 5.5f, 3, 5); rect(10.5f, 3, 3, 10); fill();

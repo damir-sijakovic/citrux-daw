@@ -2,12 +2,13 @@
 #include "audio/Engine.h"
 #include "ui/NvgView.h"
 #include <string>
+#include <vector>
 
 namespace daw {
 
 struct Strip;
 
-// Mixer: one strip per rack channel (its own output) + the master bus.
+// Mixer: one strip per rack channel in use (its own output) + the master bus.
 // Header click selects the channel; drag fader / pan knob; double-click resets.
 class MixerView : public NvgView {
 public:
@@ -34,7 +35,10 @@ private:
     float faderPosAt(const StripLayout& L, float y) const;
 
     void drawStrip(NVGcontext* vg, int i);
+    void refreshVisible();
 
+    std::vector<int> visible_;      // channels shown, in order
+    int pos_[kChannels] = {};       // strip position of a channel (-1 = hidden)
     float scrollX_ = 0;
     enum class Mode { None, Fader, Knob } mode_ = Mode::None;
     int dragStrip_ = -1;
