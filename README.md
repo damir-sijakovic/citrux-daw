@@ -54,6 +54,13 @@ It is built with plain `make`, with no CMake.
   - **Reverb**: size, damp, width, pre-delay, wet, dry (Freeverb).
   - **Compressor**: threshold, ratio, attack, release, knee, makeup, mix (parallel compression),
     **Sidechain** (Off or one of the song's Sidechain effects by ID); shows the gain reduction.
+  - **Squash**: three-band upward + downward compressor (the "OTT" style of processing). Phase-
+    coherent Linkwitz-Riley crossovers (Low / mid, Mid / high) split the signal; in each band the
+    level above -24 dB is pushed down (Downward %) and the level below -42 dB lifted up (Upward %,
+    at most +24 dB, nothing below -80 dB). Depth mixes with the dry signal, Time scales attack /
+    release, In / Out Gain and a gain per band. The view shows each band's level against the lift
+    (blue) and squash (red) zones and where the output lands. On the master keep Depth low
+    (10-30 %); it is strongest on single sounds and buses.
   - **Stereoscope**: passes the audio unchanged and shows the stereo field (nanovg):
     **Goniometer** (Lissajous: mono is vertical, wide spreads out, out of phase lies flat),
     **Polar** (each sample at its stereo angle and level; red = out of phase) or **Panorama**
@@ -166,13 +173,15 @@ Besides song files, the current state is autosaved: the session (SoundFont, prog
     src/audio/Sampler.*     WAV loader + per-channel sampler voices
     src/audio/Effects.*     insert effect framework (parameters, registry) + Echo, Filter,
                             Reverb, Compressor, Distortion, Chorus, Flanger, Vibrato,
-                            Stereo Expander, Analyzer, Oscilloscope, Stereoscope, Sidechain
+                            Stereo Expander, Analyzer, Oscilloscope, Stereoscope, Sidechain,
+                            Squash
     src/ui/AnalyzerView.*   nanovg spectrum / sonogram display of the Analyzer (FFT on the UI thread)
     src/ui/ScopeView.*      nanovg oscilloscope display with YIN pitch sync
     src/ui/InstrumentPanel.* Instrument window (type, preset, sample, sampler options)
     src/ui/SampleView.*     nanovg sample waveform with draggable start / end
     src/ui/Dialog.*         modal message box (confirmations)
     src/ui/StereoView.*     nanovg goniometer / polar / panorama display of the Stereoscope
+    src/ui/BandsView.*      nanovg band meters of Squash
     src/ui/Fft.h            shared FFT for the display views
     src/audio/MidiIn.*      ALSA sequencer MIDI input
     src/ui/                 WindowManager, BrowserPanel, RackPanel, PlaylistView, PianoRollView,

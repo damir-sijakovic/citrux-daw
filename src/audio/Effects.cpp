@@ -1033,6 +1033,129 @@ float Analyzer::PeakDb() const
     return p > 1e-6f ? 20 * std::log10(p) : -INFINITY;
 }
 
+/* ------------------------------------------------------------ squash (multiband up / down) */
+
+void Squash::Svf::set(float fc, int rate)
+{
+    const float g = std::tan(3.14159265f * std::min(fc, rate * .45f) / rate);
+    a1 = 1.f / (1.f + g * (g + k));
+    a2 = g * a1;
+    a3 = g * a2;
+}
+
+void Squash::Svf::run(float x, float& lp, float& hp)
+{
+    const float v3 = x - ic2;
+    const float v1 = a1 * ic1 + a2 * v3;
+    const float v2 = ic2 + a2 * ic1 + a3 * v3;
+    ic1 = 2 * v1 - ic1;
+    ic2 = 2 * v2 - ic2;
+    lp = v2;
+    hp = x - k * v1 - v2;
+}
+
+const std::vector<ParamInfo>& Squash::Params() const
+{
+    using K = ParamInfo::Kind;
+    static const std::vector<ParamInfo> ps = {
+        {"Depth", K::Linear, 0, 100, 100, "%"},
+        {"Time", K::Linear, 0, 400, 100, "%"},
+        {"In Gain", K::Linear, -24, 24, 0, "dB"},
+        {"Out Gain", K::Linear, -24, 24, 0, "dB"},
+        {"Upward", K::Linear, 0, 100, 100, "%"},
+        {"Downward", K::Linear, 0, 100, 100, "%"},
+        {"Low gain", K::Linear, -24, 24, 0, "dB"},
+        {"Mid gain", K::Linear, -24, 24, 0, "dB"},
+        {"High gain", K::Linear, -24, 24, 0, "dB"},
+        {"Low / mid", K::Log, 40, 1000, 120, "Hz"},
+        {"Mid / high", K::Log, 1000, 12000, 2500, "Hz"},
+    };
+    return ps;
+}
+
+void Squash::Prepare(int rate)
+{
+    rate_ = rate;
+    for (int c = 0; c < 2; ++c) { xLow_[c] = Lr4{}; xHigh_[c] = Lr4{}; allpass_[c] = Lr4{}; }
+    fLow_ = fHigh_ = -1;
+    for (int b = 0; b < 3; ++b) {
+        env_[b] = 0;
+        gain_[b] = 0;
+        level_[b].store(-120.f, std::memory_order_relaxed);
+        gainOut_[b].store(0.f, std::memory_order_relaxed);
+    }
+}
+
+void Squash::Process(float* lr, int frames, const FxContext&)
+{
+    const float fl = Get(kLowXover), fh = std::max(Get(kHighXover), fl * 1.5f);
+    if (fl != fLow_ || fh != fHigh_) { // coefficients only (states kept: no click when turning the knobs)
+        fLow_ = fl;
+        fHigh_ = fh;
+        for (int c = 0; c < 2; ++c) {
+            for (Svf* s : {&xLow_[c].lp1, &xLow_[c].lp2, &xLow_[c].hp1, &xLow_[c].hp2}) s->set(fl, rate_);
+            for (Svf* s : {&xHigh_[c].lp1, &xHigh_[c].lp2, &xHigh_[c].hp1, &xHigh_[c].hp2, &allpass_[c].lp1, &allpass_[c].lp2,
+                           &allpass_[c].hp1, &allpass_[c].hp2})
+                s->set(fh, rate_);
+        }
+    }
+    // per-band attack / release (low bands slower), scaled by Time
+    static const float kAttack[3] = {.040f, .020f, .010f}, kRelease[3] = {.280f, .200f, .130f};
+    const float time = std::max(Get(kTime) / 100.f, .01f);
+    float att[3], rel[3];
+    for (int b = 0; b < 3; ++b) {
+        att[b] = 1.f - smoothCoef(kAttack[b] * time, rate_);
+        rel[b] = 1.f - smoothCoef(kRelease[b] * time, rate_);
+    }
+    const float up = Get(kUpward) / 100.f, down = Get(kDownward) / 100.f, depth = Get(kDepth) / 100.f;
+    const float inG = dbToGain(Get(kInGain)), outG = dbToGain(Get(kOutGain));
+    const float bandG[3] = {Get(kLowGain), Get(kMidGain), Get(kHighGain)};
+    constexpr float kDownRatio = 6, kUpRatio = 3, kMaxLift = 24, kFloor = -80;
+    float peakLevel[3] = {-120, -120, -120};
+    for (int i = 0; i < frames; ++i) {
+        float band[3][2];
+        for (int c = 0; c < 2; ++c) {
+            const float x = lr[2 * i + c] * inG;
+            float lo, rest, mid, hi, a, b2;
+            xLow_[c].split(x, lo, rest);
+            xHigh_[c].split(rest, mid, hi);
+            allpass_[c].split(lo, a, b2); // low band through the high crossover's allpass: bands sum flat
+            band[0][c] = a + b2;
+            band[1][c] = mid;
+            band[2][c] = hi;
+        }
+        float outL = 0, outR = 0;
+        for (int b = 0; b < 3; ++b) {
+            // peak follower on the amplitude (in dB it would sag at every zero crossing)
+            const float x = std::max(std::fabs(band[b][0]), std::fabs(band[b][1]));
+            env_[b] = x > env_[b] ? att[b] * env_[b] + (1 - att[b]) * x : rel[b] * env_[b] + (1 - rel[b]) * x;
+            const float lev = 20.f * std::log10(env_[b] + 1e-9f);
+            peakLevel[b] = std::max(peakLevel[b], lev);
+            float target = 0; // dB
+            if (lev > kDownThresh) target = -(lev - kDownThresh) * (1 - 1 / kDownRatio) * down;
+            else if (lev < kUpThresh && lev > kFloor) target = std::min(kMaxLift, (kUpThresh - lev) * (1 - 1 / kUpRatio)) * up;
+            gain_[b] += (target - gain_[b]) * (1 - att[b]); // smooth the gain itself too
+            const float g = dbToGain(gain_[b] + bandG[b]);
+            outL += band[b][0] * g;
+            outR += band[b][1] * g;
+        }
+        const float dl = lr[2 * i] * inG, dr = lr[2 * i + 1] * inG;
+        lr[2 * i] = (dl * (1 - depth) + outL * depth) * outG;
+        lr[2 * i + 1] = (dr * (1 - depth) + outR * depth) * outG;
+    }
+    for (int b = 0; b < 3; ++b) {
+        level_[b].store(peakLevel[b], std::memory_order_relaxed);
+        gainOut_[b].store(gain_[b], std::memory_order_relaxed);
+    }
+}
+
+std::string Squash::Status() const
+{
+    char b[64];
+    std::snprintf(b, sizeof b, "L %+.1f  M %+.1f  H %+.1f dB", GainDb(0), GainDb(1), GainDb(2));
+    return b;
+}
+
 /* ------------------------------------------------------------ stereoscope */
 
 const std::vector<ParamInfo>& Stereoscope::Params() const
@@ -1154,6 +1277,7 @@ const std::vector<EffectType>& EffectTypes()
         {"oscilloscope", "Oscilloscope", "Waveform display, pitch-synced so notes stand still", &make<Oscilloscope>},
         {"sidechain", "Sidechain", "Peak controller: drives a Compressor's sidechain by ID", &make<Sidechain>},
         {"stereoscope", "Stereoscope", "Goniometer, polar and per-frequency panorama; correlation", &make<Stereoscope>},
+        {"squash", "Squash", "3-band upward + downward compressor (OTT-style)", &make<Squash>},
     };
     return types;
 }

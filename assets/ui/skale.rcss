@@ -292,6 +292,7 @@ mixer { display: block; flex: 1 1 0; drag: drag; }
 #fx-opts { flex: 1 1 0; overflow-y: auto; padding: 6dp 8dp; }
 .fxnone { padding-top: 30dp; text-align: center; font-family: "JetBrains Mono"; font-weight: normal; font-size: 12dp; color: #4d5a5e; }
 fxanalyzer, fxscope, fxstereo { display: block; height: 210dp; margin-bottom: 6dp; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }
+fxbands { display: block; height: 130dp; margin-bottom: 6dp; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }
 .fxp { display: flex; align-items: center; gap: 8dp; height: 24dp; }
 .fxp.dis { opacity: 0.35; }
 .fxpn { width: 70dp; color: #9ba4ae; font-size: 9dp; text-transform: uppercase; cursor: pointer; }

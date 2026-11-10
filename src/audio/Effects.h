@@ -182,6 +182,53 @@ private:
     std::atomic<float> corr_{1}, width_{0}, bal_{0};
 };
 
+// Squash: three-band upward + downward compressor. Linkwitz-Riley crossovers (phase-coherent
+// sum) split low / mid / high; in each band loud parts are compressed down above one threshold
+// and quiet parts lifted up below another (lift capped, nothing below -80 dB). Depth mixes the
+// result with the dry signal; Time scales all attack / release times. The view (fxbands) shows
+// each band's level against the up / down zones and the gain it gets.
+class Squash : public Effect {
+public:
+    enum { kDepth, kTime, kInGain, kOutGain, kUpward, kDownward, kLowGain, kMidGain, kHighGain, kLowXover, kHighXover };
+    static constexpr float kDownThresh = -24, kUpThresh = -42; // dB, per band
+
+    const char* TypeId() const override { return "squash"; }
+    const char* Name() const override { return "Squash"; }
+    const std::vector<ParamInfo>& Params() const override;
+    void Prepare(int rate) override;
+    void Process(float* lr, int frames, const FxContext& ctx) override;
+    std::string Status() const override;
+    const char* ViewTag() const override { return "fxbands"; }
+
+    // per band (0 low, 1 mid, 2 high), for the view
+    float LevelDb(int b) const { return level_[b].load(std::memory_order_relaxed); }
+    float GainDb(int b) const { return gainOut_[b].load(std::memory_order_relaxed); }
+
+    struct Svf { // trapezoidal state-variable filter, Q 0.707 (one Butterworth 2nd-order section)
+        float a1 = 0, a2 = 0, a3 = 0, k = 1.41421356f, ic1 = 0, ic2 = 0;
+        void set(float fc, int rate);
+        void run(float x, float& lp, float& hp);
+    };
+
+private:
+    struct Lr4 { // Linkwitz-Riley 4th order: two Butterworth sections for each output
+        Svf lp1, lp2, hp1, hp2;
+        void set(float fc, int rate) { lp1.set(fc, rate); lp2.set(fc, rate); hp1.set(fc, rate); hp2.set(fc, rate); }
+        void split(float x, float& lo, float& hi)
+        {
+            float l, h, d;
+            lp1.run(x, l, d); lp2.run(l, lo, d);
+            hp1.run(x, d, h); hp2.run(h, d, hi);
+        }
+    };
+    int rate_ = 48000;
+    Lr4 xLow_[2], xHigh_[2], allpass_[2]; // allpass_: the low band passes the high crossover's phase too
+    float env_[3] = {0, 0, 0};           // detector level per band (amplitude)
+    float gain_[3] = {0, 0, 0};          // applied gain per band, dB (smoothed)
+    float fLow_ = -1, fHigh_ = -1;
+    std::atomic<float> level_[3], gainOut_[3];
+};
+
 // FL-style peak controller: follows the level of the signal passing through and publishes a
 // control value under its ID: Base + Volume * envelope (Invert: Base - Volume * envelope),
 // clamped to 0..1. Peaks are taken instantly; Decay sets the fall time and Tension its curve
