@@ -44,6 +44,9 @@ It is built with plain `make`, with no CMake.
   - **Compressor**: threshold, ratio, attack, release, knee, makeup, mix (parallel compression);
     shows the gain reduction.
   - **Distortion**: soft / hard clip, fuzz, wavefold; drive, tone, output, mix.
+  - **Chorus**: 1-3 voices on sine LFOs; rate, depth, delay, width (stereo spread), mix.
+  - **Flanger**: swept short delay with feedback (negative = hollow); rate or tempo sync
+    (1/4 … 4 bars), depth, delay, stereo (LFO offset left/right), mix.
 * **Play with MIDI notes.**
   - MIDI input uses the ALSA sequencer. It connects to every MIDI source by itself, including
     devices you plug in later.
@@ -112,7 +115,7 @@ Besides song files, the current state is autosaved: the session (SoundFont, prog
     src/audio/Engine.*      SoundFont engine, sequencer, per-channel mixer, ALSA output
     src/audio/Sampler.*     WAV loader + per-channel sampler voices
     src/audio/Effects.*     insert effect framework (parameters, registry) + Echo, Filter,
-                            Reverb, Compressor, Distortion
+                            Reverb, Compressor, Distortion, Chorus, Flanger
     src/audio/MidiIn.*      ALSA sequencer MIDI input
     src/ui/                 WindowManager, BrowserPanel, RackPanel, PlaylistView, PianoRollView,
                             KeyboardView, MixerView, EffectsPanel, NvgView

@@ -438,6 +438,152 @@ private:
     float lp_[2] = {}, dcX_[2] = {}, dcY_[2] = {};
 };
 
+/* ------------------------------------------------------------ modulated delay (chorus, flanger) */
+
+// Circular buffer read at a fractional distance into the past (linear interpolation).
+struct ModLine {
+    std::vector<float> buf;
+    size_t w = 0;
+    void init(size_t n) { buf.assign(std::max<size_t>(n, 4), 0.f); w = 0; }
+    void push(float x) { buf[w] = x; if (++w == buf.size()) w = 0; }
+    float read(double samplesAgo) const // >= 1: 1 = the last pushed sample
+    {
+        const double n = double(buf.size());
+        double p = double(w) - std::clamp(samplesAgo, 1.0, n - 2);
+        if (p < 0) p += n;
+        const size_t i0 = size_t(p), i1 = (i0 + 1) % buf.size();
+        const float t = float(p - double(i0));
+        return buf[i0] + (buf[i1] - buf[i0]) * t;
+    }
+};
+
+// Several delayed copies whose delay times wobble on sine LFOs (spread across the voices and
+// between left and right), mixed with the dry signal: thickens and widens.
+class Chorus : public Effect {
+public:
+    enum { kRate, kDepth, kDelay, kVoices, kWidth, kMix };
+
+    const char* TypeId() const override { return "chorus"; }
+    const char* Name() const override { return "Chorus"; }
+    const std::vector<ParamInfo>& Params() const override
+    {
+        using K = ParamInfo::Kind;
+        static const std::vector<ParamInfo> ps = {
+            {"Rate", K::Log, .05f, 5, .8f, "Hz"},
+            {"Depth", K::Linear, 0, 100, 50, "%"},
+            {"Delay", K::Linear, 5, 30, 12, "ms"},
+            {"Voices", K::Choice, 0, 2, 1, "", {"1", "2", "3"}},
+            {"Width", K::Linear, 0, 100, 100, "%"},
+            {"Mix", K::Linear, 0, 100, 50, "%"},
+        };
+        return ps;
+    }
+    void Prepare(int rate) override
+    {
+        rate_ = rate;
+        for (auto& l : line_) l.init(size_t(rate * .05) + 4); // 30 ms base + 4 ms swing fits in 50 ms
+        phase_ = 0;
+        delay_ = depth_ = mix_ = -1;
+    }
+    void Process(float* lr, int frames, const FxContext&) override
+    {
+        const int voices = std::clamp(int(Get(kVoices)), 0, 2) + 1;
+        const float inc = 2 * kPi * Get(kRate) / rate_;
+        const float spread = Get(kWidth) / 100.f * kPi / 2; // up to 90 degrees between left and right
+        const float delayT = Get(kDelay) / 1000.f * rate_, depthT = Get(kDepth) / 100.f * .004f * rate_, mixT = Get(kMix) / 100.f;
+        if (delay_ < 0) { delay_ = delayT; depth_ = depthT; mix_ = mixT; }
+        const float glide = smoothCoef(.05f, rate_);
+        for (int i = 0; i < frames; ++i) {
+            delay_ += (delayT - delay_) * glide;
+            depth_ += (depthT - depth_) * glide;
+            mix_ += (mixT - mix_) * glide;
+            for (int c = 0; c < 2; ++c) {
+                const float x = lr[2 * i + c];
+                float wet = 0;
+                for (int v = 0; v < voices; ++v) {
+                    const float ph = phase_ + 2 * kPi * v / voices + (c ? spread : 0);
+                    wet += line_[c].read(delay_ + depth_ * std::sin(ph));
+                }
+                line_[c].push(x);
+                // equal-power crossfade: the delayed copies partly cancel the dry signal, a linear mix would dip
+                lr[2 * i + c] = x * std::cos(mix_ * kPi / 2) + wet / voices * std::sin(mix_ * kPi / 2);
+            }
+            phase_ += inc;
+            if (phase_ > 2 * kPi) phase_ -= 2 * kPi;
+        }
+    }
+
+private:
+    int rate_ = 48000;
+    ModLine line_[2];
+    float phase_ = 0, delay_ = -1, depth_ = -1, mix_ = -1;
+};
+
+// A very short delay swept by a triangle LFO, fed back into itself: the moving comb-filter
+// "jet" sweep. Negative feedback gives the hollow variant. The sweep can follow the tempo.
+class Flanger : public Effect {
+public:
+    enum { kRate, kSync, kDepth, kDelay, kFeedback, kStereo, kMix };
+
+    const char* TypeId() const override { return "flanger"; }
+    const char* Name() const override { return "Flanger"; }
+    const std::vector<ParamInfo>& Params() const override
+    {
+        using K = ParamInfo::Kind;
+        static const std::vector<ParamInfo> ps = {
+            {"Rate", K::Log, .02f, 5, .25f, "Hz", {}, kSync},
+            {"Sync", K::Choice, 0, 5, 0, "", {"Off", "1/4", "1/2", "1 bar", "2 bars", "4 bars"}},
+            {"Depth", K::Linear, 0, 100, 70, "%"},
+            {"Delay", K::Linear, .1f, 10, 1, "ms"},
+            {"Feedback", K::Linear, -95, 95, 50, "%"},
+            {"Stereo", K::Linear, 0, 100, 50, "%"},
+            {"Mix", K::Linear, 0, 100, 50, "%"},
+        };
+        return ps;
+    }
+    void Prepare(int rate) override
+    {
+        rate_ = rate;
+        for (auto& l : line_) l.init(size_t(rate * .02) + 4); // 10 ms base + 5 ms sweep
+        phase_ = 0;
+        delay_ = depth_ = mix_ = -1;
+    }
+    void Process(float* lr, int frames, const FxContext& ctx) override
+    {
+        static const double kBeats[] = {0, 1, 2, 4, 8, 16};
+        const int sync = std::clamp(int(Get(kSync)), 0, 5);
+        const double hz = sync ? std::max(ctx.bpm, 1.0) / 60.0 / kBeats[sync] : Get(kRate);
+        const float inc = float(hz / rate_); // phase in cycles 0..1
+        const float offset = Get(kStereo) / 100.f * .5f; // up to half a cycle between left and right
+        const float delayT = Get(kDelay) / 1000.f * rate_, depthT = Get(kDepth) / 100.f * .005f * rate_;
+        const float mixT = Get(kMix) / 100.f, fb = Get(kFeedback) / 100.f;
+        if (delay_ < 0) { delay_ = delayT; depth_ = depthT; mix_ = mixT; }
+        const float glide = smoothCoef(.05f, rate_);
+        for (int i = 0; i < frames; ++i) {
+            delay_ += (delayT - delay_) * glide;
+            depth_ += (depthT - depth_) * glide;
+            mix_ += (mixT - mix_) * glide;
+            for (int c = 0; c < 2; ++c) {
+                float ph = phase_ + (c ? offset : 0);
+                ph -= std::floor(ph);
+                const float tri = ph < .5f ? ph * 2 : 2 - ph * 2; // 0..1..0
+                const float x = lr[2 * i + c];
+                const float d = line_[c].read(1.0 + delay_ + depth_ * tri);
+                // the feedback saturates (tanh): linear for normal levels, but high feedback can not run away
+                line_[c].push(x + std::tanh(d * fb));
+                lr[2 * i + c] = x * (1 - mix_) + d * mix_;
+            }
+            phase_ += inc;
+            if (phase_ >= 1) phase_ -= 1;
+        }
+    }
+
+private:
+    int rate_ = 48000;
+    ModLine line_[2];
+    float phase_ = 0, delay_ = -1, depth_ = -1, mix_ = -1;
+};
+
 template <class T> std::unique_ptr<Effect> make() { return std::make_unique<T>(); }
 
 } // namespace
@@ -450,6 +596,8 @@ const std::vector<EffectType>& EffectTypes()
         {"reverb", "Reverb", "Room reverb (Freeverb) with pre-delay", &make<Reverb>},
         {"compressor", "Compressor", "Peak compressor, soft knee, parallel mix", &make<Compressor>},
         {"distortion", "Distortion", "Soft/hard clip, fuzz, wavefold with tone", &make<Distortion>},
+        {"chorus", "Chorus", "1-3 modulated voices: thicker, wider sound", &make<Chorus>},
+        {"flanger", "Flanger", "Swept comb filter (jet), feedback, tempo sync", &make<Flanger>},
     };
     return types;
 }
