@@ -26,7 +26,8 @@
 //   samples                                WAV files under resources/samples
 //   effects                                effect types and their parameters
 //   new [bpm]                              empty song, GM rack, no effects, mixer reset
-//   channel_add soundfont|sample           -> new channel in the next free slot
+//   channel_add soundfont|sample|hexwave   -> new channel in the next free slot
+//   hexwave <ch> [param=value ...]         make the channel a HexWave synth and set its parameters
 //   channel_remove <ch>                    removes it with its patterns (not the last one)
 //   bpm <value>
 //   instrument <ch> <bank> <program>       SoundFont preset (drops a sample)
@@ -307,7 +308,12 @@ std::string channelJson(int c)
 {
     Engine& eng = Audio();
     std::string o = "{\"channel\":" + std::to_string(c + 1) + ",\"name\":" + q(eng.ChannelName(c));
-    if (eng.IsSampler(c) && !eng.ChannelSample(c)) {
+    if (eng.IsHexSynth(c)) {
+        o += ",\"type\":\"hexwave\",\"params\":{";
+        const auto& ps = HexParams::Params();
+        for (size_t k = 0; k < ps.size(); ++k) o += std::string(k ? "," : "") + q(squash(ps[k].name)) + ":" + q(FormatParam(ps[k], eng.hex[c].Get(int(k))));
+        o += "}";
+    } else if (eng.IsSampler(c) && !eng.ChannelSample(c)) {
         o += ",\"type\":\"sample\",\"path\":\"\",\"empty\":true";
     } else if (auto s = eng.ChannelSample(c)) {
         const SamplerParams& p = eng.sampler[c];
@@ -482,12 +488,43 @@ std::string RemoteServer::handle(const std::string& line)
             st.touch();
             return "{\"ok\":true,\"pattern\":" + std::to_string(st.currentPattern) + "}";
         }
-        if (cmd == "channel_add") { // channel_add soundfont|sample -> the new channel
-            const std::string kind = lower(arg(t, 1, "soundfont or sample"));
-            if (kind != "soundfont" && kind != "sample") fail("channel_add takes soundfont or sample");
-            const int c = AddInstrument(kind == "sample");
+        if (cmd == "channel_add") { // channel_add soundfont|sample|hexwave -> the new channel
+            const std::string kind = lower(arg(t, 1, "soundfont, sample or hexwave"));
+            if (kind != "soundfont" && kind != "sample" && kind != "hexwave") fail("channel_add takes soundfont, sample or hexwave");
+            const int c = AddInstrument(kind == "sample" ? Instrument::Sample : kind == "hexwave" ? Instrument::HexWave : Instrument::SoundFont);
             if (c < 0) fail("all " + std::to_string(kChannels) + " channels are in use");
             return "{\"ok\":true,\"channel\":" + std::to_string(c + 1) + "}";
+        }
+        if (cmd == "hexwave") {
+            const int c = channelArg(arg(t, 1, "channel"), false);
+            const auto opts = options(t, 2);
+            if (!eng.IsHexSynth(c)) { eng.hex[c].Reset(); eng.SetHexSynth(c); }
+            const auto& ps = HexParams::Params();
+            auto apply = [&](const std::string& key, const std::string& val) {
+                int idx = -1;
+                for (size_t k = 0; k < ps.size(); ++k)
+                    if (squash(ps[k].name) == key) idx = int(k);
+                if (idx < 0) {
+                    std::string names;
+                    for (const auto& p : ps) names += std::string(names.empty() ? "" : ", ") + squash(p.name);
+                    fail("HexWave has no parameter '" + key + "' (has: " + names + ")");
+                }
+                const ParamInfo& p = ps[size_t(idx)];
+                float v;
+                if (p.kind == ParamInfo::Kind::Choice) {
+                    v = -1;
+                    for (size_t k = 0; k < p.choices.size(); ++k)
+                        if (squash(p.choices[k]) == squash(val)) v = float(k);
+                    if (v < 0) v = float(toInt(val, p.name));
+                } else if (p.kind == ParamInfo::Kind::Toggle) v = toBool(val) ? 1.f : 0.f;
+                else v = float(toNum(val, p.name));
+                if (v < p.min || v > p.max) fail(std::string(p.name) + " must be " + num(p.min) + ".." + num(p.max));
+                eng.hex[c].Set(idx, v);
+            };
+            if (auto w = opts.find("wave"); w != opts.end()) apply("wave", w->second); // the preset first, then shape edits
+            for (const auto& [k, v] : opts)
+                if (k != "wave") apply(k, v);
+            return "{\"ok\":true," + channelJson(c).substr(1) + "}";
         }
         if (cmd == "channel_remove") {
             const int c = toInt(arg(t, 1, "channel"), "channel") - 1;

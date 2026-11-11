@@ -3,6 +3,7 @@
 #include "audio/Engine.h"
 #include <RmlUi/Core/Element.h>
 #include <RmlUi/Core/ElementDocument.h>
+#include <RmlUi/Core/Elements/ElementFormControlInput.h>
 #include <RmlUi/Core/Elements/ElementFormControlSelect.h>
 #include <algorithm>
 #include <cmath>
@@ -56,7 +57,60 @@ void InstrumentPanel::Attach(Rml::ElementDocument* doc)
 {
     doc_ = doc;
     if (Rml::Element* win = doc->GetElementById("win-instrument"))
-        for (auto id : {Rml::EventId::Click, Rml::EventId::Change, Rml::EventId::Mousescroll}) win->AddEventListener(id, this);
+        for (auto id : {Rml::EventId::Click, Rml::EventId::Change, Rml::EventId::Mousescroll, Rml::EventId::Dblclick})
+            win->AddEventListener(id, this);
+    // HexWave rows (same look as effect parameters): built once, values refreshed per channel
+    std::string rml;
+    const auto& ps = HexParams::Params();
+    for (size_t i = 0; i < ps.size(); ++i) {
+        const ParamInfo& p = ps[i];
+        const std::string si = std::to_string(i);
+        rml += "<div class=\"fxp\"><span class=\"fxpn\" hxdef=\"" + si + "\" title=\"Double-click: default\">" + esc(p.name) + "</span>";
+        if (p.kind == ParamInfo::Kind::Choice) {
+            rml += "<select class=\"fxsel\" id=\"hxs" + si + "\" hx=\"" + si + "\">";
+            for (size_t k = 0; k < p.choices.size(); ++k) rml += "<option value=\"" + std::to_string(k) + "\">" + esc(p.choices[k]) + "</option>";
+            rml += "</select><div class=\"grow\"/>";
+        } else if (p.kind == ParamInfo::Kind::Toggle) {
+            rml += "<div class=\"btn fxtog\" id=\"hxs" + si + "\" hxtog=\"" + si + "\">" + esc(p.name) + "</div><div class=\"grow\"/>";
+        } else {
+            rml += "<input type=\"range\" class=\"fxs\" id=\"hxs" + si + "\" hx=\"" + si +
+                   "\" min=\"0\" max=\"1\" step=\"0.0005\" value=\"0\"/><div class=\"fxpv screen\" id=\"hxv" + si + "\"/>";
+        }
+        rml += "</div>";
+    }
+    if (Rml::Element* box = doc->GetElementById("hex-params")) box->SetInnerRML(rml);
+    hexShown_.assign(ps.size(), std::string("\x01"));
+}
+
+void InstrumentPanel::refreshHex(bool sliders)
+{
+    const HexParams& hp = Audio().hex[State().channel];
+    const auto& ps = HexParams::Params();
+    syncing_ = true;
+    for (size_t i = 0; i < ps.size(); ++i) {
+        const ParamInfo& p = ps[i];
+        const std::string si = std::to_string(i);
+        const float v = hp.Get(int(i));
+        const std::string text = FormatParam(p, v);
+        if (text != hexShown_[i]) {
+            hexShown_[i] = text;
+            if (p.kind == ParamInfo::Kind::Choice) {
+                if (auto* s = dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("hxs" + si))) s->SetValue(std::to_string(int(v)));
+            } else if (p.kind == ParamInfo::Kind::Toggle) {
+                if (Rml::Element* b = doc_->GetElementById("hxs" + si)) b->SetClass("on", v >= .5f);
+            } else {
+                if (Rml::Element* e = doc_->GetElementById("hxv" + si)) e->SetInnerRML(esc(text));
+                sliders = true;
+            }
+        }
+        if (sliders && (p.kind == ParamInfo::Kind::Linear || p.kind == ParamInfo::Kind::Log))
+            if (auto* in = dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById("hxs" + si))) {
+                char b[32];
+                std::snprintf(b, sizeof b, "%.4f", ParamToNorm(p, v));
+                if (in->GetValue() != b) in->SetValue(b);
+            }
+    }
+    syncing_ = false;
 }
 
 void InstrumentPanel::fillPresets()
@@ -81,11 +135,13 @@ void InstrumentPanel::Update()
     const int ch = st.channel;
     if (st.sfRevision != lastSfRev_) { lastSfRev_ = st.sfRevision; fillPresets(); }
 
-    const bool smp = eng.IsSampler(ch);
+    const bool smp = eng.IsSampler(ch), hx = eng.IsHexSynth(ch);
+    if (hx) refreshHex(ch != hexChannel_);
+    hexChannel_ = hx ? ch : -1;
     auto sample = eng.ChannelSample(ch);
     const SamplerParams& p = eng.sampler[ch];
     char b[200];
-    std::snprintf(b, sizeof b, "%d|%d|%p|%d|%d%d%d|%g|%g|%g|%g|%s", ch, int(smp), (const void*)sample.get(), st.sfRevision, p.root.load(),
+    std::snprintf(b, sizeof b, "%d|%d%d|%p|%d|%d%d%d|%g|%g|%g|%g|%s", ch, int(smp), int(hx), (const void*)sample.get(), st.sfRevision, p.root.load(),
                   int(p.oneShot.load()), int(p.reverse.load()), p.attack.load(), p.release.load(), p.start.load(), p.end.load(),
                   eng.ChannelName(ch).c_str());
     if (sig_ != b) {
@@ -94,8 +150,9 @@ void InstrumentPanel::Update()
         auto show = [&](const char* id, bool on) { if (auto* e = doc_->GetElementById(id)) e->SetProperty("display", on ? "flex" : "none"); };
         std::snprintf(b, sizeof b, "Instrument - CH %02d %s", ch + 1, eng.ChannelName(ch).c_str());
         set("inst-title", b);
-        show("inst-sf", !smp);
+        show("inst-sf", !smp && !hx);
         show("inst-smp", smp);
+        show("inst-hex", hx);
         set("inst-sfname", eng.SoundFontPath().empty() ? "no SoundFont" : std::filesystem::path(eng.SoundFontPath()).filename().string());
         if (sample) {
             std::snprintf(b, sizeof b, "%s   %.2f s  %s  %d kHz", sample->name.c_str(), sample->Seconds(), sample->channels == 2 ? "stereo" : "mono",
@@ -139,6 +196,26 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
     AppState& st = State();
     const int ch = st.channel;
     Rml::Element* t = e.GetTargetElement();
+    if (e.GetId() == Rml::EventId::Change && t->HasAttribute("hx")) { // HexWave slider / choice
+        if (syncing_ || !eng.IsHexSynth(ch)) return;
+        const int i = t->GetAttribute<int>("hx", -1);
+        const auto& ps = HexParams::Params();
+        if (i < 0 || i >= int(ps.size())) return;
+        const float raw = float(std::atof(e.GetParameter<Rml::String>("value", "0").c_str()));
+        const ParamInfo& p = ps[size_t(i)];
+        eng.hex[ch].Set(i, p.kind == ParamInfo::Kind::Choice ? raw : ParamFromNorm(p, raw));
+        refreshHex(i == HexParams::kWave); // a wave preset moves the shape sliders
+        return;
+    }
+    if (e.GetId() == Rml::EventId::Dblclick) {
+        Rml::Element* d = t;
+        while (d && !d->HasAttribute("hxdef")) d = d->GetParentNode();
+        if (d && eng.IsHexSynth(ch)) {
+            const int i = d->GetAttribute<int>("hxdef", -1);
+            if (i >= 0 && i < HexParams::kCount) { eng.hex[ch].Set(i, HexParams::Params()[size_t(i)].def); refreshHex(true); }
+        }
+        return;
+    }
     if (e.GetId() == Rml::EventId::Change) {
         if (t->GetId() == "inst-preset" && !syncing_) {
             const std::string v = e.GetParameter<Rml::String>("value", "");
@@ -150,11 +227,36 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
         }
         return;
     }
+    if (e.GetId() == Rml::EventId::Mousescroll && eng.IsHexSynth(ch)) {
+        Rml::Element* s = t;
+        while (s && !s->HasAttribute("hx")) s = s->GetParentNode();
+        if (!s) return;
+        const int i = s->GetAttribute<int>("hx", -1);
+        const auto& ps = HexParams::Params();
+        if (i < 0 || i >= int(ps.size())) return;
+        const ParamInfo& p = ps[size_t(i)];
+        const int dir = e.GetParameter<float>("wheel_delta_y", 0.f) < 0 ? 1 : -1;
+        if (p.kind == ParamInfo::Kind::Choice) eng.hex[ch].Set(i, eng.hex[ch].Get(i) + dir);
+        else {
+            const float step = e.GetParameter<int>("shift_key", 0) ? .002f : .01f;
+            eng.hex[ch].Set(i, ParamFromNorm(p, ParamToNorm(p, eng.hex[ch].Get(i)) + dir * step));
+        }
+        refreshHex(true);
+        e.StopPropagation();
+        return;
+    }
     if (e.GetId() == Rml::EventId::Mousescroll) {
         if (!t->HasAttribute("sv") || !eng.IsSampler(ch)) return;
         const int dir = e.GetParameter<float>("wheel_delta_y", 0.f) < 0 ? 1 : -1;
         stepParam(t->GetAttribute<Rml::String>("sv", ""), dir, e.GetParameter<int>("shift_key", 0) != 0);
         e.StopPropagation();
+        return;
+    }
+    if (Rml::Element* g = [&] { Rml::Element* x = t; while (x && !x->HasAttribute("hxtog")) x = x->GetParentNode(); return x; }();
+        g && eng.IsHexSynth(ch)) {
+        const int i = g->GetAttribute<int>("hxtog", -1);
+        eng.hex[ch].Set(i, eng.hex[ch].Get(i) >= .5f ? 0.f : 1.f);
+        refreshHex(true);
         return;
     }
     Rml::Element* a = t;

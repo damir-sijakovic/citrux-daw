@@ -24,6 +24,13 @@ It is built with plain `make`, with no CMake.
   Slot numbers stay fixed (CH 01, 02, 10…), so MIDI channels and saved songs keep matching.
   Channel 10 is the usual home of GM drums (bank 128). Songs saved before this list existed get
   their channels from their patterns, samples and effects.
+* **HexWave synth.** *Add instrument… → HexWave* adds a polyphonic synth built on
+  [stb_hexwave](vendor/stb_hexwave.h) (bandlimited oscillators made of six line segments):
+  - Wave presets Saw, Square, Triangle, Alt saw, Stairs, or a custom shape (Reflect, Peak time,
+    Half height, Zero wait; editing them switches the preset to Custom); the Instrument window
+    draws one cycle as it sounds
+  - oscillator B (level, octave -2..+2, detune), resonant low-pass filter with its own envelope
+    (amount, decay), amp ADSR, volume; 16 voices, velocity, pitch bend +-2 semitones
 * **Instrument window** (F3, double-click a rack row, or the toolbar button) — always
   for the selected channel:
   - SoundFont: the main SoundFont (click to change) and the **Preset** list
@@ -194,9 +201,11 @@ song / pattern mode) are kept in `~/.config/ds-daw2/session.ini`.
     src/ui/StereoView.*     nanovg goniometer / polar / panorama display of the Stereoscope
     src/ui/BandsView.*      nanovg band meters of Squash
     src/ui/GeqView.*        nanovg sliders of the Graphic EQ
+    src/ui/HexWaveView.*    nanovg picture of a HexWave cycle
     src/ui/Fft.h            shared FFT for the display views
+    src/audio/HexSynth.*    HexWave synth (stb_hexwave oscillators, filter, envelopes)
     src/audio/MidiIn.*      ALSA sequencer MIDI input
     src/ui/                 WindowManager, BrowserPanel, RackPanel, PlaylistView, PianoRollView,
                             KeyboardView, MixerView, EffectsPanel, NvgView
     assets/ui/              main.rml, skale.rcss
-    vendor/                 RmlUi (Core+Debugger+GLFW/GL3 backends), nanovgx2, TinySoundFont, stb
+    vendor/                 RmlUi (Core+Debugger+GLFW/GL3 backends), nanovgx2, TinySoundFont, stb, stb_hexwave

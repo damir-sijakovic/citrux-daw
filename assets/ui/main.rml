@@ -159,6 +159,7 @@
 						<option value="" selected>Add instrument...</option>
 						<option value="sf">SoundFont</option>
 						<option value="sample">Sample</option>
+						<option value="hexwave">HexWave</option>
 					</select>
 				</div>
 				<div id="rack" class="screen"></div>
@@ -218,6 +219,10 @@
 				<div id="inst-sf" class="instbody">
 					<div class="irow2"><span class="label">SoundFont</span><div class="screen ival" id="inst-sfname" act="sfopen" title="Main SoundFont (click to change)">-</div></div>
 					<div class="irow2"><span class="label">Preset</span><select id="inst-preset"></select></div>
+				</div>
+				<div id="inst-hex" class="instbody hexbody">
+					<hexwaveview id="inst-hexwave"/>
+					<div id="hex-params"></div>
 				</div>
 				<div id="inst-smp" class="instbody">
 					<div class="irow2"><span class="label">Sample</span><div class="screen ival" id="inst-smpname">-</div><div class="btn" act="inst:choose" title="Choose a WAV file">Choose...</div></div>

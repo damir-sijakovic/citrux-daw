@@ -72,7 +72,9 @@ size_t StateHash()
         }
     };
     for (int c : UsedChannels()) {
-        o << '#' << c << ':' << eng.RequestedBank(c) << ',' << eng.RequestedProgram(c) << ',' << eng.IsSampler(c);
+        o << '#' << c << ':' << eng.RequestedBank(c) << ',' << eng.RequestedProgram(c) << ',' << eng.IsSampler(c) << eng.IsHexSynth(c);
+        if (eng.IsHexSynth(c))
+            for (int k = 0; k < HexParams::kCount; ++k) o << ',' << eng.hex[c].Get(k);
         if (auto s = eng.ChannelSample(c)) o << s->path;
         const SamplerParams& p = eng.sampler[c];
         o << p.root.load() << p.oneShot.load() << p.reverse.load() << p.attack.load() << p.release.load() << p.start.load() << p.end.load();
@@ -102,7 +104,7 @@ void UseChannel(int ch)
     if (ch >= 0 && ch < kChannels) State().used[size_t(ch)] = true;
 }
 
-int AddInstrument(bool sample)
+int AddInstrument(Instrument kind)
 {
     AppState& st = State();
     Engine& eng = Audio();
@@ -114,7 +116,8 @@ int AddInstrument(bool sample)
     eng.sampler[ch].Reset();
     Strip& s = eng.strip[ch];
     s.gain = 1.f; s.pan = 0.f; s.mute = false; s.solo = false;
-    if (sample) eng.SetEmptySampler(ch);
+    if (kind == Instrument::Sample) eng.SetEmptySampler(ch);
+    else if (kind == Instrument::HexWave) { eng.hex[ch].Reset(); eng.SetHexSynth(ch); }
     else AssignPreset(ch, 0, 0); // piano; the Instrument window picks another
     st.used[size_t(ch)] = true;
     st.selectChannel(ch);
@@ -138,6 +141,7 @@ bool RemoveChannel(int ch)
     cl.erase(std::remove_if(cl.begin(), cl.end(), [&](const Clip& c) { return std::find(gone.begin(), gone.end(), c.patternId) != gone.end(); }), cl.end());
     eng.AllNotesOff();
     eng.ClearSample(ch);
+    if (eng.IsHexSynth(ch)) eng.SetProgram(ch, 0, 0); // switches the synth off
     eng.ClearFx(ch);
     eng.sampler[ch].Reset();
     Strip& s = eng.strip[ch];
@@ -161,7 +165,7 @@ void DeriveUsedChannels()
     st.used.fill(false);
     for (const Pattern& p : st.song.patterns) UseChannel(p.channel);
     for (int c = 0; c < kChannels; ++c)
-        if (eng.IsSampler(c) || eng.FxCount(c) > 0) UseChannel(c);
+        if (eng.IsSampler(c) || eng.IsHexSynth(c) || eng.FxCount(c) > 0) UseChannel(c);
     if (UsedChannels().empty()) UseChannel(0);
 }
 
@@ -310,6 +314,16 @@ void applyRack(const Values& v)
         int bank = 0, prog = 0;
         if (it != v.end() && std::sscanf(it->second.c_str(), "%d,%d", &bank, &prog) == 2) eng.SetProgram(c, bank, prog);
         strip("strip" + n, eng.strip[c]);
+        if (auto hx = v.find("hex" + n); hx != v.end()) { // after the program line: a preset would switch the synth off
+            eng.hex[c].Reset();
+            std::stringstream ps(hx->second);
+            std::vector<float> vals;
+            for (std::string pv; std::getline(ps, pv, ',');) vals.push_back(float(std::atof(pv.c_str())));
+            for (int k = 0; k < HexParams::kCount && k < int(vals.size()); ++k)
+                if (k != HexParams::kWave) eng.hex[c].Set(k, vals[size_t(k)]);
+            if (!vals.empty()) eng.hex[c].Set(HexParams::kWave, vals[0]); // last: a preset sets its own shape, Custom keeps the values
+            eng.SetHexSynth(c);
+        }
         it = v.find("sample" + n);
         if (it != v.end() && it->second.empty()) eng.SetEmptySampler(c);
         if (it != v.end() && !it->second.empty()) {
@@ -379,6 +393,11 @@ void writeRack(std::ostream& out)
     for (int c = 0; c < kChannels; ++c) {
         out << "program" << c + 1 << "=" << eng.ChannelBank(c) << "," << eng.ChannelProgram(c) << "\n";
         if (eng.IsSampler(c) && !eng.ChannelSample(c)) out << "sample" << c + 1 << "=\n"; // empty sampler
+        if (eng.IsHexSynth(c)) { // hexN=all synth parameters
+            out << "hex" << c + 1 << "=";
+            for (int k = 0; k < HexParams::kCount; ++k) out << (k ? "," : "") << eng.hex[c].Get(k);
+            out << "\n";
+        }
         out << "strip" << c + 1 << "=" << strip(eng.strip[c]) << "\n";
         if (auto s = eng.ChannelSample(c)) {
             const SamplerParams& sp = eng.sampler[c];

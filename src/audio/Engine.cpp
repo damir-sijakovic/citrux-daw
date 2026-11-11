@@ -46,7 +46,7 @@ Engine::Engine()
         noteCount_[c] = 0;
         for (auto& k : keys_[c]) k = 0;
     }
-    for (int c = 0; c < kChannels; ++c) samplers_[c].SetParams(&sampler[c]);
+    for (int c = 0; c < kChannels; ++c) { samplers_[c].SetParams(&sampler[c]); hexSynths_[c].SetParams(&hex[c]); }
     master.gain = 0.8f;
     queue_.reserve(1024);
     active_.reserve(2048);
@@ -142,6 +142,8 @@ bool Engine::LoadSample(int ch, const std::string& path, std::string& error)
         std::lock_guard<std::mutex> lock(synthMutex_);
         if (synth_[ch]) tsf_channel_sounds_off_all(synth_[ch], ch);
         samplers_[ch].SetSample(s);
+        hexSynths_[ch].Kill();
+        hexMode_[ch] = false;
         std::fill(std::begin(keys_[ch]), std::end(keys_[ch]), 0);
     }
     uiSample_[ch] = std::move(s); // the previous sample is freed here, on the UI thread
@@ -169,6 +171,23 @@ void Engine::SetEmptySampler(int ch)
         if (synth_[ch]) tsf_channel_sounds_off_all(synth_[ch], ch);
         samplers_[ch].SetSample(nullptr);
         samplerMode_[ch] = true;
+        hexSynths_[ch].Kill();
+        hexMode_[ch] = false;
+        std::fill(std::begin(keys_[ch]), std::end(keys_[ch]), 0);
+    }
+    uiSample_[ch].reset();
+}
+
+void Engine::SetHexSynth(int ch)
+{
+    if (!validCh(ch)) return;
+    {
+        std::lock_guard<std::mutex> lock(synthMutex_);
+        if (synth_[ch]) tsf_channel_sounds_off_all(synth_[ch], ch);
+        samplers_[ch].SetSample(nullptr);
+        samplerMode_[ch] = false;
+        hexSynths_[ch].Kill();
+        hexMode_[ch] = true;
         std::fill(std::begin(keys_[ch]), std::end(keys_[ch]), 0);
     }
     uiSample_[ch].reset();
@@ -246,6 +265,10 @@ std::vector<Engine::SidechainInfo> Engine::Sidechains() const
 
 std::string Engine::ChannelName(int ch) const
 {
+    if (IsHexSynth(ch)) {
+        const auto& w = HexParams::Params()[HexParams::kWave].choices;
+        return std::string("HexWave ") + w[size_t(std::clamp(int(hex[ch].Get(HexParams::kWave)), 0, int(w.size()) - 1))];
+    }
     if (IsSampler(ch)) return uiSample_[ch] ? uiSample_[ch]->name : std::string("Sampler (empty)");
     const Preset* p = FindPreset(ChannelBank(ch), ChannelProgram(ch));
     return p ? p->name : std::string("---");
@@ -254,14 +277,16 @@ std::string Engine::ChannelName(int ch) const
 // synthMutex_ held
 void Engine::chNoteOn(int ch, int key, int vel)
 {
-    if (samplers_[ch].Loaded()) samplers_[ch].NoteOn(key, vel / 127.f, sampleRate_);
+    if (hexMode_[ch].load(std::memory_order_relaxed)) hexSynths_[ch].NoteOn(key, vel / 127.f);
+    else if (samplers_[ch].Loaded()) samplers_[ch].NoteOn(key, vel / 127.f, sampleRate_);
     else if (samplerMode_[ch].load(std::memory_order_relaxed)) return; // empty sampler: silent
     else if (synth_[ch]) tsf_channel_note_on(synth_[ch], ch, key, vel / 127.f);
 }
 
 void Engine::chNoteOff(int ch, int key)
 {
-    if (samplers_[ch].Loaded()) samplers_[ch].NoteOff(key, sampleRate_);
+    if (hexMode_[ch].load(std::memory_order_relaxed)) hexSynths_[ch].NoteOff(key);
+    else if (samplers_[ch].Loaded()) samplers_[ch].NoteOff(key, sampleRate_);
     else if (synth_[ch]) tsf_channel_note_off(synth_[ch], ch, key);
 }
 
@@ -391,6 +416,11 @@ void Engine::AllNotesOff() { push({Ev::Panic, 0, 0, 0, 0}); }
 void Engine::SetProgram(int ch, int bank, int program)
 {
     if (!validCh(ch)) return;
+    if (hexMode_[ch].load()) { // a SoundFont preset replaces the synth
+        std::lock_guard<std::mutex> lock(synthMutex_);
+        hexSynths_[ch].Kill();
+        hexMode_[ch] = false;
+    }
     wantBank_[ch] = bank;
     wantProgram_[ch] = program;
     push({Ev::Program, uint8_t(ch), bank, program & 127, 0});
@@ -412,12 +442,13 @@ void Engine::apply(const Event& e)
         break;
     case Ev::CC:
         if (t && e.a != 0 && e.a != 32) tsf_channel_midi_control(t, ch, e.a, e.b); // bank select handled by the caller
-        if (e.a == 120) samplers_[ch].Kill();               // all sound off
-        if (e.a == 123) samplers_[ch].ReleaseAll(sampleRate_); // all notes off
+        if (e.a == 120) { samplers_[ch].Kill(); hexSynths_[ch].Kill(); }                  // all sound off
+        if (e.a == 123) { samplers_[ch].ReleaseAll(sampleRate_); hexSynths_[ch].ReleaseAll(); } // all notes off
         if (e.a == 120 || e.a == 123) std::fill(std::begin(keys_[ch]), std::end(keys_[ch]), 0);
         break;
     case Ev::Bend:
         if (t) tsf_channel_set_pitchwheel(t, ch, e.a);
+        hexSynths_[ch].SetBend((e.a - 8192) / 8192.f * 2.f); // +-2 semitones
         break;
     case Ev::Program:
         applyProgram(ch, e.a, e.b);
@@ -427,6 +458,7 @@ void Engine::apply(const Event& e)
         for (int c = 0; c < kChannels; ++c) {
             if (synth_[c]) { tsf_channel_sounds_off_all(synth_[c], c); tsf_channel_set_sustain(synth_[c], c, 0); }
             samplers_[c].Kill();
+            hexSynths_[c].Kill();
             std::fill(std::begin(keys_[c]), std::end(keys_[c]), 0);
         }
         break;
@@ -463,13 +495,16 @@ void Engine::render(float* out, int frames)
         tsf* t = synth_[c];
         Sampler& sp = samplers_[c];
         float pkL = 0, pkR = 0;
-        const int nv = sp.Loaded() ? sp.Active() : t ? tsf_active_voice_count(t) : 0;
+        HexSynth& hx = hexSynths_[c];
+        const bool hexOn = hexMode_[c].load(std::memory_order_relaxed);
+        const int nv = hexOn ? hx.Active() : sp.Loaded() ? sp.Active() : t ? tsf_active_voice_count(t) : 0;
         const auto& chain = fx_[c];
         if (nv > 0 || !chain.empty()) { // effects keep running for their tails (echo repeats)
             voices += nv;
-            if (nv == 0 || sp.Loaded()) std::fill(chBuf_.begin(), chBuf_.begin() + size_t(frames) * 2, 0.f);
+            if (nv == 0 || sp.Loaded() || hexOn) std::fill(chBuf_.begin(), chBuf_.begin() + size_t(frames) * 2, 0.f);
             if (nv > 0) {
-                if (sp.Loaded()) sp.Render(chBuf_.data(), frames);
+                if (hexOn) hx.Render(chBuf_.data(), frames, sampleRate_);
+                else if (sp.Loaded()) sp.Render(chBuf_.data(), frames);
                 else tsf_render_float(t, chBuf_.data(), frames, 0);
             }
             for (const auto& fx : chain)

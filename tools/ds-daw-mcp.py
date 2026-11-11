@@ -159,6 +159,8 @@ def t_tempo(a):
 
 def t_instrument(a):
     ch = a["channel"]
+    if a.get("hexwave") or a.get("hexwave_params"):
+        return daw("hexwave", ch, *["%s=%s" % (k, value(v)) for k, v in (a.get("hexwave_params") or {}).items()])
     if a.get("sample"):
         return daw("sample", ch, a["sample"], *opts(a, {"root": "root", "oneshot": "oneshot", "reverse": "reverse", "attack_ms": "attack",
                                                          "release_ms": "release", "start_percent": "start", "end_percent": "end"}))
@@ -306,12 +308,16 @@ TOOLS = [
          {"bpm": {"type": "number"}}),
     tool("daw_set_tempo", t_tempo, "Set the tempo.", {"bpm": {"type": "number", "minimum": 20, "maximum": 400}}, ["bpm"]),
     tool("daw_set_instrument", t_instrument,
-         "Give a channel a SoundFont preset (bank/program; channel 10 drums use bank 128) or a WAV sample (sampler).",
+         "Give a channel a SoundFont preset (bank/program; channel 10 drums use bank 128), a WAV sample (sampler) or "
+         "the HexWave synth (hexwave=true, hexwave_params e.g. {\"wave\": \"saw\", \"cutoff\": 1200, \"resonance\": 40, "
+         "\"filterenv\": 60, \"attack\": 5, \"release\": 300}; waves saw/square/triangle/altsaw/stairs; also peaktime, "
+         "halfheight, zerowait, oscblevel, oscboctave -2..+2, oscbdetune, filterdecay, decay, sustain, volume).",
          {"channel": CH, "bank": {"type": "integer"}, "program": {"type": "integer"},
           "sample": {"type": "string", "description": "path, absolute or relative to resources/samples"},
           "root": {"type": "integer", "description": "sampler: key that plays the sample unchanged (default 60)"},
           "oneshot": {"type": "boolean"}, "reverse": {"type": "boolean"}, "attack_ms": {"type": "number"},
-          "release_ms": {"type": "number"}, "start_percent": {"type": "number"}, "end_percent": {"type": "number"}},
+          "release_ms": {"type": "number"}, "start_percent": {"type": "number"}, "end_percent": {"type": "number"},
+          "hexwave": {"type": "boolean"}, "hexwave_params": {"type": "object"}},
          ["channel"]),
     tool("daw_write_pattern", t_write_pattern,
          "Create a pattern (give channel, length_beats, name) or edit one (pattern_id), and write its notes. "

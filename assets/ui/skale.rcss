@@ -260,6 +260,9 @@ select selectbox option:hover, select selectbox option:checked { background-colo
 #inst-smpname { color: #8fd0ff; }
 #inst-sfname { cursor: pointer; }
 #inst-preset { flex: 1; width: auto; }
+hexwaveview { display: block; height: 90dp; flex-shrink: 0; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }
+.hexbody { overflow-y: auto; }
+#hex-params { display: block; }
 samplewave { display: block; flex: 1 1 0; min-height: 80dp; drag: drag; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }
 #rack-add { width: 160dp; }
 .crow .btn.cdel { width: 18dp; color: #9ba4ae; }

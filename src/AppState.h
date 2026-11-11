@@ -69,7 +69,8 @@ void AssignPreset(int ch, int bank, int program);
 bool ChannelUsed(int ch);
 std::vector<int> UsedChannels();
 void UseChannel(int ch);         // show a slot in the rack (e.g. when something gives it an instrument)
-int AddInstrument(bool sample);  // lowest free slot: SoundFont piano or an empty sampler; -1 if full
+enum class Instrument { SoundFont, Sample, HexWave };
+int AddInstrument(Instrument kind); // lowest free slot: SoundFont piano, empty sampler or HexWave synth; -1 if full
 bool RemoveChannel(int ch);      // also deletes its patterns and clips; false for the last channel
 void DeriveUsedChannels();       // songs saved before the list existed: channels with patterns, samples or effects
 

@@ -8,6 +8,7 @@
 // them at the start of each period.
 #include <array>
 #include "audio/Effects.h"
+#include "audio/HexSynth.h"
 #include "audio/Sampler.h"
 #include <atomic>
 #include <memory>
@@ -83,6 +84,11 @@ public:
     // ClearSample turns it back into a SoundFont channel.
     bool LoadSample(int ch, const std::string& path, std::string& error);
     void ClearSample(int ch);
+    // HexWave synth channel (settings in hex[ch]); SoundFont presets and samples switch it off.
+    void SetHexSynth(int ch);
+    bool IsHexSynth(int ch) const { return ch >= 0 && ch < kChannels && hexMode_[ch].load(std::memory_order_relaxed); }
+    HexParams hex[kChannels];
+
     // A sampler channel may be empty (no sample chosen yet): it plays nothing.
     void SetEmptySampler(int ch);
     bool IsSampler(int ch) const { return ch >= 0 && ch < kChannels && samplerMode_[ch].load(std::memory_order_relaxed); }
@@ -167,6 +173,8 @@ private:
     std::array<Sampler, kChannels> samplers_;                   // audio side, guarded by synthMutex_
     std::shared_ptr<const SampleData> uiSample_[kChannels];     // UI side copy
     std::atomic<bool> samplerMode_[kChannels] = {};             // sampler channel (with or without a sample)
+    std::atomic<bool> hexMode_[kChannels] = {};                 // HexWave synth channel
+    HexSynth hexSynths_[kChannels];                             // audio side, guarded by synthMutex_
     std::vector<std::unique_ptr<Effect>> fx_[kChannels + 1];     // + master; changed under synthMutex_
     int fxRev_ = 0;
     int nextSidechainId_ = 1;     // IDs are not reused while a song is open

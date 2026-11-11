@@ -20,6 +20,7 @@
 #include "ui/StereoView.h"
 #include "ui/BandsView.h"
 #include "ui/GeqView.h"
+#include "ui/HexWaveView.h"
 #include "ui/BrowserPanel.h"
 #include "ui/Dialog.h"
 #include "ui/EffectsPanel.h"
@@ -306,6 +307,7 @@ int main(int argc, char** argv)
     Rml::ElementInstancerGeneric<daw::StereoView> stereoInstancer;
     Rml::ElementInstancerGeneric<daw::BandsView> bandsInstancer;
     Rml::ElementInstancerGeneric<daw::GeqView> geqInstancer;
+    Rml::ElementInstancerGeneric<daw::HexWaveView> hexWaveInstancer;
     Rml::ElementInstancerGeneric<daw::PlaylistView> playlistInstancer;
     Rml::ElementInstancerGeneric<daw::PianoRollView> pianoRollInstancer;
     Rml::Factory::RegisterElementInstancer("playlist", &playlistInstancer);
@@ -319,6 +321,7 @@ int main(int argc, char** argv)
     Rml::Factory::RegisterElementInstancer("fxstereo", &stereoInstancer);
     Rml::Factory::RegisterElementInstancer("fxbands", &bandsInstancer);
     Rml::Factory::RegisterElementInstancer("fxgeq", &geqInstancer);
+    Rml::Factory::RegisterElementInstancer("hexwaveview", &hexWaveInstancer);
 
     app.context = Rml::CreateContext("main", Rml::Vector2i(fbW, fbH));
     app.context->SetDensityIndependentPixelRatio(dpr);

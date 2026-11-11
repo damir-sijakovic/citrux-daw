@@ -21,7 +21,7 @@ RMLUI    := vendor/RmlUi
 NVG      := vendor/nanovgx2
 
 DEFS     := -DRMLUI_STATIC_LIB -DRMLUI_FONT_ENGINE_FREETYPE
-INCS     := -Isrc -I$(RMLUI)/Include -I$(RMLUI)/Backends -I$(NVG)/src -Ivendor/stb -Ivendor/TinySoundFont
+INCS     := -Isrc -I$(RMLUI)/Include -I$(RMLUI)/Backends -I$(NVG)/src -Ivendor/stb -Ivendor/TinySoundFont -Ivendor
 
 CXXFLAGS := -std=c++17 $(OPT) -MMD -MP $(DEFS) $(INCS) $(PKG_CFLAGS)
 CFLAGS   := $(OPT) -MMD -MP $(DEFS) $(INCS) $(PKG_CFLAGS)

@@ -148,8 +148,8 @@ void RackPanel::ProcessEvent(Rml::Event& e)
     if (e.GetId() == Rml::EventId::Change) {
         if (t->GetId() == "rack-add") {
             const std::string v = e.GetParameter<Rml::String>("value", "");
-            if (v == "sf" || v == "sample") {
-                AddInstrument(v == "sample");
+            if (v == "sf" || v == "sample" || v == "hexwave") {
+                AddInstrument(v == "sample" ? Instrument::Sample : v == "hexwave" ? Instrument::HexWave : Instrument::SoundFont);
                 resetAdd_ = true; // back to the "Add instrument..." label next frame (not from inside its own change event)
             }
         }
