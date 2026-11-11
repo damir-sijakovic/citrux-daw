@@ -238,6 +238,8 @@ def t_effect(a):
         return daw("fx_remove", ch, a["index"])
     if act == "clear":
         return daw("fx_clear", ch)
+    if act in ("up", "down"):
+        return daw("fx_move", ch, a["index"], act)
     raise DawError("action must be add, set, remove or clear")
 
 
@@ -344,10 +346,11 @@ TOOLS = [
          {"channel": CH0, "volume_db": {"type": "number"}, "pan": {"type": "number"}, "mute": {"type": "boolean"}, "solo": {"type": "boolean"}},
          ["channel"]),
     tool("daw_effect", t_effect,
-         "Insert effects on a channel or the master (channel 0): add (type + params), set (index + params/bypass), remove, clear. "
+         "Insert effects on a channel or the master (channel 0): add (type + params), set (index + params/bypass), remove, clear, "
+         "up / down (move effect `index`; note effects stay above audio effects). "
          "Indexes are 1-based in chain order. See daw_list_effects for types and parameter names.",
-         {"channel": CH0, "action": {"type": "string", "enum": ["add", "set", "remove", "clear"]},
-          "type": {"type": "string", "enum": ["echo", "filter", "reverb", "compressor", "distortion", "chorus", "flanger", "vibrato", "stereo", "analyzer", "oscilloscope", "sidechain", "stereoscope", "squash", "binaural", "geq"]},
+         {"channel": CH0, "action": {"type": "string", "enum": ["add", "set", "remove", "clear", "up", "down"]},
+          "type": {"type": "string", "enum": ["echo", "filter", "reverb", "compressor", "distortion", "chorus", "flanger", "vibrato", "stereo", "analyzer", "oscilloscope", "sidechain", "stereoscope", "squash", "binaural", "geq", "arp", "glide"]},
           "index": {"type": "integer"}, "params": {"type": "object", "description": "e.g. {\"sync\": \"1/8 D\", \"feedback\": 40}"},
           "bypass": {"type": "boolean"}},
          ["channel", "action"]),
@@ -379,6 +382,9 @@ Channel 10 is GM drums (bank 128): 36 kick, 38 snare, 37 side stick, 39 clap, 42
 The rack shows only the channels in use; a new song has one (channel 1, piano). Any channel 1-32 you
 give an instrument, a pattern, an effect or a mixer setting is added to the rack automatically
 (channel 10 is still the usual home of GM drums, bank 128).
+Note effects ("arp" Arpeggiator, "glide" Note Glide) go on channels, before the instrument; daw_effect
+add places them first in the chain automatically; the order is the processing order. For a sliding arp
+add the Arpeggiator first, then Note Glide (arp gate=100, glide mode=Legato).
 Sidechain pumping: add a "sidechain" effect on the trigger (e.g. the kick channel; mute=on for a silent
 ghost trigger), note its name "Sidechain #N", then on the ducked channel add a compressor with
 params {"sidechain": N, "threshold": -30, "ratio": 8, "attack": 1, "release": 150}.

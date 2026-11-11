@@ -82,9 +82,19 @@ void HexSynth::shape(float& reflect, float& peak, float& half, float& zero) cons
     zero = params_->Get(HexParams::kZero);
 }
 
-void HexSynth::NoteOn(int key, float velocity)
+void HexSynth::NoteOn(int key, float velocity, int from, float glideSec)
 {
     if (!params_) return;
+    if (from >= 0) // legato glide: the voice playing `from` slides to `key`, no new attack
+        for (Voice& x : voices_)
+            if (x.stage && x.stage != 4 && x.held && x.key == from) {
+                x.key = key;
+                x.target = float(key);
+                x.glide = std::fabs(x.target - x.pitch) / std::max(glideSec, .001f);
+                x.vel = std::clamp(velocity, 0.f, 1.f);
+                x.age = ++counter_;
+                return;
+            }
     Voice* v = nullptr;
     for (Voice& x : voices_) // the same key again: retrigger that voice
         if (x.stage && x.key == key) { v = &x; break; }
@@ -105,6 +115,9 @@ void HexSynth::NoteOn(int key, float velocity)
         v->env = 0;
     }
     v->key = key;
+    v->target = float(key);
+    v->pitch = from >= 0 ? float(from) : float(key); // a glide from a note no longer sounding starts at its pitch
+    v->glide = from >= 0 ? std::fabs(v->target - v->pitch) / std::max(glideSec, .001f) : 0;
     v->vel = std::clamp(velocity, 0.f, 1.f);
     v->held = true;
     v->stage = 1;
@@ -166,10 +179,14 @@ void HexSynth::Render(float* out, int frames, int rate)
     for (Voice& v : voices_) {
         if (!v.stage) continue;
         if (changed) { hexwave_change(v.a, int(r), pk, h, z); hexwave_change(v.b, int(r), pk, h, z); } // applied at the next cycle
-        const float hz = 440.f * std::pow(2.f, (v.key - 69 + bend_) / 12.f);
-        const float fa = std::min(hz / sr, .45f), fb = std::min(hz * ratioB / sr, .45f);
         for (int done = 0; done < frames && v.stage;) {
             const int n = std::min(kChunk, frames - done);
+            if (v.pitch != v.target) { // glide, per chunk
+                const float d = v.glide * n / sr;
+                v.pitch = std::fabs(v.target - v.pitch) <= d ? v.target : v.pitch + (v.target > v.pitch ? d : -d);
+            }
+            const float hz = 440.f * std::pow(2.f, (v.pitch - 69 + bend_) / 12.f);
+            const float fa = std::min(hz / sr, .45f), fb = std::min(hz * ratioB / sr, .45f);
             hexwave_generate_samples(bufA, n, v.a, fa);
             hexwave_generate_samples(bufB, n, v.b, fb);
             // filter coefficients once per chunk (cutoff follows the filter envelope)

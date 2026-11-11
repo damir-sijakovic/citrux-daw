@@ -48,7 +48,8 @@ public:
     void SetSample(std::shared_ptr<const SampleData> s); // stops all voices
     bool Loaded() const { return sample_ != nullptr; }
 
-    void NoteOn(int key, float velocity, int outRate);
+    // from >= 0: glide (see NoteEv): slide the voice playing `from`, or start at its pitch
+    void NoteOn(int key, float velocity, int outRate, int from = -1, float glideSec = 0);
     void NoteOff(int key, int outRate);
     void ReleaseAll(int outRate); // note-off for every held voice
     void Kill();                  // silence now
@@ -68,6 +69,7 @@ private:
         int dir = 1;              // +1 forward, -1 reverse
         float gain = 1, env = 0, attackInc = 1, releaseDec = 1;
         uint32_t age = 0;
+        float pitch = 0, target = 0, glide = 0; // semitones from the root key; glide speed in semitones / s
     };
     void release(Voice& v, int outRate);
 
@@ -75,6 +77,7 @@ private:
     const SamplerParams* params_ = nullptr;
     Voice voices_[kMaxVoices];
     uint32_t counter_ = 0;
+    int outRate_ = 48000;
 };
 
 } // namespace daw

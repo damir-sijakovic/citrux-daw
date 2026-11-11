@@ -45,6 +45,7 @@
 //   fx_add <ch|0> <type> [param=value ...] -> index (1-based)
 //   fx_set <ch|0> <index> [bypass=0|1] [param=value ...]
 //   fx_remove <ch|0> <index>
+//   fx_move <ch|0> <index> up|down        reorder (note effects stay above audio effects)
 //   fx_clear <ch|0>
 //   play [song|pattern] [beat]  |  pause  |  stop
 //   select <ch|0>                          select a channel (0 = master) in the UI
@@ -338,6 +339,7 @@ std::string fxListJson(int c)
     for (int i = 0; i < eng.FxCount(c); ++i) {
         const Effect* fx = eng.Fx(c, i);
         o += std::string(i ? "," : "") + "{\"index\":" + std::to_string(i + 1) + ",\"type\":" + q(fx->TypeId()) +
+             (fx->IsNoteFx() ? ",\"note_effect\":true" : "") +
              ",\"name\":" + q(fx->DisplayName()) +
              ",\"bypass\":" + (fx->bypass ? "true" : "false") + ",\"params\":{";
         const auto& ps = fx->Params();
@@ -707,7 +709,12 @@ std::string RemoteServer::handle(const std::string& line)
             const std::string type = lower(arg(t, 2, "effect type"));
             const auto opts = options(t, 3);
             Effect* fx = eng.AddFx(c, type);
-            if (!fx) fail(eng.FxCount(c) >= Engine::kMaxFx ? "effect chain is full" : "unknown effect '" + type + "' (see effects)");
+            if (!fx) {
+                auto probe = MakeEffect(type);
+                if (!probe) fail("unknown effect '" + type + "' (see effects)");
+                if (probe->IsNoteFx() && c == kMasterFx) fail(std::string(probe->Name()) + " is a note effect: it goes on a channel, not the master");
+                fail("effect chain is full");
+            }
             try { setFxParams(fx, opts); } catch (const Error&) { eng.RemoveFx(c, eng.FxCount(c) - 1); throw; }
             return "{\"ok\":true,\"index\":" + std::to_string(eng.FxCount(c)) + ",\"chain\":" + fxListJson(c) + "}";
         }
@@ -718,6 +725,15 @@ std::string RemoteServer::handle(const std::string& line)
             if (!fx) fail("no effect " + std::to_string(i + 1) + " on that channel (it has " + std::to_string(eng.FxCount(c)) + ")");
             if (cmd == "fx_remove") eng.RemoveFx(c, i);
             else setFxParams(fx, options(t, 3));
+            return "{\"ok\":true,\"chain\":" + fxListJson(c) + "}";
+        }
+        if (cmd == "fx_move") { // fx_move <ch|0> <index> up|down (within its section: note / audio)
+            const int c = channelArg(arg(t, 1, "channel"), true);
+            const int i = toInt(arg(t, 2, "effect index"), "effect index") - 1;
+            const std::string dir = lower(arg(t, 3, "up or down"));
+            if (dir != "up" && dir != "down") fail("fx_move takes up or down");
+            if (!eng.Fx(c, i)) fail("no effect " + std::to_string(i + 1) + " on that channel");
+            if (!eng.MoveFx(c, i, dir == "up" ? -1 : 1)) fail("can not move it further (note effects stay above audio effects)");
             return "{\"ok\":true,\"chain\":" + fxListJson(c) + "}";
         }
         if (cmd == "fx_clear") {

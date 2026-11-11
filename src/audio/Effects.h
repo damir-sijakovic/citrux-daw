@@ -35,6 +35,31 @@ struct FxContext {
     int rate = 48000;
     double bpm = 120;
     uint64_t block = 0; // audio block counter (sidechain values carry the block they were made in)
+    bool playing = false; // transport running
+    double beat = 0;      // song position at the start of this block (beats)
+};
+
+// A note travelling through a channel's note effects to its instrument. `from` >= 0 asks the
+// instrument to glide: an "on" whose `from` key is still sounding slides that voice to `key`
+// (legato, no new attack); otherwise a new voice starts at `from`'s pitch and slides.
+struct NoteEv {
+    bool on = true;
+    int key = 60, vel = 100;
+    int from = -1;
+    float glideMs = 0;
+};
+
+// Fixed-size event list (the audio thread never allocates).
+class NoteBuf {
+public:
+    static constexpr int kCap = 256;
+    void clear() { n_ = 0; }
+    void push(const NoteEv& e) { if (n_ < kCap) ev_[n_++] = e; }
+    int size() const { return n_; }
+    const NoteEv& operator[](int i) const { return ev_[i]; }
+private:
+    NoteEv ev_[kCap];
+    int n_ = 0;
 };
 
 // Sidechain bus: every Sidechain effect publishes its control value under its ID once per block;
@@ -62,6 +87,13 @@ public:
     void ResetParams();          // all parameters to their defaults
     virtual std::string Status() const { return {}; } // live readout for the UI (e.g. gain reduction)
     virtual const char* ViewTag() const { return nullptr; } // element tag of a custom view in the Effects window
+
+    // Note effects (Arpeggiator, Glide...) sit before the instrument: they turn the notes of a
+    // block (`in`) into the notes for the next stage (`out`); called once per block, also with no
+    // input, so they can generate notes over time. Process() is not used for them.
+    virtual bool IsNoteFx() const { return false; }
+    virtual void Notes(const NoteBuf& in, NoteBuf& out, int frames, const FxContext& ctx) {}
+    virtual void NotesReset() {} // forget held / sounding notes (panic, chain changes)
 
     std::atomic<bool> bypass{false};
 

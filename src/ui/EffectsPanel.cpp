@@ -63,6 +63,7 @@ void EffectsPanel::Update()
     if (sig != sig_) {
         sig_ = sig;
         if (Rml::Element* t = doc_->GetElementById("fx-title")) t->SetInnerRML(esc(title));
+        renderAvailable(); // the master has no note effects
         renderChain();
         renderOptions();
     }
@@ -82,10 +83,18 @@ void EffectsPanel::renderAvailable()
 {
     Rml::Element* list = doc_->GetElementById("fx-avail");
     if (!list) return;
+    const bool master = State().fxTarget() == kMasterFx;
     std::string rml;
-    for (const EffectType& t : EffectTypes())
-        rml += std::string("<div class=\"row\" fxadd=\"") + t.id + "\" title=\"" + esc(t.info) +
-               " (click to add)\"><span class=\"tw\">+</span><div class=\"ic ic-fx\"/><span class=\"nm\">" + esc(t.name) + "</span></div>";
+    for (int note = 1; note >= 0; --note) { // note effects first (they come before the instrument)
+        if (note && master) continue;      // the master bus has no notes
+        rml += std::string("<div class=\"row cat\"><span class=\"tw\"/><span class=\"nm\">") + (note ? "Note FX" : "Audio FX") + "</span></div>";
+        for (const EffectType& t : EffectTypes()) {
+            if (t.make()->IsNoteFx() != bool(note)) continue;
+            rml += std::string("<div class=\"row\" fxadd=\"") + t.id + "\" title=\"" + esc(t.info) +
+                   " (click to add)\"><span class=\"tw\">+</span><div class=\"ic " + (note ? "ic-note" : "ic-fx") + "\"/><span class=\"nm\">" +
+                   esc(t.name) + "</span></div>";
+        }
+    }
     list->SetInnerRML(rml);
 }
 
@@ -96,9 +105,12 @@ void EffectsPanel::renderChain()
     Engine& eng = Audio();
     const int ch = State().fxTarget(), n = eng.FxCount(ch);
     std::string rml;
+    const int nNote = eng.NoteFxCount(ch);
     for (int i = 0; i < n; ++i) {
         const Effect* fx = eng.Fx(ch, i);
         const std::string si = std::to_string(i);
+        if (i == 0 && nNote > 0) rml += "<div class=\"row cat\"><span class=\"tw\"/><span class=\"nm\">Note FX -> instrument</span></div>";
+        if (i == nNote) rml += "<div class=\"row cat\"><span class=\"tw\"/><span class=\"nm\">Audio FX</span></div>";
         rml += std::string("<div class=\"row fxrow") + (i == sel() ? " sel" : "") + "\" fxsel=\"" + si + "\"><span class=\"pn\">" +
                std::to_string(i + 1) + "</span><div class=\"led fxled" + (fx->bypass ? "" : " on") + "\" id=\"fxled" + si +
                "\" fxbyp=\"" + si + "\" title=\"On / bypass\"/><span class=\"nm\">" + esc(fx->DisplayName()) + "</span></div>";
@@ -256,8 +268,11 @@ void EffectsPanel::ProcessEvent(Rml::Event& e)
     case Rml::EventId::Click: {
         if (Rml::Element* a = attrUp("fxadd")) {
             const int at = sel() < 0 ? -1 : sel() + 1;
-            if (eng.AddFx(ch, a->GetAttribute<Rml::String>("fxadd", ""), at)) sel() = at < 0 ? eng.FxCount(ch) - 1 : at;
-            else State().notify("EFFECT CHAIN FULL");
+            if (Effect* added = eng.AddFx(ch, a->GetAttribute<Rml::String>("fxadd", ""), at)) { // the engine picks its section
+                for (int i = 0; i < eng.FxCount(ch); ++i)
+                    if (eng.Fx(ch, i) == added) sel() = i;
+            }
+            else State().notify(eng.FxCount(ch) >= Engine::kMaxFx ? "EFFECT CHAIN FULL" : "NOTE EFFECTS GO ON CHANNELS, NOT THE MASTER");
         } else if (Rml::Element* b = attrUp("fxbyp")) {
             if (Effect* fx = eng.Fx(ch, b->GetAttribute<int>("fxbyp", -1))) fx->bypass = !fx->bypass;
         } else if (Rml::Element* s = attrUp("fxsel")) {
@@ -271,8 +286,8 @@ void EffectsPanel::ProcessEvent(Rml::Event& e)
             const std::string cmd = c->GetAttribute<Rml::String>("fxcmd", "");
             Effect* fx = selected();
             if (!fx) return;
-            if (cmd == "up" && sel() > 0) { eng.MoveFx(ch, sel(), -1); --sel(); }
-            else if (cmd == "down" && sel() + 1 < eng.FxCount(ch)) { eng.MoveFx(ch, sel(), 1); ++sel(); }
+            if (cmd == "up" && sel() > 0) { if (eng.MoveFx(ch, sel(), -1)) --sel(); }
+            else if (cmd == "down" && sel() + 1 < eng.FxCount(ch)) { if (eng.MoveFx(ch, sel(), 1)) ++sel(); }
             else if (cmd == "bypass") fx->bypass = !fx->bypass;
             else if (cmd == "remove") eng.RemoveFx(ch, sel());
             else if (cmd == "reset") { fx->ResetParams(); refreshValues(true); }

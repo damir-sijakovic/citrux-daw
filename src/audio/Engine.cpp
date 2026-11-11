@@ -46,7 +46,11 @@ Engine::Engine()
         noteCount_[c] = 0;
         for (auto& k : keys_[c]) k = 0;
     }
-    for (int c = 0; c < kChannels; ++c) { samplers_[c].SetParams(&sampler[c]); hexSynths_[c].SetParams(&hex[c]); }
+    for (int c = 0; c < kChannels; ++c) {
+        samplers_[c].SetParams(&sampler[c]);
+        hexSynths_[c].SetParams(&hex[c]);
+        sfBase_[c] = sfLogical_[c] = -1;
+    }
     master.gain = 0.8f;
     queue_.reserve(1024);
     active_.reserve(2048);
@@ -67,7 +71,7 @@ void Engine::setupInstance(tsf* t, int ch)
     tsf_set_output(t, TSF_STEREO_INTERLEAVED, sampleRate_, 0.f);
     tsf_set_max_voices(t, kMaxVoicesPerCh);
     // allocates the channel table up to ch, so audio-thread calls never allocate
-    tsf_channel_set_pitchrange(t, ch, 2.f);
+    tsf_channel_set_pitchrange(t, ch, 24.f); // +-24: room for glides; the user's bend (+-2) is scaled into it
 }
 
 bool Engine::LoadSoundFont(const std::string& path, std::string& error)
@@ -208,9 +212,12 @@ Effect* Engine::AddFx(int ch, const std::string& type, int at)
         sc->Set(Sidechain::kId, float(id));
         nextSidechainId_ = id + 1;
     }
+    if (fx->IsNoteFx() && ch == kMasterFx) return nullptr; // the master has no notes
     Effect* raw = fx.get();
     auto& chain = fx_[ch];
-    const size_t pos = at < 0 || at > int(chain.size()) ? chain.size() : size_t(at);
+    const int nNote = NoteFxCount(ch);
+    const int lo = fx->IsNoteFx() ? 0 : nNote, hi = fx->IsNoteFx() ? nNote : int(chain.size()); // its section
+    const size_t pos = size_t(at < 0 ? hi : std::clamp(at, lo, hi));
     {
         std::lock_guard<std::mutex> lock(synthMutex_);
         chain.insert(chain.begin() + long(pos), std::move(fx));
@@ -231,15 +238,23 @@ void Engine::RemoveFx(int ch, int i)
     ++fxRev_; // `gone` is freed here, outside the lock
 }
 
-void Engine::MoveFx(int ch, int i, int delta)
+int Engine::NoteFxCount(int ch) const
+{
+    int n = 0;
+    for (int i = 0; i < FxCount(ch); ++i) n += Fx(ch, i)->IsNoteFx();
+    return n;
+}
+
+bool Engine::MoveFx(int ch, int i, int delta)
 {
     const int j = i + delta;
-    if (!Fx(ch, i) || !Fx(ch, j)) return;
+    if (!Fx(ch, i) || !Fx(ch, j) || Fx(ch, i)->IsNoteFx() != Fx(ch, j)->IsNoteFx()) return false;
     {
         std::lock_guard<std::mutex> lock(synthMutex_);
         std::swap(fx_[ch][size_t(i)], fx_[ch][size_t(j)]);
     }
     ++fxRev_;
+    return true;
 }
 
 void Engine::ClearFx(int ch)
@@ -277,17 +292,113 @@ std::string Engine::ChannelName(int ch) const
 // synthMutex_ held
 void Engine::chNoteOn(int ch, int key, int vel)
 {
-    if (hexMode_[ch].load(std::memory_order_relaxed)) hexSynths_[ch].NoteOn(key, vel / 127.f);
-    else if (samplers_[ch].Loaded()) samplers_[ch].NoteOn(key, vel / 127.f, sampleRate_);
-    else if (samplerMode_[ch].load(std::memory_order_relaxed)) return; // empty sampler: silent
-    else if (synth_[ch]) tsf_channel_note_on(synth_[ch], ch, key, vel / 127.f);
+    if (noteFxOn_[ch]) noteIn_[ch].push({true, key, vel});
+    else instNoteOn(ch, key, vel);
 }
 
 void Engine::chNoteOff(int ch, int key)
 {
-    if (hexMode_[ch].load(std::memory_order_relaxed)) hexSynths_[ch].NoteOff(key);
-    else if (samplers_[ch].Loaded()) samplers_[ch].NoteOff(key, sampleRate_);
-    else if (synth_[ch]) tsf_channel_note_off(synth_[ch], ch, key);
+    if (noteFxOn_[ch]) noteIn_[ch].push({false, key, 0});
+    else instNoteOff(ch, key);
+}
+
+void Engine::instNoteOn(int ch, int key, int vel, int from, float glideMs)
+{
+    if (hexMode_[ch].load(std::memory_order_relaxed)) { hexSynths_[ch].NoteOn(key, vel / 127.f, from, glideMs / 1000.f); return; }
+    if (samplers_[ch].Loaded()) { samplers_[ch].NoteOn(key, vel / 127.f, sampleRate_, from, glideMs / 1000.f); return; }
+    if (samplerMode_[ch].load(std::memory_order_relaxed)) return; // empty sampler: silent
+    tsf* t = synth_[ch];
+    if (!t) return;
+    if (from < 0) { tsf_channel_note_on(t, ch, key, vel / 127.f); return; }
+    // SoundFont glide: keep one note sounding and bend the channel towards the new key
+    if (sfBase_[ch] >= 0 && sfLogical_[ch] == from && std::abs(key - sfBase_[ch]) <= 24) { // legato: no new attack
+        sfTarget_[ch] = float(key - sfBase_[ch]);
+        sfRate_[ch] = std::fabs(sfTarget_[ch] - sfOff_[ch]) / std::max(glideMs / 1000.f, .001f);
+        sfLogical_[ch] = key;
+        return;
+    }
+    if (sfBase_[ch] >= 0) tsf_channel_note_off(t, ch, sfBase_[ch]);
+    const int start = std::abs(from - key) <= 24 ? from - key : 0; // a new note starting at the old pitch
+    sfBase_[ch] = sfLogical_[ch] = key;
+    sfOff_[ch] = float(start);
+    sfTarget_[ch] = 0;
+    sfRate_[ch] = std::fabs(float(start)) / std::max(glideMs / 1000.f, .001f);
+    sfWheel(ch);
+    tsf_channel_note_on(t, ch, key, vel / 127.f);
+}
+
+void Engine::instNoteOff(int ch, int key)
+{
+    if (hexMode_[ch].load(std::memory_order_relaxed)) { hexSynths_[ch].NoteOff(key); return; }
+    if (samplers_[ch].Loaded()) { samplers_[ch].NoteOff(key, sampleRate_); return; }
+    tsf* t = synth_[ch];
+    if (!t) return;
+    if (sfBase_[ch] >= 0 && key == sfLogical_[ch]) { // the glided note: stop the tsf note that sounds
+        tsf_channel_note_off(t, ch, sfBase_[ch]);
+        sfBase_[ch] = sfLogical_[ch] = -1;
+        return;
+    }
+    tsf_channel_note_off(t, ch, key);
+}
+
+void Engine::sfWheel(int ch)
+{
+    if (!synth_[ch]) return;
+    const float semis = std::clamp(userBend_[ch] + sfOff_[ch], -24.f, 24.f);
+    tsf_channel_set_pitchwheel(synth_[ch], ch, std::clamp(int(8192 + semis / 24.f * 8191.f), 0, 16383));
+}
+
+void Engine::sfGlide(int ch, int frames)
+{
+    if (sfOff_[ch] == sfTarget_[ch]) return;
+    const float step = sfRate_[ch] * frames / float(sampleRate_);
+    if (std::fabs(sfTarget_[ch] - sfOff_[ch]) <= step) sfOff_[ch] = sfTarget_[ch];
+    else sfOff_[ch] += sfTarget_[ch] > sfOff_[ch] ? step : -step;
+    sfWheel(ch);
+}
+
+void Engine::runNoteFx(int frames, const FxContext& ctx)
+{
+    for (int c = 0; c < kChannels; ++c) {
+        // which note effects are active (a change: everything on this channel stops cleanly)
+        int sig = 0;
+        for (const auto& fx : fx_[c])
+            if (fx->IsNoteFx()) sig = sig * 31 + (fx->bypass.load(std::memory_order_relaxed) ? 1 : 2) + int(size_t(fx.get()) & 1023) * 7;
+        if (sig != noteFxSig_[c]) {
+            noteFxSig_[c] = sig;
+            for (const auto& fx : fx_[c])
+                if (fx->IsNoteFx()) fx->NotesReset();
+            noteIn_[c].clear();
+            if (synth_[c]) tsf_channel_sounds_off_all(synth_[c], c);
+            samplers_[c].ReleaseAll(sampleRate_);
+            hexSynths_[c].ReleaseAll();
+            sfBase_[c] = sfLogical_[c] = -1;
+            sfOff_[c] = sfTarget_[c] = 0;
+            sfWheel(c);
+        }
+        bool active = false;
+        for (const auto& fx : fx_[c]) active |= fx->IsNoteFx() && !fx->bypass.load(std::memory_order_relaxed);
+        noteFxOn_[c] = active;
+        if (!active) { sfGlide(c, frames); continue; }
+        const NoteBuf* in = &noteIn_[c];
+        NoteBuf* bufs[2] = {&noteA_, &noteB_};
+        int k = 0;
+        for (const auto& fx : fx_[c]) {
+            if (!fx->IsNoteFx() || fx->bypass.load(std::memory_order_relaxed)) continue;
+            NoteBuf* out = bufs[k];
+            out->clear();
+            fx->Notes(*in, *out, frames, ctx);
+            in = out;
+            k ^= 1;
+        }
+        for (int i = 0; i < in->size(); ++i) {
+            const NoteEv& e = (*in)[i];
+            if (e.on) instNoteOn(c, e.key, e.vel, e.from, e.glideMs);
+            else instNoteOff(c, e.key);
+        }
+        noteIn_[c].clear();
+        sfGlide(c, frames);
+    }
 }
 
 /* ------------------------------------------------------------ events */
@@ -442,12 +553,20 @@ void Engine::apply(const Event& e)
         break;
     case Ev::CC:
         if (t && e.a != 0 && e.a != 32) tsf_channel_midi_control(t, ch, e.a, e.b); // bank select handled by the caller
+        if (e.a == 120 || e.a == 123) { // also the note effects (an arpeggio would keep going)
+            for (const auto& fx : fx_[ch])
+                if (fx->IsNoteFx()) fx->NotesReset();
+            noteIn_[ch].clear();
+            if (t) tsf_channel_sounds_off_all(t, ch);
+            sfBase_[ch] = sfLogical_[ch] = -1;
+        }
         if (e.a == 120) { samplers_[ch].Kill(); hexSynths_[ch].Kill(); }                  // all sound off
         if (e.a == 123) { samplers_[ch].ReleaseAll(sampleRate_); hexSynths_[ch].ReleaseAll(); } // all notes off
         if (e.a == 120 || e.a == 123) std::fill(std::begin(keys_[ch]), std::end(keys_[ch]), 0);
         break;
     case Ev::Bend:
-        if (t) tsf_channel_set_pitchwheel(t, ch, e.a);
+        userBend_[ch] = (e.a - 8192) / 8192.f * 2.f; // +-2 semitones within the +-24 wheel range
+        sfWheel(ch);
         hexSynths_[ch].SetBend((e.a - 8192) / 8192.f * 2.f); // +-2 semitones
         break;
     case Ev::Program:
@@ -459,6 +578,12 @@ void Engine::apply(const Event& e)
             if (synth_[c]) { tsf_channel_sounds_off_all(synth_[c], c); tsf_channel_set_sustain(synth_[c], c, 0); }
             samplers_[c].Kill();
             hexSynths_[c].Kill();
+            for (const auto& fx : fx_[c])
+                if (fx->IsNoteFx()) fx->NotesReset();
+            noteIn_[c].clear();
+            sfBase_[c] = sfLogical_[c] = -1;
+            sfOff_[c] = sfTarget_[c] = 0;
+            sfWheel(c);
             std::fill(std::begin(keys_[c]), std::end(keys_[c]), 0);
         }
         break;
@@ -475,18 +600,21 @@ void Engine::render(float* out, int frames)
         work_.swap(queue_);
     }
     std::lock_guard<std::mutex> lock(synthMutex_);
+    FxContext fxCtx;
+    fxCtx.block = ++block_;
+    fxCtx.rate = sampleRate_;
+    fxCtx.bpm = bpm_.load(std::memory_order_relaxed);
+    fxCtx.playing = playing_.load(std::memory_order_relaxed);
+    fxCtx.beat = seekTo_.load() >= 0 ? seekTo_.load() : position_.load(std::memory_order_relaxed);
     for (const Event& e : work_) apply(e);
     work_.clear();
     sequence(frames);
+    runNoteFx(frames, fxCtx); // notes of this block through the note effects, to the instruments
 
     bool anySolo = false;
     for (const Strip& s : strip) anySolo |= s.solo.load(std::memory_order_relaxed);
 
     const float decay = std::exp(-3.0f * frames / float(sampleRate_)); // ~ -26 dB/s meter fall
-    FxContext fxCtx;
-    fxCtx.block = ++block_;
-    fxCtx.rate = sampleRate_;
-    fxCtx.bpm = bpm_.load(std::memory_order_relaxed);
     int voices = 0;
     if (chBuf_.size() < size_t(frames) * 2) chBuf_.resize(size_t(frames) * 2);
 

@@ -99,12 +99,15 @@ public:
     // Insert effects per channel, run before the fader; chain kMasterFx runs on the master bus
     // before the master fader (UI thread). The UI thread is the only one that changes a chain,
     // so it may read chains without locking.
-    static constexpr int kMaxFx = 8;
+    static constexpr int kMaxFx = 12;
     int FxCount(int ch) const { return ch >= 0 && ch <= kMasterFx ? int(fx_[ch].size()) : 0; }
     Effect* Fx(int ch, int i) const { return i >= 0 && i < FxCount(ch) ? fx_[ch][i].get() : nullptr; }
-    Effect* AddFx(int ch, const std::string& type, int at = -1); // at = insert position (-1 = end); nullptr if full/unknown
+    // Note effects always come first in a chain (they feed the instrument); AddFx keeps them
+    // there and refuses them on the master. at = insert position (-1 = end of its section).
+    Effect* AddFx(int ch, const std::string& type, int at = -1); // nullptr if full / unknown / not allowed
     void RemoveFx(int ch, int i);
-    void MoveFx(int ch, int i, int delta);
+    bool MoveFx(int ch, int i, int delta); // only within its section (note / audio)
+    int NoteFxCount(int ch) const;
     void ClearFx(int ch);
     int FxRevision() const { return fxRev_; } // bumped on every chain change
 
@@ -162,8 +165,13 @@ private:
     void apply(const Event& e);
     void applyProgram(int ch, int bank, int program);
     void setupInstance(tsf* t, int ch);
-    void chNoteOn(int ch, int key, int vel);  // sampler or SoundFont, synthMutex_ held
+    void chNoteOn(int ch, int key, int vel);  // into the channel's note effects (or straight to the instrument), synthMutex_ held
     void chNoteOff(int ch, int key);
+    void instNoteOn(int ch, int key, int vel, int from = -1, float glideMs = 0); // the instrument itself
+    void instNoteOff(int ch, int key);
+    void runNoteFx(int frames, const FxContext& ctx); // once per block, after the sequencer
+    void sfGlide(int ch, int frames);                 // SoundFont glide: pitch wheel towards the target
+    void sfWheel(int ch);
 
     // synth (guarded by synthMutex_: audio thread while rendering, UI while swapping)
     std::mutex synthMutex_;
@@ -178,6 +186,13 @@ private:
     std::vector<std::unique_ptr<Effect>> fx_[kChannels + 1];     // + master; changed under synthMutex_
     int fxRev_ = 0;
     int nextSidechainId_ = 1;     // IDs are not reused while a song is open
+    // note effects (audio thread)
+    NoteBuf noteIn_[kChannels], noteA_, noteB_;
+    int noteFxSig_[kChannels] = {}; // active note effects last block (a change resets them, notes off)
+    bool noteFxOn_[kChannels] = {};
+    // SoundFont glide: one tsf note bent by the pitch wheel (range +-24 semitones)
+    int sfBase_[kChannels], sfLogical_[kChannels];
+    float sfOff_[kChannels] = {}, sfTarget_[kChannels] = {}, sfRate_[kChannels] = {}, userBend_[kChannels] = {};
     uint64_t block_ = 0;          // audio block counter (audio thread)
 
     // pending events

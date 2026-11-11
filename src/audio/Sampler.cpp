@@ -109,10 +109,21 @@ int Sampler::Active() const
     return n;
 }
 
-void Sampler::NoteOn(int key, float velocity, int outRate)
+void Sampler::NoteOn(int key, float velocity, int outRate, int from, float glideSec)
 {
     if (!sample_ || !params_ || outRate <= 0) return;
     const SampleData& s = *sample_;
+    outRate_ = outRate;
+    const int root = params_->root.load(std::memory_order_relaxed);
+    if (from >= 0) // legato glide: the voice playing `from` slides to `key`, no new start
+        for (Voice& x : voices_)
+            if (x.stage != Stage::Off && x.stage != Stage::Release && x.held && x.key == from) {
+                x.key = uint8_t(key);
+                x.target = float(key - root);
+                x.glide = std::fabs(x.target - x.pitch) / std::max(glideSec, .001f);
+                x.age = ++counter_;
+                return;
+            }
 
     // free voice, else steal the oldest releasing one, else the oldest
     Voice* v = nullptr;
@@ -132,7 +143,10 @@ void Sampler::NoteOn(int key, float velocity, int outRate)
     v->hi = std::min(last, std::max(v->lo + 1, std::floor(std::max(a, b) * last)));
     v->dir = params_->reverse.load(std::memory_order_relaxed) ? -1 : 1;
     v->pos = v->dir > 0 ? v->lo : v->hi;
-    v->step = std::pow(2.0, (key - params_->root.load(std::memory_order_relaxed)) / 12.0) * s.rate / outRate;
+    v->target = float(key - root);
+    v->pitch = from >= 0 ? float(from - root) : v->target; // a glide from a note no longer sounding starts at its pitch
+    v->glide = from >= 0 ? std::fabs(v->target - v->pitch) / std::max(glideSec, .001f) : 0;
+    v->step = std::pow(2.0, v->pitch / 12.0) * s.rate / outRate;
     v->key = uint8_t(key);
     v->held = true;
     v->gain = std::clamp(velocity, 0.f, 1.f);
@@ -183,6 +197,11 @@ void Sampler::Render(float* out, int frames)
     for (Voice& v : voices_) {
         if (v.stage == Stage::Off) continue;
         for (int i = 0; i < frames; ++i) {
+            if ((i & 15) == 0 && v.pitch != v.target) { // glide: move the pitch, every 16 frames
+                const float d = v.glide * 16.f / float(outRate_);
+                v.pitch = std::fabs(v.target - v.pitch) <= d ? v.target : v.pitch + (v.target > v.pitch ? d : -d);
+                v.step = std::pow(2.0, v.pitch / 12.0) * s.rate / outRate_;
+            }
             // end of the playable range
             if (v.dir > 0 ? v.pos > v.hi : v.pos < v.lo) { v.stage = Stage::Off; break; }
             // envelope

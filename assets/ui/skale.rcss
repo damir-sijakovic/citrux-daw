@@ -290,6 +290,7 @@ mixer { display: block; flex: 1 1 0; drag: drag; }
 .fxlist { flex: 1 1 0; overflow-y: auto; padding: 3dp 0;
 	font-family: "JetBrains Mono"; font-weight: normal; font-size: 13dp; color: #d9d9d9; }
 .ic-fx { border-color: #e2c46e; background-color: #3f3720; }
+.ic-note { border-color: #8fd0ff; background-color: #1d3140; }
 .fxrow .pn { width: 22dp; text-align: right; margin-right: 6dp; }
 .fxled { margin-right: 6dp; cursor: pointer; }
 #fx-opts { flex: 1 1 0; overflow-y: auto; padding: 6dp 8dp; }

@@ -46,6 +46,18 @@ It is built with plain `make`, with no CMake.
   - **Rev** (reverse), **Att** / **Rel** (attack / release), **Start** / **End** (trim, Shift+wheel = fine)
   - ←/→ (or the ▲▼ arrows) step to the previous / next WAV in the same folder
   The sampler reads 8/16/24/32-bit PCM and 32/64-bit float WAVs, mono or stereo.
+* **Note effects (MIDI effects).** A channel's chain starts with note effects, which change the
+  notes before they reach the instrument: your keys / MIDI / piano roll → **Note FX** → instrument
+  → **Audio FX** → mixer. They are listed in their own section of the Effects window (and are not
+  allowed on the master); the order is the processing order. What you record is what you play.
+  - **Arpeggiator**: Rate 1/4 … 1/32 (with triplets, tempo-synced; on the song's beat grid while it
+    plays), Pattern Up / Down / Up-Down / Down-Up / Random / As played / Chord, Octaves 1-4, Gate,
+    Swing, Velocity (as played or fixed), Latch (keeps playing after you let go)
+  - **Note Glide**: makes the channel monophonic and slides the pitch between notes; Time (ms) or
+    Sync, Mode Legato (only overlapping notes) or Always. Releasing the newest key slides back to
+    the one still held. HexWave and samples glide per voice; SoundFont channels glide with the
+    pitch wheel (up to +-24 semitones, larger jumps start the new note without a slide)
+  - Arpeggiator (Gate 100 %) followed by Note Glide (Legato) = a sliding, acid-style arpeggio
 * **Effects per channel.** The *Effects* window (F10) always shows the selected channel.
   The left column lists the available effects (click = add after the selected one), the middle is the
   channel's chain in processing order (▲▼ move, BYP / LED = bypass, × remove, up to 8), and the right

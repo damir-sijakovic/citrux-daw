@@ -44,7 +44,7 @@ public:
     HexSynth& operator=(const HexSynth&) = delete;
 
     void SetParams(const HexParams* p) { params_ = p; }
-    void NoteOn(int key, float velocity);
+    void NoteOn(int key, float velocity, int from = -1, float glideSec = 0); // from >= 0: glide (see NoteEv)
     void NoteOff(int key);
     void ReleaseAll();
     void Kill();
@@ -60,6 +60,7 @@ private:
         bool held = false;
         int stage = 0; // 0 off, 1 attack, 2 decay, 3 sustain, 4 release
         float env = 0, fenv = 0, vel = 1, ic1 = 0, ic2 = 0;
+        float pitch = 60, target = 60, glide = 0; // MIDI key (fractional); glide speed in semitones / s
         uint32_t age = 0;
     };
     void shape(float& reflect, float& peak, float& half, float& zero) const;
