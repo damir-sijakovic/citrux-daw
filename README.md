@@ -168,6 +168,13 @@ It is built with plain `make`, with no CMake.
     Tone blend of a 234 Hz low-pass and a ~1.06 kHz high-pass (the mid scoop around 500 Hz at
     noon). Tone, Level (0 dB = about bypass loudness), Dist, Mix. 4x oversampled. Presets:
     classic, crunch, hard rock, full distortion, scooped metal, bright lead, dark fuzz.
+  - **Wah Wah**: a dynamic wah like the classic digital touch-wah pedals. A resonant wah filter
+    (~300 Hz - 2.5 kHz; with Bass ~100 Hz - 1.2 kHz) swept by the playing: **Up** / **Down** (the
+    picking strength, Sens, opens it from the Manual position up or down, falling back at the
+    Decay speed), **Sharp** (much more resonance: synth-like), **Humanizer** (two formant filters
+    morphing from Vowel 1 to Vowel 2: talking "ya-ya" / "wow"), **Tempo** (auto-wah around Manual
+    at a note Rate of the song tempo, on the beat while playing) and **Pedal** (Manual is the
+    treadle: automate it). Mix, Level (about bypass loudness per mode at 0 dB). Presets.
   - **Guitar Chorus**: a 1960s photocell "vibe" pedal. A lamp driven by a slow oscillator lights
     four photocells that set four phase-shift stages, each with its own capacitor (15 nF, 220 nF,
     470 pF, 4.7 nF), so the notches sweep unevenly from the bass to the treble; the lamp's lag and

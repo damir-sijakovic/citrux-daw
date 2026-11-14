@@ -2097,6 +2097,154 @@ private:
     std::atomic<float> clip_{0};
 };
 
+/* ------------------------------------------------------------ wah wah */
+
+// A dynamic wah in the spirit of the classic digital touch-wah pedals: a resonant wah filter
+// (state-variable band-pass with some low-pass, as an inductor wah) swept by
+//   Up / Down / Sharp: an envelope follower (picking strength: Sens; fall-back speed: Decay) from
+//                      the Manual position up or down (Sharp: much more resonance),
+//   Humanizer:         two formant filters morphing from Vowel 1 to Vowel 2 with the picking,
+//   Tempo:             an automatic sweep around Manual at a note Rate of the song tempo,
+//   Pedal:             Manual is the treadle (automate it for a classic pedal wah).
+// Guitar range ~300 Hz .. 2.5 kHz; Bass: ~100 Hz .. 1.2 kHz.
+class WahWah : public Effect {
+public:
+    enum { kMode, kSens, kDecay, kManual, kVowel1, kVowel2, kRate, kBass, kMix, kLevel, kCount };
+    enum { Up, Down, Sharp, Humanizer, Tempo, Pedal };
+
+    const char* TypeId() const override { return "wah"; }
+    const char* Name() const override { return "Wah Wah"; }
+    const std::vector<ParamInfo>& Params() const override
+    {
+        using K = ParamInfo::Kind;
+        static const std::vector<ParamInfo> ps = {
+            {"Mode", K::Choice, 0, 5, 0, "", {"Up", "Down", "Sharp", "Humanizer", "Tempo", "Pedal"}},
+            {"Sens", K::Linear, 0, 100, 60, "%"},
+            {"Decay", K::Linear, 0, 100, 50, "%"},
+            {"Manual", K::Linear, 0, 100, 15, "%"},
+            {"Vowel 1", K::Choice, 0, 4, 0, "", {"a", "e", "i", "o", "u"}},
+            {"Vowel 2", K::Choice, 0, 4, 2, "", {"a", "e", "i", "o", "u"}},
+            {"Rate", K::Choice, 0, 5, 3, "", {"1/1", "1/2", "1/4", "1/8", "1/8 T", "1/16"}},
+            {"Bass", K::Toggle, 0, 1, 0},
+            {"Mix", K::Linear, 0, 100, 100, "%"},
+            {"Level", K::Linear, -12, 12, 0, "dB"},
+        };
+        return ps;
+    }
+
+    const std::vector<FxPreset>& Presets() const override
+    {
+        static const std::vector<FxPreset> pr = {
+            {"Touch wah up", {}},
+            {"Touch wah down", {{kMode, Down}, {kManual, 85}}},
+            {"Funk quack", {{kMode, Sharp}, {kSens, 70}, {kDecay, 30}, {kManual, 5}}},
+            {"Talking ya-ya", {{kMode, Humanizer}, {kVowel1, 3}, {kVowel2, 0}, {kSens, 65}}},
+            {"Talking wow", {{kMode, Humanizer}, {kVowel1, 4}, {kVowel2, 0}, {kDecay, 65}}},
+            {"Tempo 1/8", {{kMode, Tempo}, {kManual, 45}, {kSens, 80}}},
+            {"Tempo 1/16 sharp", {{kMode, Tempo}, {kRate, 5}, {kManual, 50}, {kSens, 70}}},
+            {"Half-cocked pedal", {{kMode, Pedal}, {kManual, 55}}},
+            {"Bass envelope", {{kBass, 1}, {kSens, 70}, {kManual, 10}}},
+        };
+        return pr;
+    }
+
+    void Prepare(int rate) override
+    {
+        rate_ = rate;
+        for (Chan& c : ch_) c = Chan{};
+        env_ = 0;
+        lfo_ = 0;
+    }
+
+    void Process(float* lr, int frames, const FxContext& ctx) override
+    {
+        const float fs = float(rate_);
+        const int mode = std::clamp(int(Get(kMode)), 0, 5);
+        const bool bass = Get(kBass) >= .5f;
+        const float lo = bass ? 100.f : 300.f, hi = bass ? 1200.f : 2500.f;
+        const float sens = Get(kSens) / 100.f, manual = Get(kManual) / 100.f;
+        const float sensGain = std::pow(10.f, (sens * 36 - 12) / 20); // Sens 60: a guitar pluck opens it ~60 %
+        const float release = .03f + 1.5f * std::pow(Get(kDecay) / 100.f, 2.f);
+        const float atk = 1 - std::exp(-1 / (.003f * fs)), rel = 1 - std::exp(-1 / (release * fs));
+        static constexpr float kBeats[6] = {4, 2, 1, .5f, 1.f / 3, .25f};
+        const float beats = kBeats[std::clamp(int(Get(kRate)), 0, 5)];
+        const float lfoInc = float(ctx.bpm) / 60.f / beats / fs;
+        const float q = mode == Sharp ? 14.f : 5.f;
+        // per-mode make-up: a wah high up cuts a guitar's strong lows (about bypass loudness at the defaults)
+        static constexpr float kMakeUpDb[6] = {7, 2, 8, 6, 2, -1};
+        const float mix = Get(kMix) / 100.f, level = std::pow(10.f, (Get(kLevel) + kMakeUpDb[mode]) / 20);
+        // formants (F1, F2) of a e i o u
+        static constexpr float kF1[5] = {800, 400, 280, 450, 325}, kF2[5] = {1250, 2000, 2300, 800, 700};
+        const int v1 = std::clamp(int(Get(kVowel1)), 0, 4), v2 = std::clamp(int(Get(kVowel2)), 0, 4);
+        float pos = 0;
+        for (int i = 0; i < frames; ++i) {
+            // envelope of the input (mono sum): fast attack, Decay release
+            const float x = std::fabs(lr[2 * i] + lr[2 * i + 1]) * .5f;
+            env_ += (x - env_) * (x > env_ ? atk : rel);
+            const float e = std::min(1.f, std::pow(env_ * sensGain, .7f));
+            switch (mode) {
+            case Up: case Sharp: case Humanizer: pos = manual + (1 - manual) * e; break;
+            case Down: pos = manual * (1 - e); break;
+            case Tempo: { // triangle around Manual, Sens = depth; on the beat while the song plays
+                if (ctx.playing) lfo_ = float(std::fmod((ctx.beat + double(i) * ctx.bpm / 60.0 / fs) / beats, 1.0));
+                else { lfo_ += lfoInc; if (lfo_ >= 1) lfo_ -= 1; }
+                const float tri = lfo_ < .5f ? 4 * lfo_ - 1 : 3 - 4 * lfo_;
+                pos = std::clamp(manual + tri * sens * .5f, 0.f, 1.f);
+                break;
+            }
+            default: pos = manual; break; // Pedal
+            }
+            for (int c = 0; c < 2; ++c) {
+                Chan& s = ch_[c];
+                const float in = lr[2 * i + c];
+                float y;
+                if (mode == Humanizer) { // two formants, morphing in log frequency
+                    const float f1 = kF1[v1] * std::pow(kF1[v2] / kF1[v1], pos), f2 = kF2[v1] * std::pow(kF2[v2] / kF2[v1], pos);
+                    y = 1.6f * s.f[0].band(in, f1, 6, fs) + 1.0f * s.f[1].band(in, f2, 8, fs);
+                } else {
+                    const float f = lo * std::pow(hi / lo, pos);
+                    float lpOut;
+                    const float bp = s.f[0].band(in, f, q, fs, &lpOut);
+                    y = bp * (mode == Sharp ? 2.2f : 2.6f) + lpOut * .25f; // resonant peak + a little of the lows
+                }
+                lr[2 * i + c] = in * (1 - mix) + y * mix * level;
+            }
+        }
+        shown_.store(mode == Humanizer ? -pos : lo * std::pow(hi / lo, pos), std::memory_order_relaxed);
+    }
+
+    std::string Status() const override
+    {
+        const float v = shown_.load(std::memory_order_relaxed);
+        char b[48];
+        if (v <= 0) std::snprintf(b, sizeof b, "vowel %3.0f %%", -v * 100);
+        else std::snprintf(b, sizeof b, "%4.0f Hz", v);
+        return b;
+    }
+
+private:
+    struct Svf { // state-variable filter (trapezoidal): normalised band-pass, low-pass
+        float ic1 = 0, ic2 = 0;
+        float band(float x, float f, float q, float fs, float* lpOut = nullptr)
+        {
+            const float g = std::tan(kPi * std::min(f, fs * .45f) / fs), k = 1 / q;
+            const float a1 = 1 / (1 + g * (g + k)), a2 = g * a1, a3 = g * a2;
+            const float v3 = x - ic2, v1 = a1 * ic1 + a2 * v3, v2 = ic2 + a2 * ic1 + a3 * v3;
+            ic1 = 2 * v1 - ic1;
+            ic2 = 2 * v2 - ic2;
+            if (lpOut) *lpOut = v2;
+            return k * v1; // unity at the centre
+        }
+    };
+    struct Chan {
+        Svf f[2];
+    };
+    int rate_ = 48000;
+    Chan ch_[2];
+    float env_ = 0, lfo_ = 0;
+    std::atomic<float> shown_{0};
+};
+
 /* ------------------------------------------------------------ guitar chorus */
 
 // A photocell "vibe" pedal (1960s style): a lamp, driven by a slow oscillator, lights four
@@ -2939,6 +3087,7 @@ const std::vector<EffectType>& EffectTypes()
         {"guitarreverb", "Guitar Reverb", "Late-60s amp spring reverb: 2-spring long tank, dwell, drip", &make<GuitarReverb>},
         {"overdrive2", "Yellow Overdrive", "Classic yellow overdrive: mid hump, asymmetric clipping, more drive", &make<YellowOverdrive>},
         {"distortion1", "Orange Distortion", "Classic orange hard-clipping distortion pedal: tone, level, dist", &make<OrangeDistortion>},
+        {"wah", "Wah Wah", "Touch / auto / talking wah: up, down, sharp, humanizer, tempo, pedal", &make<WahWah>},
         {"guitarchorus", "Guitar Chorus", "Photocell vibe pedal: 4 phase stages, lamp throb, chorus / vibrato", &make<GuitarChorus>},
     };
     return types;
