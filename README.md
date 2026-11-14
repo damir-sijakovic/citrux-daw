@@ -121,6 +121,32 @@ It is built with plain `make`, with no CMake.
     far, next door, mono and side checks, mid-range cube, laptop, flatscreen TV, HiFi living room.
     Songs from before the ear cues keep their sound (ear cues off). Put it last on the master while
     mixing on headphones, and switch it off for the export.
+  - **Sample Reducer**: a remake of TbT's "Sample Reducer" (2003) from its compiled code. Sample
+    rate knob (rate = knob² x the host rate, gliding to a new setting) and 7 modes: 1 smooth (the
+    reduced samples joined by a 4-point Hermite curve), 2 hold (sample and hold), 3 / 4 / 5 bit
+    modes (the curve read at the lowest bit of the sample count, its cube or square: glitchy
+    noise), 6 / 7 a short comb tied to the rate knob (feedback, or negative); Mix (dry / wet). The
+    header shows the current rate in Hz. Presets: off, telephone smooth, lo-fi hold 11 kHz, crunchy 4 kHz, glitch
+    bits, cube grit, comb echo, comb negative.
+  - **Preamp Warmth**: soft tube-style saturation (the Guitar Chorus's preamp on its own). Drive
+    rounds off loud peaks and lifts quiet parts while loud input keeps its level; Bias tilts the
+    curve for even harmonics (the warm "tube" side); Tone is a gentle high cut; Mix for parallel
+    saturation; Output. Runs 2x oversampled (no audible aliasing). Presets: warm, clean glow,
+    tube push, tape soft, crunch, parallel thick.
+  - **Green Overdrive**: the classic green mid-hump overdrive pedal, from its published circuit.
+    The clipping stage boosts only above ~720 Hz (bass stays tight and clean, the mids push
+    forward) by +21 to +41 dB, two diodes clip that boost softly and symmetrically, and the clean
+    input is added back (the attack stays). Drive (also rolls off the top as it rises), Tone (a
+    723 Hz low-pass with the highs brought back), Level (0 dB = about bypass loudness at Drive
+    50), Model 808 / 9 (the 9 slightly brighter and louder), Mix. The clipping runs 4x oversampled.
+    Presets: classic, edge of breakup, lead boost, thick lead, max drive, dark blues, bright 9.
+  - **Guitar Chorus**: a 1960s photocell "vibe" pedal. A lamp driven by a slow oscillator lights
+    four photocells that set four phase-shift stages, each with its own capacitor (15 nF, 220 nF,
+    470 pF, 4.7 nF), so the notches sweep unevenly from the bass to the treble; the lamp's lag and
+    the cells' fast-attack, slow-release response make the sweep throb. **Chorus** (dry + phased:
+    moving notches) or **Vibrato** (phased only: pitch wobble); Speed, Intensity, Lamp (how lazy
+    the throb is), Drive (preamp), Stereo phase (the original is mono), Mix, Volume; presets
+    (classic, slow swirl, fast throb, vibrato, wide stereo, driven, subtle shimmer).
   - **Stereoscope**: passes the audio unchanged and shows the stereo field (nanovg):
     **Goniometer** (Lissajous: mono is vertical, wide spreads out, out of phase lies flat),
     **Polar** (each sample at its stereo angle and level; red = out of phase) or **Panorama**

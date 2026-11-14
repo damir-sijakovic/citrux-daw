@@ -1193,6 +1193,539 @@ private:
     float shown_[kBands] = {};
 };
 
+/* ------------------------------------------------------------ 2x oversampling */
+
+// Runs a nonlinearity at twice the sample rate, so the harmonics it makes above the Nyquist
+// frequency are filtered out instead of folding back (aliasing): zero-stuffed input -> half-band
+// low-pass -> f() on both points -> half-band -> every second sample. 15 samples of latency;
+// DelayDry gives a dry signal the same delay (a parallel mix must not comb).
+struct Oversample2x {
+    static constexpr int kTaps = 31, kHist = 16, kHist2 = 32, kLatency = 15; // (31 - 1) / 2 at 2x = 15
+    static const float* Taps()
+    {
+        static const auto h = [] { // Blackman-windowed sinc at a quarter of the doubled rate
+            std::array<float, kTaps> t{};
+            for (int k = 0; k < kTaps; ++k) {
+                const double m = k - (kTaps - 1) / 2.0;
+                const double sinc = m == 0 ? .5 : std::sin(M_PI * m / 2) / (M_PI * m);
+                const double w = .42 - .5 * std::cos(2 * M_PI * k / (kTaps - 1)) + .08 * std::cos(4 * M_PI * k / (kTaps - 1));
+                t[size_t(k)] = float(sinc * w);
+            }
+            return t;
+        }();
+        return h.data();
+    }
+    template <class F> float Run(float x, F&& f) // f is called twice per sample, in order, at the doubled rate
+    {
+        const float* h = Taps();
+        up[pos] = x;
+        float u0 = 0, u1 = 0; // the two upsampled points (polyphase halves of the filter, gain 2)
+        for (int k = 0; k < kTaps / 2 + 1; ++k) {
+            const float v = up[(pos - k + kHist) % kHist];
+            if (2 * k < kTaps) u0 += h[2 * k] * v;
+            if (2 * k + 1 < kTaps) u1 += h[2 * k + 1] * v;
+        }
+        pos = (pos + 1) % kHist;
+        down[dpos] = f(2 * u0);
+        dpos = (dpos + 1) % kHist2;
+        down[dpos] = f(2 * u1);
+        dpos = (dpos + 1) % kHist2;
+        float y = 0;
+        for (int k = 0; k < kTaps; ++k) y += h[k] * down[(dpos - 1 - k + 2 * kHist2) % kHist2];
+        return y;
+    }
+    float DelayDry(float x)
+    {
+        const float d = dry[ddp];
+        dry[ddp] = x;
+        ddp = (ddp + 1) % kLatency;
+        return d;
+    }
+    float up[kHist] = {}, down[kHist2] = {}, dry[kLatency] = {};
+    int pos = 0, dpos = 0, ddp = 0;
+};
+
+/* ------------------------------------------------------------ sample reducer */
+
+// A remake of "Sample Reducer" (TbT, Beta v1.0, 2003), from its compiled code. A counter runs at
+// the reduced rate (knob^2 x the host rate; the rate glides to a new knob setting by 1/1024 of
+// the distance + 1 Hz per sample); each time it passes a whole number the input joins a 4-sample
+// history, and a 4-point Hermite curve is read at a position t that depends on the mode:
+//   1 the counter's fraction (smooth), 2 always 0 (sample and hold), 3 / 4 / 5 the lowest bit of
+//   n / n^3 / n^2 (jumps between neighbours: glitchy bit noise), 6 / 7 as 1, plus a 401-sample
+//   comb read 400 x knob ahead of the write position: the input is averaged with it, mode 6 feeds
+//   the output x 1.3 back, mode 7 writes input - 1.2 x output (its right channel takes the left
+//   input, as the original did).
+// Output clipped to +-0.9999, as the original.
+class SampleReducer : public Effect {
+public:
+    enum { kRate, kMode, kMix, kCount };
+
+    const char* TypeId() const override { return "samplereducer"; }
+    const char* Name() const override { return "Sample Reducer"; }
+    const std::vector<ParamInfo>& Params() const override
+    {
+        using K = ParamInfo::Kind;
+        static const std::vector<ParamInfo> ps = {
+            {"Sample rate", K::Linear, 0, 100, 100, "%"}, // the original knob: rate = knob^2 x host rate
+            {"Mode", K::Choice, 0, 6, 0, "",
+             {"1 Smooth", "2 Hold", "3 Odd / even", "4 Cube bits", "5 Square bits", "6 Comb feedback", "7 Comb negative"}},
+            {"Mix", K::Linear, 0, 100, 100, "%"}, // dry / wet (not in the original: 100 % = the original)
+        };
+        return ps;
+    }
+
+    const std::vector<FxPreset>& Presets() const override
+    {
+        static const std::vector<FxPreset> pr = {
+            {"Off (full rate)", {}},
+            {"Telephone smooth", {{kRate, 40.8f}}},          // ~8 kHz at 48 kHz
+            {"Lo-fi hold 11 kHz", {{kRate, 47.9f}, {kMode, 1}}},
+            {"Crunchy 4 kHz", {{kRate, 28.9f}, {kMode, 1}}},
+            {"Glitch bits", {{kRate, 35}, {kMode, 4}}},
+            {"Cube grit", {{kRate, 55}, {kMode, 3}}},
+            {"Comb echo", {{kRate, 60}, {kMode, 5}}},
+            {"Comb negative", {{kRate, 70}, {kMode, 6}}},
+        };
+        return pr;
+    }
+
+    void Prepare(int rate) override // the original's resume()
+    {
+        rate_ = rate;
+        const double a = Get(kRate) / 100.0;
+        counter_ = 0;
+        prevInt_ = -1;
+        cur_ = double(ftol(a * a * rate));
+        for (auto& h : hist_) h.fill(0.f);
+        for (auto& b : buf_) b.fill(0.f);
+        w_ = 0;
+        for (auto& d : dry_) d[0] = d[1] = 0;
+    }
+
+    void Process(float* lr, int frames, const FxContext&) override
+    {
+        const double fs = rate_;
+        const double a = Get(kRate) / 100.0;
+        const long long target = ftol(a * a * fs);
+        const int mode = int(Get(kMode));
+        const bool full = target == ftol(fs) && mode <= 5;
+        const float mix = Get(kMix) / 100.f;
+        for (int i = 0; i < frames; ++i) {
+            float x[2] = {lr[2 * i] - 1e-10f, lr[2 * i + 1] - 1e-10f};
+            if (mode >= 5) { // comb: average with the buffer, 400 x knob ahead of the write position
+                const int d = int(ftol(a * -400.0));
+                const int r = (w_ - d) % 400;
+                for (int c = 0; c < 2; ++c) x[c] = std::clamp((buf_[c][size_t(r)] + x[c]) * .5f, -1.f, 1.f);
+            }
+            bool fresh = true; // a new sample enters the history
+            if (full) counter_ = 0;
+            else {
+                counter_ += cur_ / fs + 1e-10;
+                fresh = ftol(counter_) != ftol(prevInt_);
+            }
+            if (fresh) {
+                const long long n = ftol(counter_);
+                prevInt_ = double(n);
+                if (prevInt_ == counter_) counter_ = 0;
+                for (int c = 0; c < 2; ++c) {
+                    auto& h = hist_[c];
+                    h[0] = h[1]; h[1] = h[2]; h[2] = h[3]; h[3] = x[c];
+                }
+            }
+            // the rate glides to the knob
+            if (ftol(cur_) != target) {
+                if (ftol(cur_) < target) cur_ += (double(target) - cur_) * (1.0 / 1024) + 1;
+                if (ftol(cur_) > target) cur_ -= (cur_ - double(target)) * (1.0 / 1024) + 1;
+            }
+            float t = 0;
+            switch (mode) {
+            case 1: t = float(prevInt_ - double(ftol(prevInt_))); break; // 0: hold
+            case 2: t = float(ftol(counter_) & 1); break;
+            case 3: t = float(ftol(counter_ * counter_ * counter_) & 1); break;
+            case 4: t = float(ftol(counter_ * counter_) & 1); break;
+            default: t = float(counter_ - double(ftol(counter_))); break; // 1, 6, 7
+            }
+            float y[2];
+            for (int c = 0; c < 2; ++c) { // 4-point Hermite
+                const auto& h = hist_[c];
+                const float cc = (h[2] - h[0]) * .5f, v = h[1] - h[2], w = cc + v;
+                const float aa = w + v + (h[3] - h[1]) * .5f, b = w + aa;
+                y[c] = std::clamp(((aa * t - b) * t + cc) * t + h[1] + 1e-10f, -.9999f, .9999f);
+            }
+            if (mode >= 5) {
+                if (mode == 5)
+                    for (int c = 0; c < 2; ++c) buf_[c][size_t(w_)] = y[c] * 1.3f + 1e-10f;
+                else
+                    for (int c = 0; c < 2; ++c) buf_[c][size_t(w_)] = std::clamp(x[0] - 1.2f * y[c] + 1e-10f, -1.f, 1.f);
+                if (++w_ > 400) w_ = 0;
+            }
+            for (int c = 0; c < 2; ++c) { // the dry signal 2 samples later, as the reducer at full rate
+                const float dry = dry_[c][1];
+                dry_[c][1] = dry_[c][0];
+                dry_[c][0] = lr[2 * i + c];
+                lr[2 * i + c] = dry * (1 - mix) + y[c] * mix;
+            }
+        }
+        shown_.store(float(ftol(cur_)), std::memory_order_relaxed);
+    }
+
+    std::string Status() const override
+    {
+        char b[48];
+        std::snprintf(b, sizeof b, "%.0f Hz", shown_.load(std::memory_order_relaxed));
+        return b;
+    }
+
+private:
+    // the original's float -> integer: truncation through a 64-bit integer (its low 32 bits used
+    // for the bit modes; a value beyond the 64-bit range gives the "integer indefinite" 0)
+    static long long ftol(double v)
+    {
+        if (!(std::fabs(v) < 9.2e18)) return 0; // x87 indefinite: 0x8000000000000000, low bits 0
+        return (long long)v;
+    }
+    int rate_ = 48000;
+    double counter_ = 0, prevInt_ = -1, cur_ = 0;
+    std::array<float, 4> hist_[2]{};
+    std::array<float, 401> buf_[2]{};
+    int w_ = 0;
+    float dry_[2][2] = {};
+    std::atomic<float> shown_{0};
+};
+
+/* ------------------------------------------------------------ preamp warmth */
+
+// The Guitar Chorus's preamp as an effect of its own: a soft tanh saturation whose output is
+// scaled back by the square root of the drive, so loud input keeps its level while quiet input
+// gets a little lift and loud peaks round off. Bias shifts the curve off centre for even
+// harmonics (the "tube" side), a DC blocker removes the offset that adds; Tone is a gentle high
+// cut after the saturation.
+class PreampWarmth : public Effect {
+public:
+    enum { kDrive, kBias, kTone, kMix, kOutput, kCount };
+
+    const char* TypeId() const override { return "preamp"; }
+    const char* Name() const override { return "Preamp Warmth"; }
+    const std::vector<ParamInfo>& Params() const override
+    {
+        using K = ParamInfo::Kind;
+        static const std::vector<ParamInfo> ps = {
+            {"Drive", K::Linear, 0, 100, 30, "%"},
+            {"Bias", K::Linear, 0, 100, 20, "%"},
+            {"Tone", K::Log, 2000, 20000, 12000, "Hz"},
+            {"Mix", K::Linear, 0, 100, 100, "%"},
+            {"Output", K::Linear, -12, 12, 0, "dB"},
+        };
+        return ps;
+    }
+
+    const std::vector<FxPreset>& Presets() const override
+    {
+        static const std::vector<FxPreset> pr = {
+            {"Warm", {}},
+            {"Clean glow", {{kDrive, 12}, {kBias, 10}, {kTone, 16000}}},
+            {"Tube push", {{kDrive, 55}, {kBias, 45}, {kTone, 9000}}},
+            {"Tape soft", {{kDrive, 40}, {kBias, 5}, {kTone, 7000}}},
+            {"Crunch", {{kDrive, 90}, {kBias, 35}, {kTone, 6000}, {kOutput, -2}}},
+            {"Parallel thick", {{kDrive, 80}, {kBias, 30}, {kMix, 40}}},
+        };
+        return pr;
+    }
+
+    void Prepare(int rate) override
+    {
+        rate_ = rate;
+        for (Chan& c : ch_) c = Chan{};
+    }
+
+    void Process(float* lr, int frames, const FxContext&) override
+    {
+        const float fs = float(rate_);
+        const float g = 1 + 3 * Get(kDrive) / 100.f; // as the Guitar Chorus's Drive
+        // bias: up to a quarter of full scale; the offset flattens the curve's slope, which the
+        // output makes up (so Bias changes the colour, not the level)
+        const float b = Get(kBias) / 100.f * .25f, offset = std::tanh(g * b);
+        const float slope = 1 - offset * offset; // sech^2 at the bias point
+        const float outG = 1 / std::sqrt(g * slope); // half of the slope made up: at real levels the curve already bends
+        const float tone = 1 - std::exp(-2 * kPi * Get(kTone) / fs); // one-pole low-pass
+        const float dc = 1 - 2 * kPi * 10 / fs;                      // DC blocker at ~10 Hz
+        const float mix = Get(kMix) / 100.f, out = std::pow(10.f, Get(kOutput) / 20);
+        float peak = 0;
+        auto shape = [&](float v) { return (std::tanh(g * (v + b)) - offset) * outG; };
+        for (int i = 0; i < frames; ++i)
+            for (int c = 0; c < 2; ++c) {
+                Chan& s = ch_[c];
+                const float x = lr[2 * i + c];
+                float y = s.os.Run(x, shape); // 2x oversampled (no aliasing)
+                const float dry = s.os.DelayDry(x);
+                const float hp = y - s.dcX + dc * s.dcY; // remove the bias offset
+                s.dcX = y;
+                s.dcY = hp;
+                s.lp += (hp - s.lp) * tone;
+                y = s.lp;
+                peak = std::max(peak, std::fabs(g * (x + b)));
+                lr[2 * i + c] = (dry * (1 - mix) + y * mix) * out;
+            }
+        drive_.store(std::tanh(peak), std::memory_order_relaxed);
+    }
+
+    std::string Status() const override
+    {
+        char b[48];
+        std::snprintf(b, sizeof b, "saturation %3.0f %%", drive_.load(std::memory_order_relaxed) * 100);
+        return b;
+    }
+
+private:
+    struct Chan {
+        float dcX = 0, dcY = 0, lp = 0;
+        Oversample2x os;
+    };
+    int rate_ = 48000;
+    Chan ch_[2];
+    std::atomic<float> drive_{0};
+};
+
+/* ------------------------------------------------------------ green overdrive */
+
+// The classic green overdrive pedal (1979), from its published circuit. The clipping stage is a
+// non-inverting op-amp: gain 1 + (51 k + Drive pot) / 4.7 k, but the 4.7 k sits in series with
+// 0.047 uF, so only frequencies above ~720 Hz get that gain (bass passes at unity: tight lows,
+// the mid hump), and 51 pF across the drive pot rolls the top off more the higher the drive. Two
+// diodes in the feedback loop clip the boosted part softly; the op-amp puts out the clean input
+// plus that clipped part, which keeps the attack. Then the tone stage (a fixed 723 Hz low-pass,
+// the Tone pot brings the highs back) and the output's own high-frequency roll-off. The 808 and
+// the 9 differ in the output stage: the 9 is a little brighter and louder.
+class GreenOverdrive : public Effect {
+public:
+    enum { kDrive, kTone, kLevel, kModel, kMix, kCount };
+
+    const char* TypeId() const override { return "overdrive"; }
+    const char* Name() const override { return "Green Overdrive"; }
+    const std::vector<ParamInfo>& Params() const override
+    {
+        using K = ParamInfo::Kind;
+        static const std::vector<ParamInfo> ps = {
+            {"Drive", K::Linear, 0, 100, 50, "%"},
+            {"Tone", K::Linear, 0, 100, 50, "%"},
+            {"Level", K::Linear, -24, 12, 0, "dB"},
+            {"Model", K::Choice, 0, 1, 0, "", {"808", "9"}},
+            {"Mix", K::Linear, 0, 100, 100, "%"},
+        };
+        return ps;
+    }
+
+    const std::vector<FxPreset>& Presets() const override
+    {
+        static const std::vector<FxPreset> pr = {
+            {"Classic", {}},
+            {"Edge of breakup", {{kDrive, 15}, {kTone, 55}}},
+            {"Lead boost", {{kDrive, 8}, {kTone, 65}, {kLevel, 6}}},
+            {"Thick lead", {{kDrive, 75}, {kTone, 45}}},
+            {"Max drive", {{kDrive, 100}, {kTone, 50}, {kLevel, -2}}},
+            {"Dark blues", {{kDrive, 40}, {kTone, 25}}},
+            {"Bright 9", {{kModel, 1}, {kDrive, 55}, {kTone, 65}}},
+        };
+        return pr;
+    }
+
+    void Prepare(int rate) override
+    {
+        rate_ = rate;
+        for (Chan& c : ch_) c = Chan{};
+    }
+
+    void Process(float* lr, int frames, const FxContext&) override
+    {
+        const float fs = float(rate_), fs4 = 4 * fs; // the clipping stage runs 4x oversampled (its gain reaches 41 dB)
+        const float drive = Get(kDrive) / 100.f, tone = Get(kTone) / 100.f;
+        const bool nine = Get(kModel) >= .5f;
+        const float rDrive = 500e3f * drive * drive; // 500 k audio-taper pot
+        const float gain = (51e3f + rDrive) / 4.7e3f; // of the part above the mid-hump corner
+        auto onePole = [](float hz, float rate) { return 1 - std::exp(-2 * kPi * std::min(hz, rate * .45f) / rate); };
+        const float hpC = onePole(1 / (2 * kPi * 4.7e3f * .047e-6f), fs4);  // ~720 Hz
+        const float lpC = onePole(1 / (2 * kPi * (51e3f + rDrive) * 51e-12f), fs4); // 61 kHz .. 5.6 kHz
+        const float toneLp = onePole(1 / (2 * kPi * 1e3f * .22e-6f), fs);     // ~723 Hz, then the Tone pot
+        const float outLp = onePole(nine ? 9500.f : 8000.f, fs);
+        const float dcC = 1 - 2 * kPi * 15 / fs;
+        const float level = std::pow(10.f, (Get(kLevel) + (nine ? 1.f : 0.f)) / 20) * kTrim;
+        const float mix = Get(kMix) / 100.f;
+        float peak = 0;
+        for (int i = 0; i < frames; ++i)
+            for (int c = 0; c < 2; ++c) {
+                Chan& s = ch_[c];
+                const float x = lr[2 * i + c];
+                auto stage = [&](float v) { // the clipping stage at 4x the rate, in volts
+                    v *= kVolts;
+                    s.hp += (v - s.hp) * hpC;               // what the 4.7 k + 0.047 uF leg passes
+                    float b = (v - s.hp) * gain;
+                    s.lp += (b - s.lp) * lpC;               // 51 pF across the drive pot
+                    b = s.lp;
+                    peak = std::max(peak, std::fabs(b));
+                    return (v + diode(b)) / kVolts;         // clean input + the clipped boost
+                };
+                float y = s.os.Run(x, [&](float v) { return s.os2.Run(v, stage); }); // 2x, and 2x again inside
+                // the dry path waits as long: 15 samples + 15 at the doubled rate = 22.5 samples
+                s.dry[s.dp] = x;
+                const float dry = .5f * (s.dry[(s.dp + 1) % kDry] + s.dry[(s.dp + 2) % kDry]);
+                s.dp = (s.dp + 1) % kDry;
+                s.tl += (y - s.tl) * toneLp;                // tone: dark low-pass, the pot brings the highs back
+                y = s.tl + tone * (y - s.tl) * .9f;
+                s.ol += (y - s.ol) * outLp;                 // output stage roll-off
+                const float hp = s.ol - s.dcX + dcC * s.dcY; // output coupling (no DC)
+                s.dcX = s.ol;
+                s.dcY = hp;
+                lr[2 * i + c] = (dry * (1 - mix) + hp * level * mix);
+            }
+        clip_.store(std::min(peak / kDiode, 9.99f), std::memory_order_relaxed);
+    }
+
+    std::string Status() const override
+    {
+        const float c = clip_.load(std::memory_order_relaxed);
+        char b[48];
+        std::snprintf(b, sizeof b, c > 1 ? "clipping x%.1f" : "clean", c);
+        return b;
+    }
+
+private:
+    static constexpr float kVolts = .8f;  // full scale = 0.8 V (a guitar at -18 dBFS is ~100 mV)
+    static constexpr float kDiode = .55f; // silicon diode knee
+    static constexpr float kTrim = .22f;  // Level 0 dB: about as loud as bypass at Drive 50
+    static float diode(float v) // two diodes, anti-parallel: soft, limits near the knee
+    {
+        const float a = std::fabs(v) / kDiode;
+        return v / std::pow(1 + std::pow(a, 2.5f), 1 / 2.5f);
+    }
+    static constexpr int kDry = 24;
+    struct Chan {
+        float hp = 0, lp = 0, tl = 0, ol = 0, dcX = 0, dcY = 0;
+        Oversample2x os, os2;
+        float dry[kDry] = {};
+        int dp = 0;
+    };
+    int rate_ = 48000;
+    Chan ch_[2];
+    std::atomic<float> clip_{0};
+};
+
+/* ------------------------------------------------------------ guitar chorus */
+
+// A photocell "vibe" pedal (1960s style): a lamp, driven by a slow oscillator, lights four
+// photocells that set four first-order phase-shift stages. Each stage has its own capacitor
+// (15 nF, 220 nF, 470 pF, 4.7 nF), so their sweeps sit in very different ranges and the notches
+// fall unevenly; the lamp's warm-up lag and the cells' fast-attack / slow-release response make
+// the sweep throb instead of following a sine. Chorus mixes the dry sound with the phased one
+// (moving notches), Vibrato is the phased sound only (a pitch wobble).
+class GuitarChorus : public Effect {
+public:
+    enum { kSpeed, kIntensity, kMode, kLamp, kDrive, kStereo, kMix, kVolume, kCount };
+
+    const char* TypeId() const override { return "guitarchorus"; }
+    const char* Name() const override { return "Guitar Chorus"; }
+    const std::vector<ParamInfo>& Params() const override
+    {
+        using K = ParamInfo::Kind;
+        static const std::vector<ParamInfo> ps = {
+            {"Speed", K::Log, .3f, 12, 2, "Hz"},
+            {"Intensity", K::Linear, 0, 100, 70, "%"},
+            {"Mode", K::Choice, 0, 1, 0, "", {"Chorus", "Vibrato"}},
+            {"Lamp", K::Linear, 0, 100, 50, "%"},
+            {"Drive", K::Linear, 0, 100, 15, "%"},
+            {"Stereo phase", K::Linear, 0, 180, 0, "deg"},
+            {"Mix", K::Linear, 0, 100, 50, "%", {}, kMode}, // chorus only
+            {"Volume", K::Linear, -12, 12, 0, "dB"},
+        };
+        return ps;
+    }
+
+    const std::vector<FxPreset>& Presets() const override
+    {
+        static const std::vector<FxPreset> pr = {
+            {"Classic", {}},
+            {"Slow swirl", {{kSpeed, .6f}, {kIntensity, 85}, {kLamp, 70}}},
+            {"Fast throb", {{kSpeed, 7}, {kIntensity, 60}, {kLamp, 30}}},
+            {"Vibrato", {{kMode, 1}, {kSpeed, 5}, {kIntensity, 55}}},
+            {"Wide stereo", {{kStereo, 90}, {kSpeed, 1.5f}, {kIntensity, 75}}},
+            {"Driven", {{kDrive, 70}, {kSpeed, 3}, {kVolume, -3}}},
+            {"Subtle shimmer", {{kSpeed, 1}, {kIntensity, 35}, {kMix, 40}}},
+        };
+        return pr;
+    }
+
+    void Prepare(int rate) override
+    {
+        rate_ = rate;
+        phase_ = 0;
+        for (Chan& c : ch_) c = Chan{};
+    }
+
+    void Process(float* lr, int frames, const FxContext&) override
+    {
+        const float fs = float(rate_);
+        const float inc = Get(kSpeed) / fs, intensity = Get(kIntensity) / 100.f, lamp = Get(kLamp) / 100.f;
+        const bool vibrato = Get(kMode) >= .5f;
+        const float g = 1 + 3 * Get(kDrive) / 100.f;
+        const float offset = Get(kStereo) / 360.f, mix = Get(kMix) / 100.f;
+        const float vol = std::pow(10.f, Get(kVolume) / 20), outG = 1 / std::sqrt(g);
+        // chorus: dry + phased in equal parts loses ~6 dB on average: make most of it up (the
+        // in-phase frequencies already add up to +6 dB, so not all of it)
+        const float makeUp = std::pow(1 - 2 * mix * (1 - mix), -.75f);
+        // lamp filament: 5..65 ms thermal lag; photocell: ~3 ms brighter, 20..170 ms darker
+        auto coef = [fs](float sec) { return 1 - std::exp(-1 / (sec * fs)); };
+        const float kLampC = coef(.005f + .06f * lamp), kUp = coef(.003f), kDown = coef(.02f + .15f * lamp);
+        // photocell resistance: 4 k (lit) .. 200 k (dark), the sweep around the middle by intensity
+        static constexpr float kCaps[4] = {15e-9f, 220e-9f, 470e-12f, 4.7e-9f};
+        static constexpr float kCell[4] = {1.f, 1.06f, .94f, 1.1f}; // no two photocells are alike
+        const float logMid = std::log(std::sqrt(4e3f * 200e3f)), logSpan = std::log(200e3f / 4e3f);
+        for (int i = 0; i < frames; ++i) {
+            phase_ += inc;
+            if (phase_ >= 1) phase_ -= 1;
+            for (int c = 0; c < 2; ++c) {
+                Chan& s = ch_[c];
+                float ph = phase_ + (c ? offset : 0.f);
+                if (ph >= 1) ph -= 1;
+                const float drive = .5f + .5f * std::sin(2 * kPi * ph);
+                s.lamp += (drive - s.lamp) * kLampC;
+                const float light = std::pow(std::max(s.lamp, 0.f), 1.6f); // light rises faster than the lamp's drive
+                s.cell += (light - s.cell) * (light > s.cell ? kUp : kDown);
+                const float logR = logMid + intensity * (.5f - s.cell) * logSpan;
+                const float dry = std::tanh(g * lr[2 * i + c]) * outG; // preamp: warm when driven, level kept for loud input
+                float x = dry;
+                for (int k = 0; k < 4; ++k) { // first-order all-pass per stage
+                    const float R = std::exp(logR) * kCell[k];
+                    const float f = std::clamp(1 / (2 * kPi * R * kCaps[k]), 5.f, fs * .45f);
+                    const float t = std::tan(kPi * f / fs), a = (t - 1) / (t + 1);
+                    const float y = a * x + s.x1[k] - a * s.y1[k];
+                    s.x1[k] = x;
+                    s.y1[k] = y;
+                    x = y;
+                }
+                lr[2 * i + c] = (vibrato ? x : (dry * (1 - mix) + x * mix) * makeUp) * vol;
+            }
+        }
+        lampShown_.store(ch_[0].cell, std::memory_order_relaxed);
+    }
+
+    std::string Status() const override
+    {
+        char b[48];
+        std::snprintf(b, sizeof b, "lamp %3.0f %%", lampShown_.load(std::memory_order_relaxed) * 100);
+        return b;
+    }
+
+private:
+    struct Chan {
+        float lamp = .5f, cell = .5f;
+        float x1[4] = {}, y1[4] = {};
+    };
+    int rate_ = 48000;
+    float phase_ = 0;
+    Chan ch_[2];
+    std::atomic<float> lampShown_{0};
+};
+
 /* ------------------------------------------------------------ binaural room */
 
 // Two virtual loudspeakers in a room, heard over headphones. Every path from a speaker to an
@@ -1912,6 +2445,10 @@ const std::vector<EffectType>& EffectTypes()
         {"glide", "Note Glide", "Note effect: mono, pitch slides between notes", &make<NoteGlide>},
         {"geq", "Graphic EQ", "10-band graphic equalizer, 31 Hz - 16 kHz, +-12 dB", &make<GraphicEq>},
         {"binaural", "Binaural Room", "Loudspeakers in a room over headphones (head model, reflections)", &make<BinauralRoom>},
+        {"samplereducer", "Sample Reducer", "Lo-fi sample rate reducer (remake of TbT Sample Reducer): 7 modes", &make<SampleReducer>},
+        {"preamp", "Preamp Warmth", "Soft tube-style saturation: drive, bias (even harmonics), tone", &make<PreampWarmth>},
+        {"overdrive", "Green Overdrive", "Mid-hump overdrive (classic green pedal): drive, tone, level", &make<GreenOverdrive>},
+        {"guitarchorus", "Guitar Chorus", "Photocell vibe pedal: 4 phase stages, lamp throb, chorus / vibrato", &make<GuitarChorus>},
     };
     return types;
 }

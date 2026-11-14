@@ -429,7 +429,15 @@ void setFxParams(Effect* fx, const std::map<std::string, std::string>& opts)
             v = -1;
             for (size_t k = 0; k < p.choices.size(); ++k)
                 if (squash(p.choices[k]) == squash(val)) v = float(k);
-            if (v < 0) v = float(toInt(val, p.name));
+            for (size_t k = 0; k < p.choices.size() && v < 0; ++k) // labels like "1 Smooth": "1" means that one
+                if (std::string(p.choices[k]).rfind(val + " ", 0) == 0) v = float(k);
+            if (v < 0) {
+                std::string list;
+                for (const char* ch : p.choices) list += std::string(list.empty() ? "" : ", ") + ch;
+                const bool numbered = !p.choices.empty() && std::isdigit(static_cast<unsigned char>(p.choices[0][0]));
+                if (numbered) fail(std::string(p.name) + " must be one of: " + list);
+                v = float(toInt(val, p.name));
+            }
         } else if (p.kind == ParamInfo::Kind::Toggle) v = toBool(val) ? 1.f : 0.f;
         else v = float(toNum(val, p.name));
         if (v < p.min || v > p.max) fail(std::string(p.name) + " must be " + num(p.min) + ".." + num(p.max) + (*p.unit ? std::string(" ") + p.unit : ""));
