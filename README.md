@@ -155,6 +155,12 @@ It is built with plain `make`, with no CMake.
     ramp (Ramp time); the three rates are adjustable (estimates: 0.25 / 1.2 / 5.5 Hz). Extras with
     the original as their default: Depth, Feedback (+ jet / - hollow), Mix (100 % = vibrato),
     Stereo phase. Presets: medium / slow / fast (original), vibrato, jet, hollow, subtle, wide.
+  - **Orange Distortion**: the classic orange hard-clipping distortion pedal (1978), from its
+    published circuit: a transistor booster (~+35 dB), an op-amp stage with gain 1 + Dist / 4.7 k
+    above ~72 Hz, a 7.2 kHz low-pass into two silicon diodes to ground (hard clipping), and the
+    Tone blend of a 234 Hz low-pass and a ~1.06 kHz high-pass (the mid scoop around 500 Hz at
+    noon). Tone, Level (0 dB = about bypass loudness), Dist, Mix. 4x oversampled. Presets:
+    classic, crunch, hard rock, full distortion, scooped metal, bright lead, dark fuzz.
   - **Guitar Chorus**: a 1960s photocell "vibe" pedal. A lamp driven by a slow oscillator lights
     four photocells that set four phase-shift stages, each with its own capacitor (15 nF, 220 nF,
     470 pF, 4.7 nF), so the notches sweep unevenly from the bass to the treble; the lamp's lag and

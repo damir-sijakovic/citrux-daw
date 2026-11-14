@@ -1855,6 +1855,129 @@ private:
     float lpIn_ = 0, hpIn_ = 0, rec_[2] = {};
 };
 
+/* ------------------------------------------------------------ orange distortion */
+
+// The classic orange distortion pedal (1978), from its published circuit: a transistor booster
+// (two ~33 Hz high-passes, ~+35 dB, limited by the 9 V supply), an op-amp stage with gain
+// 1 + Dist (100 k) / 4.7 k above ~72 Hz (4.7 k + 0.47 uF; the bass stays at unity) and a top
+// roll-off that drops as the gain rises, then a 2.2 k / 0.01 uF low-pass (7.2 kHz) into two
+// silicon diodes to ground: hard clipping (a much sharper knee than a feedback-loop clipper).
+// Tone blends a 234 Hz low-pass and a ~1.06 kHz high-pass: the mid scoop around 500 Hz at noon.
+class OrangeDistortion : public Effect {
+public:
+    enum { kTone, kLevel, kDist, kMix, kCount };
+
+    const char* TypeId() const override { return "distortion1"; }
+    const char* Name() const override { return "Orange Distortion"; }
+    const std::vector<ParamInfo>& Params() const override
+    {
+        using K = ParamInfo::Kind;
+        static const std::vector<ParamInfo> ps = {
+            {"Tone", K::Linear, 0, 100, 50, "%"},
+            {"Level", K::Linear, -24, 12, 0, "dB"},
+            {"Dist", K::Linear, 0, 100, 50, "%"},
+            {"Mix", K::Linear, 0, 100, 100, "%"},
+        };
+        return ps;
+    }
+
+    const std::vector<FxPreset>& Presets() const override
+    {
+        static const std::vector<FxPreset> pr = {
+            {"Classic", {}},
+            {"Crunch", {{kDist, 20}, {kTone, 55}}},
+            {"Hard rock", {{kDist, 70}, {kTone, 60}}},
+            {"Full distortion", {{kDist, 100}, {kTone, 50}, {kLevel, -1}}},
+            {"Scooped metal", {{kDist, 90}, {kTone, 45}}},
+            {"Bright lead", {{kDist, 65}, {kTone, 80}}},
+            {"Dark fuzz", {{kDist, 85}, {kTone, 15}}},
+        };
+        return pr;
+    }
+
+    void Prepare(int rate) override
+    {
+        rate_ = rate;
+        for (Chan& c : ch_) c = Chan{};
+    }
+
+    void Process(float* lr, int frames, const FxContext&) override
+    {
+        const float fs = float(rate_), fs4 = 4 * fs; // the clipping runs 4x oversampled
+        const float dist = Get(kDist) / 100.f, tone = Get(kTone) / 100.f;
+        const float rDist = 100e3f * dist * dist; // 100 k audio-taper pot
+        const float opGain = rDist / 4.7e3f;     // of the part above the 72 Hz corner
+        auto onePole = [](float hz, float rate) { return 1 - std::exp(-2 * kPi * std::min(hz, rate * .45f) / rate); };
+        const float hpIn = onePole(33, fs4);
+        const float hpOp = onePole(1 / (2 * kPi * 4.7e3f * .47e-6f), fs4);            // ~72 Hz
+        const float lpOp = onePole(1 / (2 * kPi * std::max(rDist, 1e3f) * 100e-12f), fs4); // feedback capacitor
+        const float lpClip = onePole(1 / (2 * kPi * 2.2e3f * .01e-6f), fs4);          // ~7.2 kHz
+        const float lpTone = onePole(1 / (2 * kPi * 6.8e3f * .1e-6f), fs);            // 234 Hz
+        const float hpTone = onePole(1 / (2 * kPi * 6.8e3f * .022e-6f), fs);          // ~1.06 kHz
+        const float dcC = 1 - 2 * kPi * 15 / fs;
+        const float level = std::pow(10.f, Get(kLevel) / 20) * kTrim;
+        const float mix = Get(kMix) / 100.f;
+        float peak = 0;
+        for (int i = 0; i < frames; ++i)
+            for (int c = 0; c < 2; ++c) {
+                Chan& s = ch_[c];
+                const float x = lr[2 * i + c];
+                auto stage = [&](float v) { // volts, at 4x the rate
+                    v *= kVolts;
+                    s.h1 += (v - s.h1) * hpIn;  // the booster's two high-passes
+                    const float a = v - s.h1;
+                    s.h2 += (a - s.h2) * hpIn;
+                    const float boost = 4.f * std::tanh((a - s.h2) * kBooster / 4.f); // 9 V supply
+                    s.hp += (boost - s.hp) * hpOp;       // op-amp gain leg (4.7 k + 0.47 uF)
+                    float o = boost + (boost - s.hp) * opGain;
+                    s.lp += (o - s.lp) * lpOp;           // feedback capacitor
+                    o = rail(s.lp);                      // op-amp output swing
+                    s.rc += (o - s.rc) * lpClip;         // 2.2 k / 0.01 uF into the diodes
+                    peak = std::max(peak, std::fabs(s.rc));
+                    return diodes(s.rc) / kVolts;
+                };
+                float y = s.os.Run(x, [&](float v) { return s.os2.Run(v, stage); });
+                s.dry[s.dp] = x; // the dry path waits as long as the oversampling (22.5 samples)
+                const float dry = .5f * (s.dry[(s.dp + 1) % kDry] + s.dry[(s.dp + 2) % kDry]);
+                s.dp = (s.dp + 1) % kDry;
+                s.tl += (y - s.tl) * lpTone;            // tone: low-pass ...
+                s.th += (y - s.th) * hpTone;            // ... and high-pass, blended by the pot
+                y = (1 - tone) * s.tl + tone * (y - s.th);
+                const float hp = y - s.dcX + dcC * s.dcY;
+                s.dcX = y;
+                s.dcY = hp;
+                lr[2 * i + c] = dry * (1 - mix) + hp * level * mix;
+            }
+        clip_.store(std::min(peak / kDiode, 99.f), std::memory_order_relaxed);
+    }
+
+    std::string Status() const override
+    {
+        const float c = clip_.load(std::memory_order_relaxed);
+        char b[48];
+        std::snprintf(b, sizeof b, c > 1 ? "clipping x%.0f" : "clean", c);
+        return b;
+    }
+
+private:
+    static constexpr float kVolts = .8f, kDiode = .6f, kBooster = 56.f; // ~+35 dB
+    static constexpr float kTrim = .35f; // Level 0 dB: about as loud as bypass at Dist 50
+    // knee^4 soft limits (square roots: cheap enough at 4x the rate)
+    static float knee(float v, float limit) { const float a = v / limit, a2 = a * a; return v / std::sqrt(std::sqrt(1 + a2 * a2)); }
+    static float rail(float v) { return knee(v, 4.3f); }   // op-amp output swing
+    static float diodes(float v) { return knee(v, kDiode); } // silicon diodes to ground: a hard knee
+    static constexpr int kDry = 24;
+    struct Chan {
+        float h1 = 0, h2 = 0, hp = 0, lp = 0, rc = 0, tl = 0, th = 0, dcX = 0, dcY = 0;
+        Oversample2x os, os2;
+        float dry[kDry] = {};
+        int dp = 0;
+    };
+    int rate_ = 48000;
+    Chan ch_[2];
+    std::atomic<float> clip_{0};
+};
+
 /* ------------------------------------------------------------ guitar chorus */
 
 // A photocell "vibe" pedal (1960s style): a lamp, driven by a slow oscillator, lights four
@@ -2695,6 +2818,7 @@ const std::vector<EffectType>& EffectTypes()
         {"overdrive", "Green Overdrive", "Mid-hump overdrive (classic green pedal): drive, tone, level", &make<GreenOverdrive>},
         {"guitarphaser", "Guitar Phaser", "1970s 6-stage JFET phase shifter: 3 ramping speeds, 3 notches", &make<GuitarPhaser>},
         {"guitarreverb", "Guitar Reverb", "Late-60s amp spring reverb: 2-spring long tank, dwell, drip", &make<GuitarReverb>},
+        {"distortion1", "Orange Distortion", "Classic orange hard-clipping distortion pedal: tone, level, dist", &make<OrangeDistortion>},
         {"guitarchorus", "Guitar Chorus", "Photocell vibe pedal: 4 phase stages, lamp throb, chorus / vibrato", &make<GuitarChorus>},
     };
     return types;
