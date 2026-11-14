@@ -155,6 +155,13 @@ It is built with plain `make`, with no CMake.
     ramp (Ramp time); the three rates are adjustable (estimates: 0.25 / 1.2 / 5.5 Hz). Extras with
     the original as their default: Depth, Feedback (+ jet / - hollow), Mix (100 % = vibrato),
     Stereo phase. Presets: medium / slow / fast (original), vibrato, jet, hollow, subtle, wide.
+  - **Yellow Overdrive**: the classic yellow overdrive pedal (1981), the green overdrive's circuit
+    family with its own character: more drive (+18 to +47 dB above ~720 Hz), a top roll-off that
+    deepens with the drive (down to ~1.56 kHz: smoother at full drive), and asymmetric clipping
+    (two diodes one way, one the other: even harmonics, a grittier edge). Level (0 dB = about
+    bypass at Drive 50; nearly clean at Drive 0), Tone (720 Hz low-pass with the treble brought
+    back; an approximation of the original network), Drive, Mix. 4x oversampled. Presets:
+    classic, clean boost, blues, rock rhythm, smooth lead, into a hot amp, warm & dark.
   - **Orange Distortion**: the classic orange hard-clipping distortion pedal (1978), from its
     published circuit: a transistor booster (~+35 dB), an op-amp stage with gain 1 + Dist / 4.7 k
     above ~72 Hz, a 7.2 kHz low-pass into two silicon diodes to ground (hard clipping), and the

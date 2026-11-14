@@ -1855,6 +1855,125 @@ private:
     float lpIn_ = 0, hpIn_ = 0, rec_[2] = {};
 };
 
+/* ------------------------------------------------------------ yellow overdrive */
+
+// The classic yellow overdrive pedal (1981): the green overdrive's circuit family, from published
+// comparisons. The same op-amp stage with gain only above ~720 Hz (4.7 k + 0.047 uF: the mid hump,
+// tight bass), but a 1 M Drive pot (+18 to +47 dB) and a 100 pF feedback capacitor that rolls
+// the top off down to ~1.56 kHz at full drive (smoother as it rises), and asymmetric clipping:
+// two diodes one way, one the other (~1.2 V / ~0.6 V), which adds even harmonics. Tone: this
+// family's 720 Hz low-pass with an adjustable treble lift (the SD-1's exact network is not
+// reproduced: an approximation). Input high-pass ~7 Hz.
+class YellowOverdrive : public Effect {
+public:
+    enum { kLevel, kTone, kDrive, kMix, kCount };
+
+    const char* TypeId() const override { return "overdrive2"; }
+    const char* Name() const override { return "Yellow Overdrive"; }
+    const std::vector<ParamInfo>& Params() const override
+    {
+        using K = ParamInfo::Kind;
+        static const std::vector<ParamInfo> ps = {
+            {"Level", K::Linear, -24, 12, 0, "dB"},
+            {"Tone", K::Linear, 0, 100, 50, "%"},
+            {"Drive", K::Linear, 0, 100, 50, "%"},
+            {"Mix", K::Linear, 0, 100, 100, "%"},
+        };
+        return ps;
+    }
+
+    const std::vector<FxPreset>& Presets() const override
+    {
+        static const std::vector<FxPreset> pr = {
+            {"Classic", {}},
+            {"Clean boost", {{kDrive, 0}, {kTone, 55}, {kLevel, 12}}}, // nearly clean at Drive 0: +3 dB over bypass
+            {"Blues", {{kDrive, 30}, {kTone, 45}}},
+            {"Rock rhythm", {{kDrive, 65}, {kTone, 55}}},
+            {"Smooth lead", {{kDrive, 90}, {kTone, 60}}},
+            {"Into a hot amp", {{kDrive, 20}, {kTone, 60}, {kLevel, 8}}},
+            {"Warm & dark", {{kDrive, 55}, {kTone, 20}}},
+        };
+        return pr;
+    }
+
+    void Prepare(int rate) override
+    {
+        rate_ = rate;
+        for (Chan& c : ch_) c = Chan{};
+    }
+
+    void Process(float* lr, int frames, const FxContext&) override
+    {
+        const float fs = float(rate_), fs4 = 4 * fs;
+        const float drive = Get(kDrive) / 100.f, tone = Get(kTone) / 100.f;
+        const float rDrive = 33e3f + 1e6f * drive * drive; // 1 M audio-taper pot + the minimum
+        const float gain = rDrive / 4.7e3f;
+        auto onePole = [](float hz, float rate) { return 1 - std::exp(-2 * kPi * std::min(hz, rate * .45f) / rate); };
+        const float hpIn = onePole(7, fs4);
+        const float hpC = onePole(1 / (2 * kPi * 4.7e3f * .047e-6f), fs4);   // ~720 Hz
+        const float lpC = onePole(1 / (2 * kPi * rDrive * 100e-12f), fs4);    // 100 pF: 48 kHz .. 1.56 kHz
+        const float toneLp = onePole(720, fs);
+        const float dcC = 1 - 2 * kPi * 15 / fs;
+        const float level = std::pow(10.f, Get(kLevel) / 20) * kTrim;
+        const float mix = Get(kMix) / 100.f;
+        float peak = 0;
+        for (int i = 0; i < frames; ++i)
+            for (int c = 0; c < 2; ++c) {
+                Chan& s = ch_[c];
+                const float x = lr[2 * i + c];
+                auto stage = [&](float v) { // volts, 4x the rate
+                    v *= kVolts;
+                    s.in += (v - s.in) * hpIn;
+                    v -= s.in;
+                    s.hp += (v - s.hp) * hpC;
+                    float b = (v - s.hp) * gain;
+                    s.lp += (b - s.lp) * lpC;
+                    b = s.lp;
+                    peak = std::max(peak, std::fabs(b));
+                    return (v + diodes(b)) / kVolts; // clean input + the asymmetrically clipped boost
+                };
+                float y = s.os.Run(x, [&](float v) { return s.os2.Run(v, stage); });
+                s.dry[s.dp] = x;
+                const float dry = .5f * (s.dry[(s.dp + 1) % kDry] + s.dry[(s.dp + 2) % kDry]);
+                s.dp = (s.dp + 1) % kDry;
+                s.tl += (y - s.tl) * toneLp; // 720 Hz low-pass, the Tone brings the treble back (even spread)
+                y = s.tl + (tone * tone * 1.4f) * (y - s.tl);
+                const float hp = y - s.dcX + dcC * s.dcY; // the asymmetry's DC offset removed
+                s.dcX = y;
+                s.dcY = hp;
+                lr[2 * i + c] = dry * (1 - mix) + hp * level * mix;
+            }
+        clip_.store(std::min(peak / .6f, 99.f), std::memory_order_relaxed);
+    }
+
+    std::string Status() const override
+    {
+        const float c = clip_.load(std::memory_order_relaxed);
+        char b[48];
+        std::snprintf(b, sizeof b, c > 1 ? "clipping x%.1f" : "clean", c);
+        return b;
+    }
+
+private:
+    static constexpr float kVolts = .8f;
+    static constexpr float kTrim = .133f; // Level 0 dB: about as loud as bypass at Drive 50
+    static float diodes(float v) // two diodes in series one way (~1.2 V), one the other (~0.6 V)
+    {
+        const float lim = v > 0 ? 1.2f : .6f, a = std::fabs(v) / lim;
+        return v / std::pow(1 + std::pow(a, 2.5f), 1 / 2.5f);
+    }
+    static constexpr int kDry = 24;
+    struct Chan {
+        float in = 0, hp = 0, lp = 0, tl = 0, dcX = 0, dcY = 0;
+        Oversample2x os, os2;
+        float dry[kDry] = {};
+        int dp = 0;
+    };
+    int rate_ = 48000;
+    Chan ch_[2];
+    std::atomic<float> clip_{0};
+};
+
 /* ------------------------------------------------------------ orange distortion */
 
 // The classic orange distortion pedal (1978), from its published circuit: a transistor booster
@@ -2818,6 +2937,7 @@ const std::vector<EffectType>& EffectTypes()
         {"overdrive", "Green Overdrive", "Mid-hump overdrive (classic green pedal): drive, tone, level", &make<GreenOverdrive>},
         {"guitarphaser", "Guitar Phaser", "1970s 6-stage JFET phase shifter: 3 ramping speeds, 3 notches", &make<GuitarPhaser>},
         {"guitarreverb", "Guitar Reverb", "Late-60s amp spring reverb: 2-spring long tank, dwell, drip", &make<GuitarReverb>},
+        {"overdrive2", "Yellow Overdrive", "Classic yellow overdrive: mid hump, asymmetric clipping, more drive", &make<YellowOverdrive>},
         {"distortion1", "Orange Distortion", "Classic orange hard-clipping distortion pedal: tone, level, dist", &make<OrangeDistortion>},
         {"guitarchorus", "Guitar Chorus", "Photocell vibe pedal: 4 phase stages, lamp throb, chorus / vibrato", &make<GuitarChorus>},
     };
