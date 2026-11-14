@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <complex>
 #include <cstdint>
 #include <cstdio>
 
@@ -1610,6 +1611,250 @@ private:
     std::atomic<float> clip_{0};
 };
 
+/* ------------------------------------------------------------ guitar phaser */
+
+// The 1970s six-stage phase shifter (Oberheim's design, sold by Maestro as the PS-1 / PS-1A):
+// six first-order all-pass stages whose resistors are matched JFETs driven by a triangle LFO,
+// mixed 50 / 50 with the dry signal (three moving notches), no depth or feedback control, and
+// three speed buttons whose changes ramp (a 220 uF capacitor) rather than jump. The JFET's
+// resistance is not linear in its gate voltage, so the sweep lingers at the low end; the six
+// stages differ very slightly, as a hand-matched set does. Speeds and sweep range are estimates
+// (about 0.25 / 1.2 / 5.5 Hz; stage corners ~150 Hz .. 2.2 kHz). Depth, Feedback, Mix and Stereo
+// phase are extras; their defaults are the original.
+class GuitarPhaser : public Effect {
+public:
+    enum { kSpeed, kRamp, kDepth, kFeedback, kMix, kStereo, kSlow, kMedium, kFast, kCount };
+
+    const char* TypeId() const override { return "guitarphaser"; }
+    const char* Name() const override { return "Guitar Phaser"; }
+    const std::vector<ParamInfo>& Params() const override
+    {
+        using K = ParamInfo::Kind;
+        static const std::vector<ParamInfo> ps = {
+            {"Speed", K::Choice, 0, 2, 1, "", {"Slow", "Medium", "Fast"}},
+            {"Ramp", K::Log, .05f, 6, 1.5f, "s"},
+            {"Depth", K::Linear, 0, 100, 100, "%"},
+            {"Feedback", K::Linear, -90, 90, 0, "%"},
+            {"Mix", K::Linear, 0, 100, 50, "%"},
+            {"Stereo phase", K::Linear, 0, 180, 0, "deg"},
+            {"Slow rate", K::Log, .05f, 2, .25f, "Hz"},
+            {"Medium rate", K::Log, .2f, 5, 1.2f, "Hz"},
+            {"Fast rate", K::Log, 1, 12, 5.5f, "Hz"},
+        };
+        return ps;
+    }
+
+    const std::vector<FxPreset>& Presets() const override
+    {
+        static const std::vector<FxPreset> pr = {
+            {"Medium (original)", {}},
+            {"Slow (original)", {{kSpeed, 0}}},
+            {"Fast (original)", {{kSpeed, 2}}},
+            {"Vibrato", {{kMix, 100}, {kSpeed, 2}}},
+            {"Jet", {{kSpeed, 0}, {kFeedback, 65}}},
+            {"Hollow", {{kFeedback, -60}, {kSpeed, 1}}},
+            {"Subtle", {{kDepth, 50}, {kMix, 35}}},
+            {"Wide stereo", {{kStereo, 90}, {kSpeed, 0}}},
+        };
+        return pr;
+    }
+
+    void Prepare(int rate) override
+    {
+        rate_ = rate;
+        for (Chan& c : ch_) c = Chan{};
+        rate0_ = -1;
+        phase_ = 0;
+    }
+
+    void Process(float* lr, int frames, const FxContext&) override
+    {
+        const float fs = float(rate_);
+        const int speed = std::clamp(int(Get(kSpeed)), 0, 2);
+        const float target = Get(kSlow + speed);
+        if (rate0_ < 0) rate0_ = target; // start at the chosen speed
+        const float glide = 1 - std::exp(-1 / (Get(kRamp) / 3 * fs)); // ~95 % of a change in Ramp seconds
+        const float depth = Get(kDepth) / 100.f, fb = Get(kFeedback) / 100.f;
+        const float mix = Get(kMix) / 100.f, offset = Get(kStereo) / 360.f;
+        // a 50/50 notch mix loses a little level; feedback's resonant peaks add some: about bypass level either way
+        const float makeUp = std::pow(1 - 2 * mix * (1 - mix), -.15f) * (1 - .45f * std::fabs(fb));
+        static constexpr float kMatch[6] = {1.f, 1.03f, .98f, 1.02f, .97f, 1.01f}; // a hand-matched JFET set
+        const float logLo = std::log(150.f), logHi = std::log(2200.f), logMid = .5f * (logLo + logHi);
+        for (int i = 0; i < frames; ++i) {
+            rate0_ += (target - rate0_) * glide;
+            phase_ += rate0_ / fs;
+            if (phase_ >= 1) phase_ -= 1;
+            for (int c = 0; c < 2; ++c) {
+                Chan& s = ch_[c];
+                float ph = phase_ + (c ? offset : 0.f);
+                if (ph >= 1) ph -= 1;
+                const float tri = ph < .5f ? 2 * ph : 2 - 2 * ph; // 0..1..0
+                // JFET as a resistor: conductance ~ (1 - Vgs/Vp), so the corner frequency follows
+                // the gate voltage on a curve that lingers at the low end
+                const float jfet = tri * tri * (3 - 2 * tri) * .5f + tri * tri * .5f;
+                const float logF = logMid + depth * (jfet - .5f) * (logHi - logLo);
+                const float x = lr[2 * i + c];
+                float y = x + s.fb * fb;
+                for (int k = 0; k < 6; ++k) {
+                    const float f = std::min(std::exp(logF) * kMatch[k], fs * .45f);
+                    const float t = std::tan(kPi * f / fs), a = (t - 1) / (t + 1);
+                    const float o = a * y + s.x1[k] - a * s.y1[k];
+                    s.x1[k] = y;
+                    s.y1[k] = o;
+                    y = o;
+                }
+                s.fb = std::clamp(y, -2.f, 2.f);
+                lr[2 * i + c] = (x * (1 - mix) + y * mix) * makeUp;
+            }
+        }
+        shown_.store(rate0_, std::memory_order_relaxed);
+    }
+
+    std::string Status() const override
+    {
+        char b[48];
+        std::snprintf(b, sizeof b, "%.2f Hz", shown_.load(std::memory_order_relaxed));
+        return b;
+    }
+
+private:
+    struct Chan {
+        float x1[6] = {}, y1[6] = {}, fb = 0;
+    };
+    int rate_ = 48000;
+    float rate0_ = -1, phase_ = 0;
+    Chan ch_[2];
+    std::atomic<float> shown_{0};
+};
+
+/* ------------------------------------------------------------ guitar reverb */
+
+// The spring reverb of a late-60s American twin-speaker amp (1969 silverface Twin Reverb): a
+// tube drives a long-decay two-spring tank (type 4AB3C1B, ~2.75-4 s) through a transformer,
+// another tube recovers it, and one Reverb knob (0-10) adds it to the dry signal. A spring
+// delays different frequencies differently (it is dispersive), so every echo smears into a
+// chirp: the "drip". Model (after Valimaki, Parker and Abel's spring reverb research): per
+// spring a feedback loop of a delay, a cascade of stretched all-pass filters (the chirps) and
+// the tank's band limits (~100 Hz .. 5 kHz); two springs of different length. Dwell drives the
+// tank (the amp's was fixed: the default), higher drive saturates it. Decay, Tone and Stereo are
+// extras (Stereo 0 = mono, as the amp).
+class GuitarReverb : public Effect {
+public:
+    enum { kReverb, kDwell, kDecay, kTone, kStereo, kCount };
+
+    const char* TypeId() const override { return "guitarreverb"; }
+    const char* Name() const override { return "Guitar Reverb"; }
+    const std::vector<ParamInfo>& Params() const override
+    {
+        using K = ParamInfo::Kind;
+        static const std::vector<ParamInfo> ps = {
+            {"Reverb", K::Linear, 0, 10, 3, ""},
+            {"Dwell", K::Linear, 0, 100, 50, "%"},
+            {"Decay", K::Linear, 1, 6, 2.9f, "s"},
+            {"Tone", K::Linear, 0, 100, 50, "%"},
+            {"Stereo", K::Linear, 0, 100, 0, "%"},
+        };
+        return ps;
+    }
+
+    const std::vector<FxPreset>& Presets() const override
+    {
+        static const std::vector<FxPreset> pr = {
+            {"Amp at 3", {}},
+            {"Amp at 5", {{kReverb, 5}}},
+            {"Surf (amp at 8, hot dwell)", {{kReverb, 8}, {kDwell, 85}, {kTone, 65}}},
+            {"Subtle space", {{kReverb, 2}, {kDecay, 2}, {kTone, 40}}},
+            {"Dark tank", {{kReverb, 4}, {kTone, 15}}},
+            {"Wide springs", {{kReverb, 4}, {kStereo, 70}}},
+            {"Drippy", {{kReverb, 6}, {kDwell, 70}, {kDecay, 3.8f}, {kTone, 70}}},
+        };
+        return pr;
+    }
+
+    void Prepare(int rate) override
+    {
+        rate_ = rate;
+        for (int s = 0; s < kSprings; ++s) {
+            Spring& sp = spring_[s];
+            sp = Spring{};
+            sp.len = int(kLength[s] * rate);
+            sp.line.assign(size_t(sp.len) + 1, 0.f);
+            sp.ap.assign(size_t(kStages * kStretch), 0.f);
+        }
+        lpIn_ = hpIn_ = 0;
+        rec_[0] = rec_[1] = 0;
+    }
+
+    void Process(float* lr, int frames, const FxContext&) override
+    {
+        const float fs = float(rate_);
+        // the knob: at 3 the reverb sits ~14 dB under the guitar, at 10 about level with it
+        const float knob = Get(kReverb) / 10.f, wet = std::pow(knob, 1.25f) * .41f;
+        const float dwell = Get(kDwell) / 100.f, drive = .6f + 2.4f * dwell * dwell;
+        const float decay = Get(kDecay), tone = Get(kTone) / 100.f, width = Get(kStereo) / 100.f;
+        auto onePole = [fs](float hz) { return 1 - std::exp(-2 * kPi * hz / fs); };
+        const float inLp = onePole(5000), inHp = onePole(110);
+        const float loopLp = onePole(2500 + 4000 * tone), outLp = onePole(3000 + 5000 * tone);
+        // feedback for RT60 = Decay at ~500 Hz (where most of a spring's energy is): one trip = the
+        // delay + the chirp all-passes' group delay there, and the loop's high-cut takes its share
+        const float w = 2 * kPi * 500 / fs;
+        const float gd = kStages * kStretch * (1 - kAp * kAp) / (1 + 2 * kAp * std::cos(kStretch * w) + kAp * kAp);
+        const float lpLoss = std::abs(std::complex<float>(loopLp) / (std::complex<float>(1) - (1 - loopLp) * std::polar(1.f, -w)));
+        float g[kSprings];
+        for (int s = 0; s < kSprings; ++s)
+            g[s] = std::pow(10.f, -3 * (float(spring_[s].len) + gd) / fs / decay) / lpLoss;
+        for (int i = 0; i < frames; ++i) {
+            const float in = .5f * (lr[2 * i] + lr[2 * i + 1]);
+            // driver: band-limited, the tank's input transformer, a little tube saturation
+            lpIn_ += (in - lpIn_) * inLp;
+            hpIn_ += (lpIn_ - hpIn_) * inHp;
+            const float u = std::tanh((lpIn_ - hpIn_) * drive) / drive * 1.2f;
+            float out[kSprings];
+            for (int s = 0; s < kSprings; ++s) {
+                Spring& sp = spring_[s];
+                float v = u + g[s] * sp.fb;
+                // the chirps: stretched first-order all-passes (a + z^-K) / (1 + a z^-K)
+                for (int k = 0; k < kStages; ++k) {
+                    float* z = &sp.ap[size_t(k * kStretch)];
+                    const float delayed = z[sp.apPos];
+                    const float y = kAp * v + delayed;
+                    z[sp.apPos] = v - kAp * y;
+                    v = y;
+                }
+                sp.apPos = (sp.apPos + 1) % kStretch;
+                const float d = sp.line[size_t(sp.pos)];
+                sp.line[size_t(sp.pos)] = v;
+                sp.pos = (sp.pos + 1) % sp.len;
+                sp.lp += (d - sp.lp) * loopLp; // the spring loses its highs on every trip
+                sp.fb = sp.lp;
+                out[s] = d;
+            }
+            // recovery stage and the amp's mix: dry + reverb (two springs, mono unless Stereo)
+            const float a = out[0] + out[1], b = out[0] - out[1];
+            for (int c = 0; c < 2; ++c) {
+                const float r = (a + (c ? -1.f : 1.f) * width * b) * .5f;
+                rec_[c] += (r - rec_[c]) * outLp;
+                lr[2 * i + c] += rec_[c] * wet;
+            }
+        }
+    }
+
+private:
+    // 60 stretched all-passes with a negative coefficient: the lows arrive ~28 ms after the highs
+    // (the falling "drip" chirp); their group delay rises again above 6 kHz, which the tank cuts
+    static constexpr int kSprings = 2, kStages = 60, kStretch = 4;
+    static constexpr float kAp = -.7f;
+    static constexpr float kLength[kSprings] = {.0337f, .0411f}; // seconds per trip, the two springs
+    struct Spring {
+        std::vector<float> line, ap;
+        int len = 1, pos = 0, apPos = 0;
+        float fb = 0, lp = 0;
+    };
+    int rate_ = 48000;
+    Spring spring_[kSprings];
+    float lpIn_ = 0, hpIn_ = 0, rec_[2] = {};
+};
+
 /* ------------------------------------------------------------ guitar chorus */
 
 // A photocell "vibe" pedal (1960s style): a lamp, driven by a slow oscillator, lights four
@@ -2448,6 +2693,8 @@ const std::vector<EffectType>& EffectTypes()
         {"samplereducer", "Sample Reducer", "Lo-fi sample rate reducer (remake of TbT Sample Reducer): 7 modes", &make<SampleReducer>},
         {"preamp", "Preamp Warmth", "Soft tube-style saturation: drive, bias (even harmonics), tone", &make<PreampWarmth>},
         {"overdrive", "Green Overdrive", "Mid-hump overdrive (classic green pedal): drive, tone, level", &make<GreenOverdrive>},
+        {"guitarphaser", "Guitar Phaser", "1970s 6-stage JFET phase shifter: 3 ramping speeds, 3 notches", &make<GuitarPhaser>},
+        {"guitarreverb", "Guitar Reverb", "Late-60s amp spring reverb: 2-spring long tank, dwell, drip", &make<GuitarReverb>},
         {"guitarchorus", "Guitar Chorus", "Photocell vibe pedal: 4 phase stages, lamp throb, chorus / vibrato", &make<GuitarChorus>},
     };
     return types;

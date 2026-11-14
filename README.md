@@ -140,6 +140,21 @@ It is built with plain `make`, with no CMake.
     723 Hz low-pass with the highs brought back), Level (0 dB = about bypass loudness at Drive
     50), Model 808 / 9 (the 9 slightly brighter and louder), Mix. The clipping runs 4x oversampled.
     Presets: classic, edge of breakup, lead boost, thick lead, max drive, dark blues, bright 9.
+  - **Guitar Reverb**: the spring reverb of a late-60s American twin-speaker amp (1969 silverface
+    Twin Reverb): a tube-driven long-decay two-spring tank (type 4AB3C1B) added to the dry signal
+    by one Reverb knob (0-10; at 3 the reverb sits ~14 dB under the guitar, at 10 about level).
+    Each spring is a feedback loop with a chain of stretched all-pass filters for the spring's
+    dispersion: every echo is a falling chirp (the lows ~20 ms after the highs: the "drip"),
+    band-limited like a tank. Dwell drives the tank (the amp's fixed drive is the default; more
+    saturates and splashes); Decay (RT60, 2.9 s = the long tank), Tone and Stereo (0 = mono, as
+    the amp) are extras. Presets: amp at 3 / 5, surf, subtle space, dark tank, wide springs, drippy.
+  - **Guitar Phaser**: the 1970s six-stage phase shifter (Oberheim's design, sold as the Maestro
+    PS-1 / PS-1A): six all-pass stages on matched JFETs swept by a triangle LFO (the JFET curve
+    lingers at the low end), mixed 50 / 50 with the dry signal: three notches sweeping from the
+    bass to ~7 kHz. Speed is the original's three buttons (Slow / Medium / Fast), whose changes
+    ramp (Ramp time); the three rates are adjustable (estimates: 0.25 / 1.2 / 5.5 Hz). Extras with
+    the original as their default: Depth, Feedback (+ jet / - hollow), Mix (100 % = vibrato),
+    Stereo phase. Presets: medium / slow / fast (original), vibrato, jet, hollow, subtle, wide.
   - **Guitar Chorus**: a 1960s photocell "vibe" pedal. A lamp driven by a slow oscillator lights
     four photocells that set four phase-shift stages, each with its own capacitor (15 nF, 220 nF,
     470 pF, 4.7 nF), so the notches sweep unevenly from the bass to the treble; the lamp's lag and
