@@ -31,6 +31,30 @@ It is built with plain `make`, with no CMake.
     draws one cycle as it sounds
   - oscillator B (level, octave -2..+2, detune), resonant low-pass filter with its own envelope
     (amount, decay), amp ADSR, volume; 16 voices, velocity, pitch bend +-2 semitones
+* **FM (Dexed).** *Add instrument… → FM (Dexed)*: a Yamaha DX7 — it plays DX7 voices with the sound engine of
+  [Dexed](vendor/dexed-master) — the msfa engine, tuned against real DX7s, so everything a voice
+  holds sounds as on the DX7 (pitch envelope, all LFO shapes and delay, keyboard rate and level
+  scaling, the DX7's level and envelope curves). 16 voices:
+  - **DX7**: a bank (every `.syx` under `resources/dx7`) and a voice; a line shows its algorithm,
+    feedback, LFO and transpose
+  - **Operators** 1-6 on / off (as on the DX7, to hear parts of a voice)
+  - **Engine**: Mark I (Dexed's default, closest to the DX7), Modern (msfa), OPL (a Yamaha OPL
+    chip's flavour); **Volume**, **Bend range**, **mod wheel** range and targets (pitch, amp, EG
+    bias); sustain pedal
+  - pitch bend, mod wheel, sustain pedal; Note Glide does not slide FM channels
+* **Wavetable synth.** *Add instrument… → Wavetable*: two wavetable oscillators (16 voices):
+  - **Tables**: built in — Basic shapes (sine → triangle → saw → square), PWM, Sync, Vowels,
+    Harmonics, Saw stack — and every `.wav` wavetable under `resources/wavetables` (the Serum /
+    Vital format: 2048-sample frames one after another; a Serum `clm` chunk can set another
+    frame size; up to 256 frames). The window draws each oscillator's frames as a 3D stack with
+    the current one highlighted
+  - per oscillator: **Position** (morphs through the frames), level, octave, semitone, fine,
+    **unison** 1-8 with detune and stereo spread
+  - **Position envelope** (amount, decay) and an **LFO** (sine, triangle, saw, square, sample &
+    hold) to the positions, pitch and cutoff; filter off / low / band / high pass with resonance
+    and its own decay envelope; ADSR amp envelope, volume; velocity, pitch bend, Note Glide
+  - band-limited: every frame is kept in per-octave copies (1024 harmonics down to 1), so high
+    notes do not alias
 * **Instrument window** (F3, double-click a rack row, or the toolbar button) — always
   for the selected channel:
   - SoundFont: the main SoundFont (click to change) and the **Preset** list
@@ -55,7 +79,7 @@ It is built with plain `make`, with no CMake.
     Swing, Velocity (as played or fixed), Latch (keeps playing after you let go)
   - **Note Glide**: makes the channel monophonic and slides the pitch between notes; Time (ms) or
     Sync, Mode Legato (only overlapping notes) or Always. Releasing the newest key slides back to
-    the one still held. HexWave and samples glide per voice; SoundFont channels glide with the
+    the one still held. HexWave and samples glide per voice (not FM); SoundFont channels glide with the
     pitch wheel (up to +-24 semitones, larger jumps start the new note without a slide)
   - Arpeggiator (Gate 100 %) followed by Note Glide (Legato) = a sliding, acid-style arpeggio
 * **Effects per channel.** The *Effects* window (F10) always shows the selected channel.
@@ -216,8 +240,23 @@ song / pattern mode) are kept in `~/.config/ds-daw2/session.ini`.
     src/ui/HexWaveView.*    nanovg picture of a HexWave cycle
     src/ui/Fft.h            shared FFT for the display views
     src/audio/HexSynth.*    HexWave synth (stb_hexwave oscillators, filter, envelopes)
+    src/audio/Dx7.*         DX7 .syx banks (32-voice banks and single voices)
+    src/audio/DexedSynth.*  FM (Dexed): voices / controllers around Dexed's Dx7Note and engines
+    src/audio/dexed_compat/ stand-ins for the Dexed parts not built (JUCE logger, tuning lib, MTS-ESP)
+    src/audio/Wavetable.*   wavetables: built-ins, .wav loading, band-limited per-octave copies
+    src/audio/WtSynth.*     wavetable synth (two oscillators, unison, filter, envelopes, LFO)
+    src/ui/WavetableView.*  nanovg 3D frame stack of a wavetable oscillator
     src/audio/MidiIn.*      ALSA sequencer MIDI input
     src/ui/                 WindowManager, BrowserPanel, RackPanel, PlaylistView, PianoRollView,
                             KeyboardView, MixerView, EffectsPanel, NvgView
     assets/ui/              main.rml, skale.rcss
-    vendor/                 RmlUi (Core+Debugger+GLFW/GL3 backends), nanovgx2, TinySoundFont, stb, stb_hexwave
+    vendor/                 RmlUi (Core+Debugger+GLFW/GL3 backends), nanovgx2, TinySoundFont, stb, stb_hexwave,
+                            dexed-master (only source/msfa and source/engine are built)
+
+## License
+
+DS-DAW 2 is free software under the GNU General Public License, version 3 ([LICENSE](LICENSE)),
+because it includes Dexed's GPL-3 engines. The libraries under `vendor/` keep their own licenses
+(all compatible with GPL-3): Dexed (GPL-3; its msfa engine Apache-2.0), RmlUi (MIT), nanovg
+(zlib), TinySoundFont and stb / stb_hexwave (MIT / public domain). DX7 voice banks are not
+included: put your own `.syx` files in `resources/dx7/`.

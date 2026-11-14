@@ -94,6 +94,9 @@ void RackPanel::Update(double dt)
         r.name->SetClass("smp", smp);
         r.name->SetClass("drum", bank == 128 && !smp);
         if (smp) std::snprintf(b, sizeof b, "SAMPLE");
+        else if (eng.IsDexed(c)) std::snprintf(b, sizeof b, "FM");
+        else if (eng.IsHexSynth(c)) std::snprintf(b, sizeof b, "HEXWAVE");
+        else if (eng.IsWavetable(c)) std::snprintf(b, sizeof b, "WAVETBL");
         else std::snprintf(b, sizeof b, "%03d:%03d", bank, prog);
         if (r.bp_ != b) { r.bp_ = b; r.bp->SetInnerRML(b); }
         const float db = GainToDb(eng.strip[c].gain.load());
@@ -148,8 +151,9 @@ void RackPanel::ProcessEvent(Rml::Event& e)
     if (e.GetId() == Rml::EventId::Change) {
         if (t->GetId() == "rack-add") {
             const std::string v = e.GetParameter<Rml::String>("value", "");
-            if (v == "sf" || v == "sample" || v == "hexwave") {
-                AddInstrument(v == "sample" ? Instrument::Sample : v == "hexwave" ? Instrument::HexWave : Instrument::SoundFont);
+            if (v == "sf" || v == "sample" || v == "hexwave" || v == "fm" || v == "wavetable") {
+                AddInstrument(v == "sample" ? Instrument::Sample : v == "hexwave" ? Instrument::HexWave : v == "fm" ? Instrument::Dexed
+                              : v == "wavetable" ? Instrument::Wavetable : Instrument::SoundFont);
                 resetAdd_ = true; // back to the "Add instrument..." label next frame (not from inside its own change event)
             }
         }

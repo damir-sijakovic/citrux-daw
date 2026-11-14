@@ -1,4 +1,6 @@
 #pragma once
+#include "audio/Dx7.h"
+#include "audio/WtSynth.h"
 #include <RmlUi/Core/EventListener.h>
 #include <string>
 #include <vector>
@@ -19,6 +21,10 @@ private:
     void fillPresets();
     void stepParam(const std::string& name, int dir, bool fine);
     void refreshHex(bool sliders); // HexWave rows of the selected channel
+    void refreshWt(bool sliders);  // wavetable synth rows of the selected channel
+    void refreshDexed(bool sliders);
+    void fillDexedVoices(int bank);
+    void syncRow(const ParamInfo& p, const std::string& prefix, int i, float v, std::string& shown, bool sliders);
 
     Rml::ElementDocument* doc_ = nullptr;
     int lastSfRev_ = -1;
@@ -26,6 +32,14 @@ private:
     bool syncing_ = false;
     std::vector<std::string> hexShown_;
     int hexChannel_ = -1;
+    std::vector<Dx7Bank> dx7Banks_; // resources/dx7/*.syx
+    std::vector<WavetableInfo> wtTables_;
+    std::vector<std::string> wtShown_;
+    std::string wtTableShown_[2] = {"\x01", "\x01"};
+    int wtChannel_ = -1;
+    std::vector<std::string> dexedShown_;
+    std::string dexedInfoShown_, dexedVoiceShown_ = "\x01";
+    int dexedChannel_ = -1, dexedBank_ = 0;
 };
 
 } // namespace daw

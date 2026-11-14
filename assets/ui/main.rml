@@ -160,6 +160,8 @@
 						<option value="sf">SoundFont</option>
 						<option value="sample">Sample</option>
 						<option value="hexwave">HexWave</option>
+						<option value="wavetable">Wavetable</option>
+						<option value="fm">FM (Dexed)</option>
 					</select>
 				</div>
 				<div id="rack" class="screen"></div>
@@ -219,6 +221,24 @@
 				<div id="inst-sf" class="instbody">
 					<div class="irow2"><span class="label">SoundFont</span><div class="screen ival" id="inst-sfname" act="sfopen" title="Main SoundFont (click to change)">-</div></div>
 					<div class="irow2"><span class="label">Preset</span><select id="inst-preset"></select></div>
+				</div>
+				<div id="inst-dexed" class="instbody hexbody">
+					<div class="irow2"><span class="label">DX7</span><select id="dexed-bank"></select><select id="dexed-voice"></select></div>
+					<div class="screen dexedinfo" id="dexed-info"></div>
+					<div class="irow2" id="dexed-ops"></div>
+					<div id="dexed-params"></div>
+				</div>
+				<div id="inst-wt" class="instbody hexbody">
+					<div class="irow2"><span class="label">Osc A</span><select id="wt-table-a" class="wttable"></select></div>
+					<wavetableview id="wt-view-a" osc="0"/>
+					<div id="wt-osc-a"></div>
+					<div class="irow2"><span class="label">Osc B</span><select id="wt-table-b" class="wttable"></select></div>
+					<wavetableview id="wt-view-b" osc="1"/>
+					<div id="wt-osc-b"></div>
+					<div class="fmhead">Position envelope and LFO</div>
+					<div id="wt-mod"></div>
+					<div class="fmhead">Filter and amp</div>
+					<div id="wt-amp"></div>
 				</div>
 				<div id="inst-hex" class="instbody hexbody">
 					<hexwaveview id="inst-hexwave"/>

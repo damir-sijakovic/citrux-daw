@@ -75,6 +75,15 @@ size_t StateHash()
         o << '#' << c << ':' << eng.RequestedBank(c) << ',' << eng.RequestedProgram(c) << ',' << eng.IsSampler(c) << eng.IsHexSynth(c);
         if (eng.IsHexSynth(c))
             for (int k = 0; k < HexParams::kCount; ++k) o << ',' << eng.hex[c].Get(k);
+        if (eng.IsDexed(c)) {
+            o << eng.dexed[c].name << '|';
+            for (uint8_t b : eng.dexed[c].voice) o << int(b) << '.';
+            for (int k = 0; k < DexedParams::kCount; ++k) o << ',' << eng.dexed[c].Get(k);
+        }
+        if (eng.IsWavetable(c)) {
+            o << eng.wt[c].table[0] << '|' << eng.wt[c].table[1];
+            for (int k = 0; k < WtParams::kCount; ++k) o << ',' << eng.wt[c].Get(k);
+        }
         if (auto s = eng.ChannelSample(c)) o << s->path;
         const SamplerParams& p = eng.sampler[c];
         o << p.root.load() << p.oneShot.load() << p.reverse.load() << p.attack.load() << p.release.load() << p.start.load() << p.end.load();
@@ -118,12 +127,35 @@ int AddInstrument(Instrument kind)
     s.gain = 1.f; s.pan = 0.f; s.mute = false; s.solo = false;
     if (kind == Instrument::Sample) eng.SetEmptySampler(ch);
     else if (kind == Instrument::HexWave) { eng.hex[ch].Reset(); eng.SetHexSynth(ch); }
+    else if (kind == Instrument::Wavetable) { eng.wt[ch].Reset(); MakeWavetableSynth(ch); }
+    else if (kind == Instrument::Dexed) { eng.dexed[ch].Reset(); eng.SetDexed(ch); }
     else AssignPreset(ch, 0, 0); // piano; the Instrument window picks another
     st.used[size_t(ch)] = true;
     st.selectChannel(ch);
     st.openInstrument = true;
     st.touch();
     return ch;
+}
+
+bool AssignWavetable(int ch, int osc, const std::string& id, std::string& error)
+{
+    auto t = WavetableGet(State().root, id, error);
+    if (!t) return false;
+    Audio().SetWavetable(ch, osc, std::move(t));
+    return true;
+}
+
+void MakeWavetableSynth(int ch)
+{
+    Engine& eng = Audio();
+    for (int o = 0; o < 2; ++o) {
+        std::string err, id = eng.wt[ch].table[o];
+        if (!AssignWavetable(ch, o, id, err)) { // a missing file: the default table, and say so
+            State().notify("WAVETABLE NOT FOUND: " + id);
+            AssignWavetable(ch, o, WavetableDefaultId(), err);
+        }
+    }
+    eng.SetWavetableSynth(ch);
 }
 
 bool RemoveChannel(int ch)
@@ -141,7 +173,7 @@ bool RemoveChannel(int ch)
     cl.erase(std::remove_if(cl.begin(), cl.end(), [&](const Clip& c) { return std::find(gone.begin(), gone.end(), c.patternId) != gone.end(); }), cl.end());
     eng.AllNotesOff();
     eng.ClearSample(ch);
-    if (eng.IsHexSynth(ch)) eng.SetProgram(ch, 0, 0); // switches the synth off
+    if (eng.IsHexSynth(ch) || eng.IsWavetable(ch) || eng.IsDexed(ch)) eng.SetProgram(ch, 0, 0); // switches the synth off
     eng.ClearFx(ch);
     eng.sampler[ch].Reset();
     Strip& s = eng.strip[ch];
@@ -165,7 +197,7 @@ void DeriveUsedChannels()
     st.used.fill(false);
     for (const Pattern& p : st.song.patterns) UseChannel(p.channel);
     for (int c = 0; c < kChannels; ++c)
-        if (eng.IsSampler(c) || eng.IsHexSynth(c) || eng.FxCount(c) > 0) UseChannel(c);
+        if (eng.IsSampler(c) || eng.IsHexSynth(c) || eng.IsWavetable(c) || eng.IsDexed(c) || eng.FxCount(c) > 0) UseChannel(c);
     if (UsedChannels().empty()) UseChannel(0);
 }
 
@@ -314,6 +346,29 @@ void applyRack(const Values& v)
         int bank = 0, prog = 0;
         if (it != v.end() && std::sscanf(it->second.c_str(), "%d,%d", &bank, &prog) == 2) eng.SetProgram(c, bank, prog);
         strip("strip" + n, eng.strip[c]);
+        if (auto dv = v.find("dexed" + n); dv != v.end()) { // dexedN=voice (156 bytes, hex), dexedpN=settings, dexednameN
+            DexedParams& d = eng.dexed[c];
+            d.Reset();
+            const std::string& hx = dv->second;
+            for (size_t k = 0; k < d.voice.size() && 2 * k + 1 < hx.size(); ++k)
+                d.voice[k] = uint8_t(std::strtol(hx.substr(2 * k, 2).c_str(), nullptr, 16));
+            if (auto pv = v.find("dexedp" + n); pv != v.end()) {
+                std::stringstream ps(pv->second);
+                int k = 0;
+                for (std::string x; std::getline(ps, x, ',') && k < DexedParams::kCount; ++k) d.Set(k, float(std::atof(x.c_str())));
+            }
+            if (auto nm = v.find("dexedname" + n); nm != v.end()) d.name = nm->second;
+            eng.SetDexed(c);
+        }
+        if (auto wv = v.find("wt" + n); wv != v.end()) { // wtN=parameters, wtaN / wtbN=tables (after the program line)
+            eng.wt[c].Reset();
+            std::stringstream ps(wv->second);
+            int k = 0;
+            for (std::string pv; std::getline(ps, pv, ',') && k < WtParams::kCount; ++k) eng.wt[c].Set(k, float(std::atof(pv.c_str())));
+            for (int o = 0; o < 2; ++o)
+                if (auto tb = v.find(std::string(o ? "wtb" : "wta") + n); tb != v.end() && !tb->second.empty()) eng.wt[c].table[o] = tb->second;
+            MakeWavetableSynth(c);
+        }
         if (auto hx = v.find("hex" + n); hx != v.end()) { // after the program line: a preset would switch the synth off
             eng.hex[c].Reset();
             std::stringstream ps(hx->second);
@@ -393,6 +448,20 @@ void writeRack(std::ostream& out)
     for (int c = 0; c < kChannels; ++c) {
         out << "program" << c + 1 << "=" << eng.ChannelBank(c) << "," << eng.ChannelProgram(c) << "\n";
         if (eng.IsSampler(c) && !eng.ChannelSample(c)) out << "sample" << c + 1 << "=\n"; // empty sampler
+        if (eng.IsDexed(c)) { // dexedN=the DX7 voice + operator switches (hex), dexedpN=settings, dexednameN
+            const DexedParams& d = eng.dexed[c];
+            char hx[3];
+            out << "dexedname" << c + 1 << "=" << d.name << "\ndexed" << c + 1 << "=";
+            for (uint8_t b : d.voice) { std::snprintf(hx, sizeof hx, "%02x", b); out << hx; }
+            out << "\ndexedp" << c + 1 << "=";
+            for (int k = 0; k < DexedParams::kCount; ++k) out << (k ? "," : "") << d.Get(k);
+            out << "\n";
+        }
+        if (eng.IsWavetable(c)) { // wtN=all synth parameters, wtaN / wtbN=the two tables
+            out << "wta" << c + 1 << "=" << eng.wt[c].table[0] << "\nwtb" << c + 1 << "=" << eng.wt[c].table[1] << "\nwt" << c + 1 << "=";
+            for (int k = 0; k < WtParams::kCount; ++k) out << (k ? "," : "") << eng.wt[c].Get(k);
+            out << "\n";
+        }
         if (eng.IsHexSynth(c)) { // hexN=all synth parameters
             out << "hex" << c + 1 << "=";
             for (int k = 0; k < HexParams::kCount; ++k) out << (k ? "," : "") << eng.hex[c].Get(k);

@@ -53,6 +53,24 @@ std::string fmtPct(float f)
 }
 } // namespace
 
+// One parameter row (slider / choice / toggle) like the effect rows; prefix names the ids and attributes.
+static std::string paramRow(const ParamInfo& p, const std::string& prefix, int i)
+{
+    const std::string si = std::to_string(i);
+    std::string rml = "<div class=\"fxp\"><span class=\"fxpn\" " + prefix + "def=\"" + si + "\" title=\"Double-click: default\">" + esc(p.name) + "</span>";
+    if (p.kind == ParamInfo::Kind::Choice) {
+        rml += "<select class=\"fxsel\" id=\"" + prefix + "s" + si + "\" " + prefix + "=\"" + si + "\">";
+        for (size_t k = 0; k < p.choices.size(); ++k) rml += "<option value=\"" + std::to_string(k) + "\">" + esc(p.choices[k]) + "</option>";
+        rml += "</select><div class=\"grow\"/>";
+    } else if (p.kind == ParamInfo::Kind::Toggle) {
+        rml += "<div class=\"btn fxtog\" id=\"" + prefix + "s" + si + "\" " + prefix + "tog=\"" + si + "\">" + esc(p.name) + "</div><div class=\"grow\"/>";
+    } else {
+        rml += "<input type=\"range\" class=\"fxs\" id=\"" + prefix + "s" + si + "\" " + prefix + "=\"" + si +
+               "\" min=\"0\" max=\"1\" step=\"0.0005\" value=\"0\"/><div class=\"fxpv screen\" id=\"" + prefix + "v" + si + "\"/>";
+    }
+    return rml + "</div>";
+}
+
 void InstrumentPanel::Attach(Rml::ElementDocument* doc)
 {
     doc_ = doc;
@@ -80,6 +98,149 @@ void InstrumentPanel::Attach(Rml::ElementDocument* doc)
     }
     if (Rml::Element* box = doc->GetElementById("hex-params")) box->SetInnerRML(rml);
     hexShown_.assign(ps.size(), std::string("\x01"));
+
+    dx7Banks_ = Dx7Banks(State().root); // FM (Dexed) voices
+
+    // wavetable synth: the two table drop-downs and the rows by section
+    wtTables_ = WavetableList(State().root);
+    for (const char* id : {"wt-table-a", "wt-table-b"})
+        if (auto* sel = dynamic_cast<Rml::ElementFormControlSelect*>(doc->GetElementById(id)))
+            for (size_t i = 0; i < wtTables_.size(); ++i)
+                sel->Add(esc((wtTables_[i].id.rfind("builtin:", 0) == 0 ? "" : "File: ") + wtTables_[i].name), std::to_string(i));
+    const auto& wps = WtParams::Params();
+    std::string sec[4];
+    for (int i = 0; i < WtParams::kCount; ++i)
+        sec[i < WtParams::kOscB ? 0 : i < WtParams::kFirstMod ? 1 : i < WtParams::kFirstFilter ? 2 : 3] += paramRow(wps[size_t(i)], "wtp", i);
+    const char* box[4] = {"wt-osc-a", "wt-osc-b", "wt-mod", "wt-amp"};
+    for (int k = 0; k < 4; ++k)
+        if (Rml::Element* e = doc->GetElementById(box[k])) e->SetInnerRML(sec[k]);
+    wtShown_.assign(size_t(WtParams::kCount), std::string("\x01"));
+
+    // Dexed: DX7 bank / voice, operator switches, settings
+    if (auto* sel = dynamic_cast<Rml::ElementFormControlSelect*>(doc->GetElementById("dexed-bank"))) {
+        for (size_t i = 0; i < dx7Banks_.size(); ++i) sel->Add(esc(dx7Banks_[i].name), std::to_string(i));
+        if (dx7Banks_.empty()) sel->Add("(no .syx in resources/dx7)", "");
+    }
+    fillDexedVoices(0);
+    std::string dxOps = "<span class=\"label\">Operators</span>";
+    for (int op = 0; op < 6; ++op)
+        dxOps += "<div class=\"btn sq fmopb\" id=\"dxop" + std::to_string(op) + "\" act=\"dxop:" + std::to_string(op) + "\" title=\"Operator on / off\">" + std::to_string(op + 1) + "</div>";
+    if (Rml::Element* box = doc->GetElementById("dexed-ops")) box->SetInnerRML(dxOps);
+    std::string dr;
+    for (size_t i = 0; i < DexedParams::Params().size(); ++i) dr += paramRow(DexedParams::Params()[i], "dxp", int(i));
+    if (Rml::Element* box = doc->GetElementById("dexed-params")) box->SetInnerRML(dr);
+    dexedShown_.assign(DexedParams::Params().size(), std::string("\x01"));
+}
+
+void InstrumentPanel::fillDexedVoices(int bank)
+{
+    dexedBank_ = bank;
+    auto* sel = dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("dexed-voice"));
+    if (!sel) return;
+    syncing_ = true;
+    sel->RemoveAll();
+    sel->Add("Voice...", "");
+    if (bank >= 0 && bank < int(dx7Banks_.size()))
+        for (size_t i = 0; i < dx7Banks_[size_t(bank)].voices.size(); ++i) {
+            char n[16];
+            std::snprintf(n, sizeof n, "%02d ", int(i) + 1);
+            sel->Add(n + esc(dx7Banks_[size_t(bank)].voices[i].name), std::to_string(i));
+        }
+    sel->SetValue("");
+    syncing_ = false;
+    dexedVoiceShown_ = "\x01";
+}
+
+void InstrumentPanel::refreshDexed(bool sliders)
+{
+    const DexedParams& d = Audio().dexed[State().channel];
+    syncing_ = true;
+    const auto& ps = DexedParams::Params();
+    for (size_t i = 0; i < ps.size(); ++i) syncRow(ps[i], "dxp", int(i), d.Get(int(i)), dexedShown_[i], sliders);
+    for (int op = 0; op < 6; ++op) // button k = operator k+1 = bit 5-k
+        if (Rml::Element* b = doc_->GetElementById("dxop" + std::to_string(op))) b->SetClass("off", !(d.voice[155] & (1 << (5 - op))));
+    char info[160];
+    static const char* waves[6] = {"Triangle", "Saw down", "Saw up", "Square", "Sine", "S&H"};
+    std::snprintf(info, sizeof info, "%s   ALG %d   FB %d   LFO %s %d   TRANSPOSE %+d", d.name.c_str(), d.voice[134] + 1, d.voice[135],
+                  waves[std::min<int>(d.voice[142], 5)], d.voice[137], int(d.voice[144]) - 24);
+    if (info != dexedInfoShown_) {
+        dexedInfoShown_ = info;
+        if (Rml::Element* e = doc_->GetElementById("dexed-info")) e->SetInnerRML(esc(info));
+    }
+    if (d.name != dexedVoiceShown_) { // the voice drop-down shows the loaded voice when it is in the selected bank
+        dexedVoiceShown_ = d.name;
+        auto inBank = [&](int b) {
+            for (const Dx7Voice& x : dx7Banks_[size_t(b)].voices)
+                if (x.name == d.name && std::equal(x.d.begin(), x.d.end(), d.voice.begin())) return true;
+            return false;
+        };
+        if (dexedBank_ < 0 || dexedBank_ >= int(dx7Banks_.size()) || !inBank(dexedBank_)) // show the bank the voice is from
+            for (int b = 0; b < int(dx7Banks_.size()); ++b)
+                if (inBank(b)) {
+                    fillDexedVoices(b);
+                    dexedVoiceShown_ = d.name;
+                    syncing_ = true;
+                    if (auto* sel = dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("dexed-bank"))) sel->SetValue(std::to_string(b));
+                    break;
+                }
+        std::string value;
+        if (dexedBank_ >= 0 && dexedBank_ < int(dx7Banks_.size())) {
+            const auto& vs = dx7Banks_[size_t(dexedBank_)].voices;
+            for (size_t i = 0; i < vs.size() && value.empty(); ++i)
+                if (vs[i].name == d.name && std::equal(vs[i].d.begin(), vs[i].d.end(), d.voice.begin())) value = std::to_string(i);
+        }
+        if (auto* sel = dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("dexed-voice"))) sel->SetValue(value);
+    }
+    syncing_ = false;
+}
+
+// Brings one parameter row (made by paramRow) up to date; `shown` remembers the text on screen.
+void InstrumentPanel::syncRow(const ParamInfo& p, const std::string& prefix, int i, float v, std::string& shown, bool sliders)
+{
+    const std::string si = std::to_string(i);
+    const std::string text = FormatParam(p, v);
+    bool moveSlider = sliders;
+    if (text != shown) {
+        shown = text;
+        if (p.kind == ParamInfo::Kind::Choice) {
+            if (auto* s = dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById(prefix + "s" + si))) s->SetValue(std::to_string(int(v)));
+        } else if (p.kind == ParamInfo::Kind::Toggle) {
+            if (Rml::Element* b = doc_->GetElementById(prefix + "s" + si)) b->SetClass("on", v >= .5f);
+        } else {
+            if (Rml::Element* e = doc_->GetElementById(prefix + "v" + si)) e->SetInnerRML(esc(text));
+            moveSlider = true;
+        }
+    }
+    if (moveSlider && (p.kind == ParamInfo::Kind::Linear || p.kind == ParamInfo::Kind::Log))
+        if (auto* in = dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById(prefix + "s" + si))) {
+            char b[32];
+            std::snprintf(b, sizeof b, "%.4f", ParamToNorm(p, v));
+            if (in->GetValue() != b) in->SetValue(b);
+        }
+}
+
+void InstrumentPanel::refreshWt(bool sliders)
+{
+    const WtParams& w = Audio().wt[State().channel];
+    syncing_ = true;
+    const auto& ps = WtParams::Params();
+    for (int i = 0; i < WtParams::kCount; ++i) syncRow(ps[size_t(i)], "wtp", i, w.Get(i), wtShown_[size_t(i)], sliders);
+    for (int o = 0; o < 2; ++o) // the table drop-downs show the loaded tables
+        if (w.table[o] != wtTableShown_[o]) {
+            wtTableShown_[o] = w.table[o];
+            std::string value;
+            for (size_t i = 0; i < wtTables_.size(); ++i)
+                if (wtTables_[i].id == w.table[o]) value = std::to_string(i);
+            if (value.empty() && !w.table[o].empty()) { // a file from elsewhere (a song, the remote): list it too
+                const std::string name = std::filesystem::path(w.table[o]).stem().string();
+                wtTables_.push_back({name, w.table[o]});
+                value = std::to_string(wtTables_.size() - 1);
+                for (const char* id : {"wt-table-a", "wt-table-b"})
+                    if (auto* sel = dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById(id))) sel->Add(esc("File: " + name), value);
+            }
+            if (auto* sel = dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById(o ? "wt-table-b" : "wt-table-a"))) sel->SetValue(value);
+        }
+    syncing_ = false;
 }
 
 void InstrumentPanel::refreshHex(bool sliders)
@@ -135,13 +296,17 @@ void InstrumentPanel::Update()
     const int ch = st.channel;
     if (st.sfRevision != lastSfRev_) { lastSfRev_ = st.sfRevision; fillPresets(); }
 
-    const bool smp = eng.IsSampler(ch), hx = eng.IsHexSynth(ch);
+    const bool smp = eng.IsSampler(ch), hx = eng.IsHexSynth(ch), wtOn = eng.IsWavetable(ch), dxOn = eng.IsDexed(ch);
+    if (dxOn) refreshDexed(ch != dexedChannel_);
+    dexedChannel_ = dxOn ? ch : -1;
+    if (wtOn) refreshWt(ch != wtChannel_);
+    wtChannel_ = wtOn ? ch : -1;
     if (hx) refreshHex(ch != hexChannel_);
     hexChannel_ = hx ? ch : -1;
     auto sample = eng.ChannelSample(ch);
     const SamplerParams& p = eng.sampler[ch];
     char b[200];
-    std::snprintf(b, sizeof b, "%d|%d%d|%p|%d|%d%d%d|%g|%g|%g|%g|%s", ch, int(smp), int(hx), (const void*)sample.get(), st.sfRevision, p.root.load(),
+    std::snprintf(b, sizeof b, "%d|%d%d%d%d|%p|%d|%d%d%d|%g|%g|%g|%g|%s", ch, int(smp), int(hx), int(wtOn), int(dxOn), (const void*)sample.get(), st.sfRevision, p.root.load(),
                   int(p.oneShot.load()), int(p.reverse.load()), p.attack.load(), p.release.load(), p.start.load(), p.end.load(),
                   eng.ChannelName(ch).c_str());
     if (sig_ != b) {
@@ -150,7 +315,9 @@ void InstrumentPanel::Update()
         auto show = [&](const char* id, bool on) { if (auto* e = doc_->GetElementById(id)) e->SetProperty("display", on ? "flex" : "none"); };
         std::snprintf(b, sizeof b, "Instrument - CH %02d %s", ch + 1, eng.ChannelName(ch).c_str());
         set("inst-title", b);
-        show("inst-sf", !smp && !hx);
+        show("inst-sf", !smp && !hx && !wtOn && !dxOn);
+        show("inst-dexed", dxOn);
+        show("inst-wt", wtOn);
         show("inst-smp", smp);
         show("inst-hex", hx);
         set("inst-sfname", eng.SoundFontPath().empty() ? "no SoundFont" : std::filesystem::path(eng.SoundFontPath()).filename().string());
@@ -196,6 +363,109 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
     AppState& st = State();
     const int ch = st.channel;
     Rml::Element* t = e.GetTargetElement();
+    if (e.GetId() == Rml::EventId::Change && t->GetId() == "dexed-bank") {
+        if (syncing_) return;
+        fillDexedVoices(std::atoi(e.GetParameter<Rml::String>("value", "0").c_str()));
+        return;
+    }
+    if (e.GetId() == Rml::EventId::Change && t->GetId() == "dexed-voice") {
+        if (syncing_ || !eng.IsDexed(ch)) return;
+        const std::string v = e.GetParameter<Rml::String>("value", "");
+        if (v.empty() || dexedBank_ < 0 || dexedBank_ >= int(dx7Banks_.size())) return;
+        const auto& vs = dx7Banks_[size_t(dexedBank_)].voices;
+        const size_t k = size_t(std::atoi(v.c_str()));
+        if (k >= vs.size()) return;
+        DexedParams& d = eng.dexed[ch];
+        const uint8_t ops = d.voice[155];
+        std::copy(vs[k].d.begin(), vs[k].d.end(), d.voice.begin());
+        d.voice[155] = ops ? ops : 0x3f;
+        d.name = vs[k].name;
+        eng.SendDexedVoice(ch);
+        st.touch();
+        return;
+    }
+    if (e.GetId() == Rml::EventId::Change && t->HasAttribute("dxp")) {
+        if (syncing_ || !eng.IsDexed(ch)) return;
+        const int i = t->GetAttribute<int>("dxp", -1);
+        if (i < 0 || i >= DexedParams::kCount) return;
+        const ParamInfo& p = DexedParams::Params()[size_t(i)];
+        const float raw = float(std::atof(e.GetParameter<Rml::String>("value", "0").c_str()));
+        eng.dexed[ch].Set(i, p.kind == ParamInfo::Kind::Choice ? raw : ParamFromNorm(p, raw));
+        refreshDexed(false);
+        return;
+    }
+    if (e.GetId() == Rml::EventId::Dblclick && eng.IsDexed(ch)) {
+        Rml::Element* d = t;
+        while (d && !d->HasAttribute("dxpdef")) d = d->GetParentNode();
+        if (d) {
+            const int i = d->GetAttribute<int>("dxpdef", -1);
+            if (i >= 0 && i < DexedParams::kCount) eng.dexed[ch].Set(i, DexedParams::Params()[size_t(i)].def);
+            refreshDexed(true);
+        }
+        return;
+    }
+    if (e.GetId() == Rml::EventId::Mousescroll && eng.IsDexed(ch)) {
+        Rml::Element* s = t;
+        while (s && !s->HasAttribute("dxp")) s = s->GetParentNode();
+        if (!s) return;
+        const int i = s->GetAttribute<int>("dxp", -1);
+        if (i < 0 || i >= DexedParams::kCount) return;
+        const ParamInfo& p = DexedParams::Params()[size_t(i)];
+        const int dir = e.GetParameter<float>("wheel_delta_y", 0.f) < 0 ? 1 : -1;
+        if (p.kind == ParamInfo::Kind::Linear || p.kind == ParamInfo::Kind::Log)
+            eng.dexed[ch].Set(i, ParamFromNorm(p, ParamToNorm(p, eng.dexed[ch].Get(i)) + dir * (e.GetParameter<int>("shift_key", 0) ? .002f : .01f)));
+        else eng.dexed[ch].Set(i, eng.dexed[ch].Get(i) + float(dir));
+        refreshDexed(true);
+        e.StopPropagation();
+        return;
+    }
+    if (e.GetId() == Rml::EventId::Change && (t->GetId() == "wt-table-a" || t->GetId() == "wt-table-b")) {
+        if (syncing_ || !eng.IsWavetable(ch)) return;
+        const std::string v = e.GetParameter<Rml::String>("value", "");
+        const size_t k = size_t(std::atoi(v.c_str()));
+        if (v.empty() || k >= wtTables_.size()) return;
+        std::string err;
+        if (!AssignWavetable(ch, t->GetId() == "wt-table-b" ? 1 : 0, wtTables_[k].id, err)) st.notify(err);
+        st.touch();
+        return;
+    }
+    if (e.GetId() == Rml::EventId::Change && t->HasAttribute("wtp")) {
+        if (syncing_ || !eng.IsWavetable(ch)) return;
+        const int i = t->GetAttribute<int>("wtp", -1);
+        if (i < 0 || i >= WtParams::kCount) return;
+        const ParamInfo& p = WtParams::Params()[size_t(i)];
+        const float raw = float(std::atof(e.GetParameter<Rml::String>("value", "0").c_str()));
+        eng.wt[ch].Set(i, p.kind == ParamInfo::Kind::Choice ? raw : ParamFromNorm(p, raw));
+        refreshWt(false);
+        return;
+    }
+    if (e.GetId() == Rml::EventId::Dblclick && eng.IsWavetable(ch)) {
+        Rml::Element* d = t;
+        while (d && !d->HasAttribute("wtpdef")) d = d->GetParentNode();
+        if (d) {
+            const int i = d->GetAttribute<int>("wtpdef", -1);
+            if (i >= 0 && i < WtParams::kCount) eng.wt[ch].Set(i, WtParams::Params()[size_t(i)].def);
+            refreshWt(true);
+        }
+        return;
+    }
+    if (e.GetId() == Rml::EventId::Mousescroll && eng.IsWavetable(ch)) {
+        Rml::Element* s = t;
+        while (s && !s->HasAttribute("wtp")) s = s->GetParentNode();
+        if (!s) return;
+        const int i = s->GetAttribute<int>("wtp", -1);
+        if (i < 0 || i >= WtParams::kCount) return;
+        const ParamInfo& p = WtParams::Params()[size_t(i)];
+        const int dir = e.GetParameter<float>("wheel_delta_y", 0.f) < 0 ? 1 : -1;
+        if (p.kind == ParamInfo::Kind::Choice) eng.wt[ch].Set(i, eng.wt[ch].Get(i) + float(dir));
+        else {
+            const float step = e.GetParameter<int>("shift_key", 0) ? .002f : .01f;
+            eng.wt[ch].Set(i, ParamFromNorm(p, ParamToNorm(p, eng.wt[ch].Get(i)) + dir * step));
+        }
+        refreshWt(true);
+        e.StopPropagation();
+        return;
+    }
     if (e.GetId() == Rml::EventId::Change && t->HasAttribute("hx")) { // HexWave slider / choice
         if (syncing_ || !eng.IsHexSynth(ch)) return;
         const int i = t->GetAttribute<int>("hx", -1);
@@ -259,12 +529,27 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
         refreshHex(true);
         return;
     }
+    if (Rml::Element* g = [&] { Rml::Element* x = t; while (x && !x->HasAttribute("dxptog")) x = x->GetParentNode(); return x; }();
+        g && eng.IsDexed(ch)) { // Dexed on / off settings
+        const int i = g->GetAttribute<int>("dxptog", -1);
+        if (i >= 0 && i < DexedParams::kCount) eng.dexed[ch].Set(i, eng.dexed[ch].Get(i) >= .5f ? 0.f : 1.f);
+        refreshDexed(true);
+        return;
+    }
     Rml::Element* a = t;
     while (a && !a->HasAttribute("act")) a = a->GetParentNode();
     if (!a) return;
     const std::string act = a->GetAttribute<Rml::String>("act", "");
     const size_t colon = act.find(':');
     const std::string verb = act.substr(0, colon), rest = colon == std::string::npos ? "" : act.substr(colon + 1);
+    if (verb == "dxop") { // operator on / off (bit 5 - k = operator k+1)
+        if (!eng.IsDexed(ch)) return;
+        const int op = std::clamp(std::atoi(rest.c_str()), 0, 5);
+        eng.dexed[ch].voice[155] ^= uint8_t(1 << (5 - op));
+        eng.SendDexedVoice(ch);
+        st.touch();
+        return;
+    }
     if (verb == "inst") {
         if (rest == "choose") st.chooseSample = true;
     } else if (verb == "smp") { // smp:<param>[:+|-]

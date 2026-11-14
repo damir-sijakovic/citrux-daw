@@ -142,6 +142,10 @@ def t_state(a):
 def t_instruments(a):
     if a.get("samples"):
         return daw("samples")
+    if a.get("dx7"):
+        return daw("dx7_voices", *([a["query"]] if a.get("query") else []))
+    if a.get("wavetables"):
+        return daw("wavetables")
     return daw("presets", *(a.get("query", "").split() or []))
 
 
@@ -159,6 +163,13 @@ def t_tempo(a):
 
 def t_instrument(a):
     ch = a["channel"]
+    voice = a.get("fm_voice") or a.get("dexed_voice")
+    params = a.get("fm_params") or a.get("dexed_params")
+    if a.get("fm") or a.get("dexed") or voice or params: # FM (Dexed)
+        words = ["voice=%s" % value(voice)] if voice else []
+        return daw("fm", ch, *(words + ["%s=%s" % (k, value(v)) for k, v in (params or {}).items()]))
+    if a.get("wavetable") or a.get("wavetable_params"):
+        return daw("wavetable", ch, *["%s=%s" % (k, value(v)) for k, v in (a.get("wavetable_params") or {}).items()])
     if a.get("hexwave") or a.get("hexwave_params"):
         return daw("hexwave", ch, *["%s=%s" % (k, value(v)) for k, v in (a.get("hexwave_params") or {}).items()])
     if a.get("sample"):
@@ -303,8 +314,12 @@ TOOLS = [
     tool("daw_state", t_state, "Overview: tempo, transport, channels in use (instrument, mixer, effects), patterns, tracks and clips.",
          {"all_channels": {"type": "boolean"}}),
     tool("daw_find_instruments", t_instruments,
-         "Search the SoundFont presets by name (returns bank/program), or list the WAV samples with samples=true.",
-         {"query": {"type": "string", "description": "e.g. 'bass', 'piano', 'pad', 'string'"}, "samples": {"type": "boolean"}}),
+         "Search the SoundFont presets by name (returns bank/program), list the WAV samples with samples=true, "
+         "or search the DX7 voices for FM (Dexed) with dx7=true (banks = .syx files in resources/dx7; "
+         "use them with daw_set_instrument fm_voice=\"bank/NAME\"), or list the wavetables for the wavetable synth "
+         "with wavetables=true.",
+         {"query": {"type": "string", "description": "e.g. 'bass', 'piano', 'pad', 'string'"}, "samples": {"type": "boolean"},
+          "dx7": {"type": "boolean"}, "wavetables": {"type": "boolean"}}),
     tool("daw_list_effects", t_effects, "Effect types with their parameters, ranges and choices."),
     tool("daw_new_song", t_new_song, "Clear everything (song, instruments to GM defaults, effects, mixer). Asks no confirmation.",
          {"bpm": {"type": "number"}}),
@@ -313,13 +328,26 @@ TOOLS = [
          "Give a channel a SoundFont preset (bank/program; channel 10 drums use bank 128), a WAV sample (sampler) or "
          "the HexWave synth (hexwave=true, hexwave_params e.g. {\"wave\": \"saw\", \"cutoff\": 1200, \"resonance\": 40, "
          "\"filterenv\": 60, \"attack\": 5, \"release\": 300}; waves saw/square/triangle/altsaw/stairs; also peaktime, "
-         "halfheight, zerowait, oscblevel, oscboctave -2..+2, oscbdetune, filterdecay, decay, sustain, volume).",
+         "halfheight, zerowait, oscblevel, oscboctave -2..+2, oscbdetune, filterdecay, decay, sustain, volume) or "
+         "FM (Dexed): an exact Yamaha DX7 (Dexed's engine; fm=true, fm_voice = a DX7 voice \"bank/NAME\" e.g. "
+         "\"rom1a/E.PIANO 1\", \"rom1a:11\" (number in the bank), a name, or \"init\"; find voices with "
+         "daw_find_instruments dx7=true; fm_params: engine modern|marki|opl (default marki), volume dB, bendrange "
+         "semitones, wheelrange 0-99, wheeltopitch / wheeltoamp / wheeltoegbias on|off, op1..op6 on|off). "
+         "Or the wavetable synth (wavetable=true, wavetable_params): a / b = the tables of oscillators A and B "
+         "(Basic shapes, PWM, Sync, Vowels, Harmonics, Saw stack, or file:NAME), per oscillator (prefix a / b) "
+         "position 0-100 %, level %, octave -3..+3, semitone, fine ct, unison 1-8, unisondetune ct, unisonspread %; "
+         "positionenv -100..100 %, positiondecay ms, lfowave sine|triangle|saw|square|sampleandhold, lforate Hz, "
+         "lfotoposition %, lfotopitch ct, lfotocutoff %, filter off|lowpass|bandpass|highpass, cutoff Hz, "
+         "resonance %, filterenv %, filterdecay ms, attack / decay / release ms, sustain %, volume dB. "
+         "e.g. {\"a\": \"Vowels\", \"aposition\": 30, \"aunison\": 5, \"positionenv\": 50, \"cutoff\": 4000}.",
          {"channel": CH, "bank": {"type": "integer"}, "program": {"type": "integer"},
           "sample": {"type": "string", "description": "path, absolute or relative to resources/samples"},
           "root": {"type": "integer", "description": "sampler: key that plays the sample unchanged (default 60)"},
           "oneshot": {"type": "boolean"}, "reverse": {"type": "boolean"}, "attack_ms": {"type": "number"},
           "release_ms": {"type": "number"}, "start_percent": {"type": "number"}, "end_percent": {"type": "number"},
-          "hexwave": {"type": "boolean"}, "hexwave_params": {"type": "object"}},
+          "hexwave": {"type": "boolean"}, "hexwave_params": {"type": "object"},
+          "fm": {"type": "boolean"}, "fm_voice": {"type": "string"}, "fm_params": {"type": "object"},
+          "wavetable": {"type": "boolean"}, "wavetable_params": {"type": "object"}},
          ["channel"]),
     tool("daw_write_pattern", t_write_pattern,
          "Create a pattern (give channel, length_beats, name) or edit one (pattern_id), and write its notes. "
@@ -377,6 +405,9 @@ Workflow: daw_launch -> daw_state -> daw_new_song(bpm) -> daw_set_instrument per
 daw_write_pattern (one per part) -> daw_arrange (clips on tracks) -> daw_effect/daw_mixer -> daw_transport play
 -> daw_save_song(name) to keep it in resources/songs.
 Times: beats (quarter notes), 4 beats = 1 bar, pattern note starts are relative to the pattern.
+Besides SoundFont presets a channel can be a WAV sampler, the HexWave synth, FM (Dexed), an exact
+Yamaha DX7 playing DX7 voices (daw_set_instrument fm=true, fm_voice), or a wavetable synth
+(daw_set_instrument wavetable=true, wavetable_params).
 Channel 10 is GM drums (bank 128): 36 kick, 38 snare, 37 side stick, 39 clap, 42 closed hat, 44 pedal hat,
 46 open hat, 41/43/45/47/48/50 toms, 49 crash, 51 ride, 54 tambourine, 56 cowbell.
 The rack shows only the channels in use; a new song has one (channel 1, piano). Any channel 1-32 you

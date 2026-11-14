@@ -1,5 +1,6 @@
 #include "Remote.h"
 #include "AppState.h"
+#include "audio/Dx7.h"
 #include "audio/Engine.h"
 #include <algorithm>
 #include <cctype>
@@ -11,6 +12,7 @@
 #include <cstring>
 #include <filesystem>
 #include <map>
+#include <optional>
 #include <poll.h>
 #include <sstream>
 #include <sys/socket.h>
@@ -26,8 +28,15 @@
 //   samples                                WAV files under resources/samples
 //   effects                                effect types and their parameters
 //   new [bpm]                              empty song, GM rack, no effects, mixer reset
-//   channel_add soundfont|sample|hexwave   -> new channel in the next free slot
+//   channel_add soundfont|sample|hexwave|fm|wavetable -> new channel in the next free slot
 //   hexwave <ch> [param=value ...]         make the channel a HexWave synth and set its parameters
+//   wavetables                             wavetables (built-in, and file: .wav under resources/wavetables)
+//   wavetable <ch> [a=table] [b=table] [param=value ...]
+//                                          make the channel a wavetable synth, pick tables, set parameters
+//   fm <ch> [voice=bank/name|bank:N|name|init] [engine=modern|marki|opl] [volume=dB] [bendrange=st]
+//         [wheelrange=0..99] [wheeltopitch= wheeltoamp= wheeltoegbias=on|off] [op1..op6=on|off]
+//                                          make the channel FM (Dexed): a DX7 voice, settings ("dexed" = "fm")
+//   dx7_voices [search]                    DX7 voices (.syx banks in resources/dx7) for fm <ch> voice=
 //   channel_remove <ch>                    removes it with its patterns (not the last one)
 //   bpm <value>
 //   instrument <ch> <bank> <program>       SoundFont preset (drops a sample)
@@ -305,11 +314,42 @@ Pattern& patternArg(const std::string& s)
 const char* kNames[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
 std::string noteName(int k) { return std::string(kNames[k % 12]) + std::to_string(k / 12 - 1); }
 
+// a DX7 voice by "bank/name", "bank:number" or "name" (the first match); fails if there is none
+Dx7Voice findDx7Voice(const std::string& want)
+{
+    const size_t sep = want.find_first_of("/:");
+    const std::string bankWant = sep == std::string::npos ? "" : squash(want.substr(0, sep));
+    const std::string voiceWant = sep == std::string::npos ? want : want.substr(sep + 1);
+    const bool byNumber = sep != std::string::npos && want[sep] == ':';
+    for (const Dx7Bank& b : Dx7Banks(State().root)) {
+        if (!bankWant.empty() && squash(b.name) != bankWant) continue;
+        for (size_t i = 0; i < b.voices.size(); ++i)
+            if (byNumber ? std::to_string(i + 1) == voiceWant : squash(b.voices[i].name) == squash(voiceWant)) return b.voices[i];
+    }
+    fail("no DX7 voice '" + want + "' (see dx7_voices; banks are the .syx files in resources/dx7)");
+    return {};
+}
+
 std::string channelJson(int c)
 {
     Engine& eng = Audio();
     std::string o = "{\"channel\":" + std::to_string(c + 1) + ",\"name\":" + q(eng.ChannelName(c));
-    if (eng.IsHexSynth(c)) {
+    if (eng.IsDexed(c)) {
+        const DexedParams& d = eng.dexed[c];
+        o += ",\"type\":\"fm\",\"voice\":" + q(d.name) + ",\"algorithm\":" + std::to_string(d.voice[134] + 1) + ",\"operators\":\"";
+        for (int k = 0; k < 6; ++k) o += (d.voice[155] & (1 << (5 - k))) ? char('1' + k) : '-';
+        o += "\",\"params\":{";
+        const auto& ps = DexedParams::Params();
+        for (size_t k = 0; k < ps.size(); ++k) o += std::string(k ? "," : "") + q(squash(ps[k].name)) + ":" + q(FormatParam(ps[k], d.Get(int(k))));
+        o += "}";
+    } else if (eng.IsWavetable(c)) {
+        const WtParams& w = eng.wt[c];
+        auto tname = [](const std::string& id) { return id.rfind("builtin:", 0) == 0 ? id.substr(8) : id; };
+        o += ",\"type\":\"wavetable\",\"a\":" + q(tname(w.table[0])) + ",\"b\":" + q(tname(w.table[1])) + ",\"params\":{";
+        const auto& ps = WtParams::Params();
+        for (size_t k = 0; k < ps.size(); ++k) o += std::string(k ? "," : "") + q(squash(ps[k].name)) + ":" + q(FormatParam(ps[k], w.Get(int(k))));
+        o += "}";
+    } else if (eng.IsHexSynth(c)) {
         o += ",\"type\":\"hexwave\",\"params\":{";
         const auto& ps = HexParams::Params();
         for (size_t k = 0; k < ps.size(); ++k) o += std::string(k ? "," : "") + q(squash(ps[k].name)) + ":" + q(FormatParam(ps[k], eng.hex[c].Get(int(k))));
@@ -492,10 +532,149 @@ std::string RemoteServer::handle(const std::string& line)
         }
         if (cmd == "channel_add") { // channel_add soundfont|sample|hexwave -> the new channel
             const std::string kind = lower(arg(t, 1, "soundfont, sample or hexwave"));
-            if (kind != "soundfont" && kind != "sample" && kind != "hexwave") fail("channel_add takes soundfont, sample or hexwave");
-            const int c = AddInstrument(kind == "sample" ? Instrument::Sample : kind == "hexwave" ? Instrument::HexWave : Instrument::SoundFont);
+            if (kind != "soundfont" && kind != "sample" && kind != "hexwave" && kind != "fm" && kind != "wavetable" && kind != "dexed")
+                fail("channel_add takes soundfont, sample, hexwave, fm (Dexed) or wavetable");
+            const int c = AddInstrument(kind == "sample" ? Instrument::Sample : kind == "hexwave" ? Instrument::HexWave
+                                        : kind == "wavetable" ? Instrument::Wavetable : kind == "dexed" || kind == "fm" ? Instrument::Dexed
+                                        : Instrument::SoundFont);
             if (c < 0) fail("all " + std::to_string(kChannels) + " channels are in use");
             return "{\"ok\":true,\"channel\":" + std::to_string(c + 1) + "}";
+        }
+        if (cmd == "fm" || cmd == "dexed") { // dexed <ch> [voice=bank/name|bank:N|name|init] [engine=] [volume=] ... [opN=on|off]
+            const int c = channelArg(arg(t, 1, "channel"), false);
+            const auto opts = options(t, 2);
+            const auto& ps = DexedParams::Params();
+            std::optional<Dx7Voice> voice;
+            bool init = false;
+            if (auto vv = opts.find("voice"); vv != opts.end()) {
+                if (squash(vv->second) == "init") init = true;
+                else voice = findDx7Voice(vv->second);
+            }
+            std::vector<std::pair<int, float>> sets;
+            int opsOn = 0, opsOff = 0; // bit masks (bit 5 - k = operator k+1)
+            for (const auto& [k, val] : opts) {
+                if (k == "voice") continue;
+                if (k.size() == 3 && k.rfind("op", 0) == 0 && k[2] >= '1' && k[2] <= '6') {
+                    (toBool(val) ? opsOn : opsOff) |= 1 << (5 - (k[2] - '1'));
+                    continue;
+                }
+                int idx = -1;
+                for (size_t i = 0; i < ps.size(); ++i)
+                    if (squash(ps[i].name) == k) idx = int(i);
+                if (idx < 0) {
+                    std::string names;
+                    for (const auto& p : ps) names += std::string(names.empty() ? "" : ", ") + squash(p.name);
+                    fail("FM (Dexed) has no parameter '" + k + "' (voice, " + names + ", op1..op6=on|off)");
+                }
+                const ParamInfo& p = ps[size_t(idx)];
+                float v = -1;
+                if (p.kind == ParamInfo::Kind::Choice) {
+                    for (size_t i = 0; i < p.choices.size(); ++i)
+                        if (squash(p.choices[i]) == squash(val)) v = float(i);
+                    if (v < 0) fail(k + " must be modern, marki or opl");
+                } else if (p.kind == ParamInfo::Kind::Toggle) v = toBool(val) ? 1.f : 0.f;
+                else {
+                    v = float(toNum(val, k.c_str()));
+                    if (v < p.min || v > p.max) fail(k + " must be " + num(p.min) + ".." + num(p.max));
+                }
+                sets.emplace_back(idx, v);
+            }
+            DexedParams& d = eng.dexed[c];
+            if (!eng.IsDexed(c)) { d.Reset(); UseChannel(c); eng.SetDexed(c); }
+            if (init || voice) {
+                const uint8_t ops = d.voice[155];
+                if (init) { d.voice = DexedParams::InitVoice(); d.name = "INIT VOICE"; }
+                else { std::copy(voice->d.begin(), voice->d.end(), d.voice.begin()); d.name = voice->name; }
+                d.voice[155] = ops ? ops : 0x3f;
+            }
+            d.voice[155] = uint8_t((d.voice[155] | opsOn) & ~opsOff & 0x3f);
+            for (const auto& [i, v] : sets) d.Set(i, v);
+            eng.SendDexedVoice(c);
+            st.touch();
+            return "{\"ok\":true," + channelJson(c).substr(1) + "}";
+        }
+        if (cmd == "dx7_voices") { // dx7_voices [search]: the DX7 banks under resources/dx7
+            const std::string query = t.size() > 1 ? squash(t[1]) : "";
+            std::string o = "{\"ok\":true,\"banks\":[";
+            bool firstBank = true;
+            for (const Dx7Bank& b : Dx7Banks(st.root)) {
+                std::string vs;
+                for (size_t i = 0; i < b.voices.size(); ++i)
+                    if (query.empty() || squash(b.voices[i].name).find(query) != std::string::npos)
+                        vs += std::string(vs.empty() ? "" : ",") + q(std::to_string(i + 1) + " " + b.voices[i].name);
+                if (vs.empty() && !query.empty()) continue;
+                o += std::string(firstBank ? "" : ",") + "{\"bank\":" + q(b.name) + ",\"voices\":[" + vs + "]}";
+                firstBank = false;
+            }
+            return o + "]}";
+        }
+        if (cmd == "wavetables") { // built-in and file wavetables
+            std::string o = "{\"ok\":true,\"wavetables\":[";
+            bool first = true;
+            for (const WavetableInfo& w : WavetableList(st.root)) {
+                o += std::string(first ? "" : ",") + q(w.id.rfind("builtin:", 0) == 0 ? w.name : "file:" + w.name);
+                first = false;
+            }
+            return o + "]}";
+        }
+        if (cmd == "wavetable") { // wavetable <ch> [a=table] [b=table] [param=value ...]
+            const int c = channelArg(arg(t, 1, "channel"), false);
+            const auto opts = options(t, 2);
+            const auto& ps = WtParams::Params();
+            // check everything first: a bad name or value changes nothing
+            std::string ids[2];
+            for (int o = 0; o < 2; ++o)
+                if (auto tv = opts.find(o ? "b" : "a"); tv != opts.end()) {
+                    std::string want = tv->second;
+                    if (want.rfind("file:", 0) == 0) want = want.substr(5);
+                    for (const WavetableInfo& w : WavetableList(st.root))
+                        if (squash(w.name) == squash(want) || w.id == tv->second) ids[o] = w.id;
+                    std::error_code ec;
+                    if (ids[o].empty() && lower(std::filesystem::path(want).extension().string()) == ".wav" && std::filesystem::is_regular_file(want, ec))
+                        ids[o] = want; // any .wav file by its path
+                    if (ids[o].empty()) fail("no wavetable '" + tv->second + "' (see wavetables, or give a .wav path)");
+                }
+            std::vector<std::pair<int, float>> sets;
+            for (const auto& [k, val] : opts) {
+                if (k == "a" || k == "b") continue;
+                int idx = -1;
+                for (size_t i = 0; i < ps.size(); ++i)
+                    if (squash(ps[i].name) == k) idx = int(i);
+                if (idx < 0) {
+                    std::string names;
+                    for (const auto& p : ps) names += std::string(names.empty() ? "" : ", ") + squash(p.name);
+                    fail("the wavetable synth has no parameter '" + k + "' (a=table, b=table, " + names + ")");
+                }
+                const ParamInfo& p = ps[size_t(idx)];
+                float v = -1;
+                if (p.kind == ParamInfo::Kind::Choice) {
+                    auto norm = [](const std::string& x) { // "Sample & hold" = "sampleandhold"
+                        std::string o;
+                        for (char ch : squash(x)) o += ch == '&' ? std::string("and") : std::string(1, ch);
+                        return o;
+                    };
+                    for (size_t i = 0; i < p.choices.size(); ++i)
+                        if (norm(p.choices[i]) == norm(val)) v = float(i);
+                    if (v < 0) {
+                        std::string cs;
+                        for (const char* ch : p.choices) cs += std::string(cs.empty() ? "" : ", ") + ch;
+                        fail(k + " must be one of: " + cs);
+                    }
+                } else {
+                    v = float(toNum(val, k.c_str()));
+                    if (v < p.min || v > p.max) fail(k + " must be " + num(p.min) + ".." + num(p.max));
+                }
+                sets.emplace_back(idx, v);
+            }
+            if (!eng.IsWavetable(c)) { eng.wt[c].Reset(); UseChannel(c); MakeWavetableSynth(c); }
+            for (int o = 0; o < 2; ++o)
+                if (!ids[o].empty()) {
+                    std::string err;
+                    if (!AssignWavetable(c, o, ids[o], err)) fail(err);
+                }
+            for (const auto& [i, v] : sets) eng.wt[c].Set(i, v);
+            st.touch();
+            return "{\"ok\":true," + channelJson(c).substr(1) + "}";
         }
         if (cmd == "hexwave") {
             const int c = channelArg(arg(t, 1, "channel"), false);

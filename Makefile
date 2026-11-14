@@ -38,6 +38,15 @@ NVG_SRC  := $(NVG)/src/nanovgx.c
 APP_OBJ  := $(APP_CXX:%.cpp=$(BUILD)/%.o) $(APP_C:%.c=$(BUILD)/%.o)
 RML_OBJ  := $(RML_SRC:%.cpp=$(BUILD)/%.o)
 NVG_OBJ  := $(NVG_SRC:%.c=$(BUILD)/%.o)
+# Dexed's DX7 engine (msfa: Apache 2.0; engine/: GPL 3), built as is; src/audio/dexed_compat stands in
+# for the parts of Dexed it names that we do not build (JUCE logger, tuning library, MTS-ESP)
+DEX      := vendor/dexed-master/source
+DEX_FLAGS := -Isrc/audio/dexed_compat -I$(DEX) -I$(DEX)/msfa
+# msfa counts phases and levels in int32 that wrap around on purpose: make that defined behaviour
+DEX_CFLAGS := $(DEX_FLAGS) -fwrapv
+DEX_SRC  := $(addprefix $(DEX)/msfa/,dx7note.cc env.cc exp2.cc fm_core.cc fm_op_kernel.cc freqlut.cc lfo.cc pitchenv.cc sin.cc porta.cpp) \
+            $(DEX)/engine/EngineMkI.cpp $(DEX)/engine/EngineOpl.cpp
+DEX_OBJ  := $(patsubst %,$(BUILD)/%.o,$(basename $(DEX_SRC)))
 
 LIB_RML  := $(BUILD)/librmlui.a
 LIB_NVG  := $(BUILD)/libnanovgx2.a
@@ -46,8 +55,8 @@ LIB_NVG  := $(BUILD)/libnanovgx2.a
 .PHONY: all run clean distclean
 all: $(TARGET)
 
-$(TARGET): $(APP_OBJ) $(LIB_RML) $(LIB_NVG)
-	$(CXX) -o $@ $(APP_OBJ) $(LIB_RML) $(LIB_NVG) $(LDLIBS)
+$(TARGET): $(APP_OBJ) $(DEX_OBJ) $(LIB_RML) $(LIB_NVG)
+	$(CXX) -o $@ $(APP_OBJ) $(DEX_OBJ) $(LIB_RML) $(LIB_NVG) $(LDLIBS)
 
 $(LIB_RML): $(RML_OBJ)
 	@rm -f $@
@@ -64,6 +73,17 @@ $(BUILD)/$(RMLUI)/Source/%.o: $(RMLUI)/Source/%.cpp
 	@mkdir -p $(@D)
 	@echo "  CXX  $<"
 	@$(CXX) $(CXXFLAGS) -w -c $< -o $@
+
+$(BUILD)/$(DEX)/%.o: $(DEX)/%.cc
+	@mkdir -p $(dir $@)
+	@echo "  CXX  $<"
+	@$(CXX) -std=c++17 $(OPT) -MMD -MP $(DEX_CFLAGS) -w -c $< -o $@
+$(BUILD)/$(DEX)/%.o: $(DEX)/%.cpp
+	@mkdir -p $(dir $@)
+	@echo "  CXX  $<"
+	@$(CXX) -std=c++17 $(OPT) -MMD -MP $(DEX_CFLAGS) -w -c $< -o $@
+$(BUILD)/src/audio/DexedSynth.o: CXXFLAGS += $(DEX_FLAGS)
+
 
 $(BUILD)/$(NVG)/%.o: $(NVG)/%.c
 	@mkdir -p $(@D)

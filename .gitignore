@@ -7,3 +7,5 @@ resources/soundfonts/*.sf2
 # Ableton analysis files
 *.asd
 __pycache__/
+# Yamaha DX7 factory banks (unclear copyright): users add their own .syx banks here
+resources/dx7/

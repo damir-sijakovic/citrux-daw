@@ -9,6 +9,8 @@
 #include <array>
 #include "audio/Effects.h"
 #include "audio/HexSynth.h"
+#include "audio/WtSynth.h"
+#include "audio/DexedSynth.h"
 #include "audio/Sampler.h"
 #include <atomic>
 #include <memory>
@@ -88,6 +90,17 @@ public:
     void SetHexSynth(int ch);
     bool IsHexSynth(int ch) const { return ch >= 0 && ch < kChannels && hexMode_[ch].load(std::memory_order_relaxed); }
     HexParams hex[kChannels];
+    // Wavetable synth channel (settings in wt[ch]); the tables are loaded by the caller (WavetableGet).
+    void SetWavetableSynth(int ch);
+    void SetWavetable(int ch, int osc, std::shared_ptr<const Wavetable> t); // osc 0 = A, 1 = B
+    bool IsWavetable(int ch) const { return ch >= 0 && ch < kChannels && wtMode_[ch].load(std::memory_order_relaxed); }
+    WtParams wt[kChannels];
+    // Dexed channel (settings and the DX7 voice in dexed[ch]; after changing .voice: SendDexedVoice).
+    void SetDexed(int ch);
+    void SendDexedVoice(int ch);
+    bool IsDexed(int ch) const { return ch >= 0 && ch < kChannels && dexedMode_[ch].load(std::memory_order_relaxed); }
+    DexedParams dexed[kChannels];
+
 
     // A sampler channel may be empty (no sample chosen yet): it plays nothing.
     void SetEmptySampler(int ch);
@@ -183,6 +196,10 @@ private:
     std::atomic<bool> samplerMode_[kChannels] = {};             // sampler channel (with or without a sample)
     std::atomic<bool> hexMode_[kChannels] = {};                 // HexWave synth channel
     HexSynth hexSynths_[kChannels];                             // audio side, guarded by synthMutex_
+    std::atomic<bool> wtMode_[kChannels] = {};                  // wavetable synth channel
+    WtSynth wtSynths_[kChannels];                               // audio side, guarded by synthMutex_
+    std::atomic<bool> dexedMode_[kChannels] = {};               // Dexed channel
+    std::unique_ptr<DexedSynth> dexedSynths_[kChannels];        // created on first use; guarded by synthMutex_
     std::vector<std::unique_ptr<Effect>> fx_[kChannels + 1];     // + master; changed under synthMutex_
     int fxRev_ = 0;
     int nextSidechainId_ = 1;     // IDs are not reused while a song is open

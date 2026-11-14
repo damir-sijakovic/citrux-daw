@@ -69,9 +69,12 @@ void AssignPreset(int ch, int bank, int program);
 bool ChannelUsed(int ch);
 std::vector<int> UsedChannels();
 void UseChannel(int ch);         // show a slot in the rack (e.g. when something gives it an instrument)
-enum class Instrument { SoundFont, Sample, HexWave };
+enum class Instrument { SoundFont, Sample, HexWave, Wavetable, Dexed }; // Dexed = "FM (Dexed)"
 int AddInstrument(Instrument kind); // lowest free slot: SoundFont piano, empty sampler or HexWave synth; -1 if full
 bool RemoveChannel(int ch);      // also deletes its patterns and clips; false for the last channel
+// Wavetable synth: load a table (built-in id or file) into oscillator 0 (A) / 1 (B) of a channel.
+bool AssignWavetable(int ch, int osc, const std::string& id, std::string& error);
+void MakeWavetableSynth(int ch); // switch the channel to the wavetable synth, tables from wt[ch].table
 void DeriveUsedChannels();       // songs saved before the list existed: channels with patterns, samples or effects
 
 // New song: stops the transport, empties the song, resets the rack to the GM defaults
