@@ -32,6 +32,7 @@ private:
     std::string sig_, status_;
     std::vector<std::string> shownVals_; // value text cache per parameter
     std::vector<int> shownDis_;
+    int shownPreset_ = -2; // the preset the menu shows (-1 = none)
     bool syncing_ = false;
 };
 

@@ -112,8 +112,15 @@ It is built with plain `make`, with no CMake.
     interaural delay and head shadow of a spherical head model (Brown-Duda) for its direction; a
     feedback delay network adds the late reverb. Speaker angle and distance, room size, reverb
     time (wall absorption by Sabine), room level, head size, speaker voicing (flat, monitor, small,
-    laptop, TV), mode (both, left only, right only, mono check, next door), mix. Put it last on
-    the master while mixing on headphones, and switch it off for the export.
+    laptop, TV, near-field small / large, mid-range cube, bookshelf, HiFi), mode (both, left only,
+    right only, mono check, next door, swap L/R, L-R side check), mix. **Cue strength** scales the
+    level cues (head shadow and ears) from plain speaker crosstalk to full; **Ear cues** add the
+    outer ear's notch (about 6 kHz from below to 10 kHz from above, lower for a bigger **Ear
+    size**) and less highs from behind; **Time cues** switches the interaural delays. **Presets**:
+    anechoic, crosstalk only (with or without time cues), small / studio / large rooms near and
+    far, next door, mono and side checks, mid-range cube, laptop, flatscreen TV, HiFi living room.
+    Songs from before the ear cues keep their sound (ear cues off). Put it last on the master while
+    mixing on headphones, and switch it off for the export.
   - **Stereoscope**: passes the audio unchanged and shows the stereo field (nanovg):
     **Goniometer** (Lissajous: mono is vertical, wide spreads out, out of phase lies flat),
     **Polar** (each sample at its stereo angle and level; red = out of phase) or **Panorama**

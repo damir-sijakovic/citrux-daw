@@ -136,6 +136,11 @@ void EffectsPanel::renderOptions()
     const auto& ps = fx->Params();
     std::string rml;
     if (const char* tag = fx->ViewTag()) rml += std::string("<") + tag + " id=\"fx-view\"/>";
+    if (!fx->Presets().empty()) { // a menu of named settings
+        rml += "<div class=\"fxp\"><span class=\"fxpn\">Preset</span><select class=\"fxsel\" id=\"fx-preset\"><option value=\"\">-</option>";
+        for (size_t k = 0; k < fx->Presets().size(); ++k) rml += "<option value=\"" + std::to_string(k) + "\">" + esc(fx->Presets()[k].name) + "</option>";
+        rml += "</select><div class=\"grow\"/></div>";
+    }
     for (size_t i = 0; i < ps.size(); ++i) {
         const ParamInfo& p = ps[i];
         if (p.kind == ParamInfo::Kind::Hidden || p.inView) continue;
@@ -174,6 +179,7 @@ void EffectsPanel::renderOptions()
     syncing_ = false;
     if (auto* view = dynamic_cast<FxView*>(doc_->GetElementById("fx-view"))) view->SetTarget(State().fxTarget(), sel());
     shownVals_.assign(ps.size(), std::string("\x01"));
+    shownPreset_ = -2;
     shownDis_.assign(ps.size(), -1);
     refreshValues(true);
 }
@@ -207,6 +213,13 @@ void EffectsPanel::refreshValues(bool sliders)
             if (Rml::Element* row = doc_->GetElementById("fxp" + si)) row->SetClass("dis", dis != 0);
         }
     }
+    if (!fx->Presets().empty()) { // the menu names the preset the settings equal ("-" once edited)
+        const int m = fx->MatchPreset();
+        if (m != shownPreset_) {
+            shownPreset_ = m;
+            if (auto* s = dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("fx-preset"))) s->SetValue(m < 0 ? "" : std::to_string(m));
+        }
+    }
     syncing_ = false;
 }
 
@@ -231,6 +244,11 @@ void EffectsPanel::ProcessEvent(Rml::Event& e)
 
     switch (e.GetId()) {
     case Rml::EventId::Change: {
+        if (!syncing_ && t->GetId() == "fx-preset") {
+            const std::string v = e.GetParameter<Rml::String>("value", "");
+            if (Effect* fx = selected(); fx && !v.empty()) { fx->ApplyPreset(size_t(std::atoi(v.c_str()))); refreshValues(true); }
+            return;
+        }
         if (syncing_ || !t->HasAttribute("pi")) return;
         Effect* fx = selected();
         const int i = t->GetAttribute<int>("pi", -1);

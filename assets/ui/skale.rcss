@@ -318,6 +318,7 @@ fxbands { display: block; height: 130dp; margin-bottom: 6dp; border-width: 1dp; 
 	font-family: "JetBrains Mono"; font-weight: normal; font-size: 12dp; color: #b7dea7; }
 .fxp select { width: 96dp; }
 .fxp select.fxscsel { width: 220dp; }
+.fxp select#fx-preset { width: 220dp; }
 .fxtog { width: 96dp; }
 .fxtog.on { color: #5cff3c; }
 input.fxs { flex: 1 1 0; width: auto; height: 16dp; }

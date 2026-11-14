@@ -69,6 +69,12 @@ constexpr int kMaxSidechainId = 255;
 void SidechainPublish(int id, float value, uint64_t block);
 bool SidechainRead(int id, uint64_t block, float& value);
 
+// A named setting of an effect: these parameters on top of the defaults.
+struct FxPreset {
+    const char* name;
+    std::vector<std::pair<int, float>> values;
+};
+
 class Effect {
 public:
     static constexpr int kMaxParams = 16;
@@ -86,6 +92,12 @@ public:
     void Set(int i, float v);    // clamped to the parameter range
     void ResetParams();          // all parameters to their defaults
     virtual std::string Status() const { return {}; } // live readout for the UI (e.g. gain reduction)
+    virtual const std::vector<FxPreset>& Presets() const { static const std::vector<FxPreset> none; return none; }
+    void ApplyPreset(size_t i); // defaults, then the preset's values
+    int MatchPreset() const;    // the preset the parameters equal, -1 if none
+    // After loading a song that saved `savedCount` parameters: an effect whose newer parameters
+    // would change how an older song sounds sets them to the old behaviour here.
+    virtual void Upgrade(int savedCount) { (void)savedCount; }
     virtual const char* ViewTag() const { return nullptr; } // element tag of a custom view in the Effects window
 
     // Note effects (Arpeggiator, Glide...) sit before the instrument: they turn the notes of a

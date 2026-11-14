@@ -417,6 +417,7 @@ void applyRack(const Values& v)
             std::stringstream ps(vals);
             int i = 0;
             for (std::string pv; std::getline(ps, pv, ',');) fx->Set(i++, float(std::atof(pv.c_str())));
+            fx->Upgrade(i); // a song from before the effect's newer parameters keeps its sound
         }
     }
     strip("master", eng.master);

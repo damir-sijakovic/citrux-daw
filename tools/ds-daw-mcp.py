@@ -320,7 +320,7 @@ TOOLS = [
          "with wavetables=true.",
          {"query": {"type": "string", "description": "e.g. 'bass', 'piano', 'pad', 'string'"}, "samples": {"type": "boolean"},
           "dx7": {"type": "boolean"}, "wavetables": {"type": "boolean"}}),
-    tool("daw_list_effects", t_effects, "Effect types with their parameters, ranges and choices."),
+    tool("daw_list_effects", t_effects, "Effect types with their parameters, ranges, choices and presets."),
     tool("daw_new_song", t_new_song, "Clear everything (song, instruments to GM defaults, effects, mixer). Asks no confirmation.",
          {"bpm": {"type": "number"}}),
     tool("daw_set_tempo", t_tempo, "Set the tempo.", {"bpm": {"type": "number", "minimum": 20, "maximum": 400}}, ["bpm"]),
@@ -376,7 +376,8 @@ TOOLS = [
     tool("daw_effect", t_effect,
          "Insert effects on a channel or the master (channel 0): add (type + params), set (index + params/bypass), remove, clear, "
          "up / down (move effect `index`; note effects stay above audio effects). "
-         "Indexes are 1-based in chain order. See daw_list_effects for types and parameter names.",
+         "Indexes are 1-based in chain order. See daw_list_effects for types and parameter names. Effects with presets "
+         "(e.g. binaural) take params {\"preset\": \"Studio, near field\"}; other params in the same call apply on top.",
          {"channel": CH0, "action": {"type": "string", "enum": ["add", "set", "remove", "clear", "up", "down"]},
           "type": {"type": "string", "enum": ["echo", "filter", "reverb", "compressor", "distortion", "chorus", "flanger", "vibrato", "stereo", "analyzer", "oscilloscope", "sidechain", "stereoscope", "squash", "binaural", "geq", "arp", "glide"]},
           "index": {"type": "integer"}, "params": {"type": "object", "description": "e.g. {\"sync\": \"1/8 D\", \"feedback\": 40}"},

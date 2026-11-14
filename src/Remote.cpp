@@ -52,7 +52,7 @@
 //   track <n> <name>
 //   mixer <ch|0> [volume=dB] [pan=-1..1] [mute=0|1] [solo=0|1]
 //   fx_add <ch|0> <type> [param=value ...] -> index (1-based)
-//   fx_set <ch|0> <index> [bypass=0|1] [param=value ...]
+//   fx_set <ch|0> <index> [bypass=0|1] [preset=name] [param=value ...]   (also on fx_add; see effects)
 //   fx_remove <ch|0> <index>
 //   fx_move <ch|0> <index> up|down        reorder (note effects stay above audio effects)
 //   fx_clear <ch|0>
@@ -393,8 +393,21 @@ std::string fxListJson(int c)
 void setFxParams(Effect* fx, const std::map<std::string, std::string>& opts)
 {
     const auto& ps = fx->Params();
+    if (auto pr = opts.find("preset"); pr != opts.end()) { // a preset first, then the other settings on top
+        const auto& list = fx->Presets();
+        size_t found = list.size();
+        for (size_t k = 0; k < list.size(); ++k)
+            if (squash(list[k].name) == squash(pr->second)) found = k;
+        if (found == list.size()) {
+            std::string names;
+            for (const auto& x : list) names += std::string(names.empty() ? "" : ", ") + x.name;
+            fail(std::string(fx->Name()) + (list.empty() ? " has no presets" : " has no preset '" + pr->second + "' (has: " + names + ")"));
+        }
+        fx->ApplyPreset(found);
+    }
     for (const auto& [key, val] : opts) {
         if (key == "bypass") { fx->bypass = toBool(val); continue; }
+        if (key == "preset") continue;
         int idx = -1;
         for (size_t k = 0; k < ps.size(); ++k)
             if (squash(ps[k].name) == key) idx = int(k);
@@ -520,7 +533,13 @@ std::string RemoteServer::handle(const std::string& line)
                     else o += ",\"min\":" + num(p.min) + ",\"max\":" + num(p.max) + ",\"unit\":" + q(p.unit);
                     o += "}";
                 }
-                o += "]}";
+                o += "]";
+                if (!fx->Presets().empty()) {
+                    o += ",\"presets\":[";
+                    for (size_t k = 0; k < fx->Presets().size(); ++k) o += (k ? "," : "") + q(fx->Presets()[k].name);
+                    o += "]";
+                }
+                o += "}";
             }
             return o + "]}";
         }
