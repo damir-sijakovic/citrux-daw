@@ -3253,6 +3253,13 @@ template <class T> std::unique_ptr<Effect> make() { return std::make_unique<T>()
 
 } // namespace
 
+std::unique_ptr<Effect> MakeGuitarDelay(); // GuitarDelay.cpp (QDelay port)
+std::unique_ptr<Effect> MakeWowFlutter();
+
+namespace {
+
+} // namespace
+
 const std::vector<EffectType>& EffectTypes()
 {
     static const std::vector<EffectType> types = {
@@ -3283,6 +3290,8 @@ const std::vector<EffectType>& EffectTypes()
         {"distortion1", "Orange Distortion", "Classic orange hard-clipping distortion pedal: tone, level, dist", &make<OrangeDistortion>},
         {"wah", "Wah Wah", "Touch / auto / talking wah: up, down, sharp, humanizer, tempo, pedal", &make<WahWah>},
         {"spectral", "Spectral Bender", "Bends sound between pure tones and noise (spectral convolution)", &make<SpectralBender>},
+        {"wowflutter", "Wow & Flutter", "Tape pitch wobble: slow drifting wow, fast flutter (ChowDSP model)", &MakeWowFlutter},
+        {"guitardelay", "Guitar Delay", "Pedal delay (QDelay DSP): ping-pong, reverse, tape wow & flutter, saturation, ducking", &MakeGuitarDelay},
         {"guitarchorus", "Guitar Chorus", "Photocell vibe pedal: 4 phase stages, lamp throb, chorus / vibrato", &make<GuitarChorus>},
     };
     return types;

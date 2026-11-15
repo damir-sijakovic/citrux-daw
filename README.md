@@ -192,6 +192,23 @@ It is built with plain `make`, with no CMake.
     morphing from Vowel 1 to Vowel 2: talking "ya-ya" / "wow"), **Tempo** (auto-wah around Manual
     at a note Rate of the song tempo, on the beat while playing) and **Pedal** (Manual is the
     treadle: automate it). Mix, Level (about bypass loudness per mode at 0 dB). Presets.
+  - **Guitar Delay**: a pedal-style stereo delay built from the DSP of QDelay (tilr, GPL-3).
+    **Mode** Normal / Ping-pong (mono in, the repeats bounce between the sides) / Reverse (each
+    stretch of **Time** played backwards, then repeated). **Time** 20 ms-2 s or **Sync** to the
+    tempo (the header shows the real time); changes glide like tape. **Feedback** up to 100 %
+    (self-oscillating, held in check by the loop clamp), **Low cut** / **High cut** shape every
+    repeat, **Mod depth** / **Mod rate** chorus the repeats, **Tape** adds wow & flutter (ChowDSP's
+    model), **Saturation** puts QDelay's TapeHead saturation in the feedback loop (repeats get
+    dirtier as they fade), **Duck** lowers the echoes while you play. **Mix** keeps the dry signal
+    at full level up to 50 %, then fades it (QDelay's law); **Level** is the output.
+    Presets: Slapback, Dotted eighth lead, Analog warm, Tape echo, Ping-pong quarters, Reverse
+    swell, Ambient wash, Ducked lead, Lo-fi dub, Runaway oscillation.
+  - **Wow & Flutter**: the tape pitch wobble of the Guitar Delay on its own (ChowDSP's model via
+    QDelay). **Wow** is a slow sway (depth, rate, drift = rate wander, variance = random wander),
+    **Flutter** a fast capstan wobble (depth, rate); depth sets the pitch swing at any rate (100 %
+    wow ~ +-110 cents, 100 % flutter ~ +-40 cents), **Amount** scales both, **Mix** below 100 %
+    blends the steady signal back for a tape chorus. Latency 7 ms. Presets: Gentle tape, Worn
+    cassette, Warped record, Old reel-to-reel, Fast flutter, Seasick, Tape chorus.
   - **Spectral Bender**: bends a sound between pure tones and pure noise in the frequency domain
     (after the idea of Anarchy Sound Software's Convoluter; our own implementation). Each frame's
     spectrum (2048-point FFT, 1024 bands, 4x overlap) is convolved with a bell-shaped kernel
@@ -357,6 +374,7 @@ song / pattern mode) are kept in `~/.config/ds-daw2/session.ini`.
 
 DS-DAW 2 is free software under the GNU General Public License, version 3 ([LICENSE](LICENSE)),
 because it includes Dexed's GPL-3 engines. The libraries under `vendor/` keep their own licenses
-(all compatible with GPL-3): Dexed (GPL-3; its msfa engine Apache-2.0), RmlUi (MIT), nanovg
+(all compatible with GPL-3): Dexed (GPL-3; its msfa engine Apache-2.0), QDelay (GPL-3; ported
+in `src/audio/GuitarDelay.cpp`, with ChowDSP's wow & flutter, GPL-3), RmlUi (MIT), nanovg
 (zlib), TinySoundFont and stb / stb_hexwave (MIT / public domain). DX7 voice banks are not
 included: put your own `.syx` files in `resources/dx7/`.
