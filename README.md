@@ -13,14 +13,16 @@ It is built with plain `make`, with no CMake.
 
 ## What it does
 
-* **Main SoundFont.** The default is `resources/soundfonts/FluidR3_GM.sf2`. You can change it with the
-  folder button or by clicking the SoundFont name in the top bar (opens a zenity file dialog), with the
-  *SoundFonts* browser tab, or by dropping a `.sf2` file on the window. The program remembers it between runs.
+* **SoundFonts per channel.** Every SoundFont channel has its own `.sf2` file, chosen in the
+  Instrument window (the files in `resources/soundfonts`, or *Choose…*), or by dropping a `.sf2`
+  file on the window (it goes to the selected channel). A new SoundFont channel starts with
+  `resources/soundfonts/FluidR3_GM.sf2` (a file given on the command line replaces that default).
+  Channels using the same file share its sample data.
 * **Channels.** The Channel Rack and the Mixer show only the channels in use; a new song starts
-  with one (a SoundFont piano). **Add instrument…** in the rack adds a channel in the next free
+  empty. **Add instrument…** in the rack adds a channel in the next free
   slot (up to 32) with a **SoundFont** preset or an empty **Sample** channel, and opens the
   Instrument window (pick the WAV there with *Choose…*, or click one in the browser's Samples tab). The
-  × on a rack row removes the channel together with its patterns (asks first; not the last one).
+  × on a rack row removes the channel together with its patterns (asks first).
   Slot numbers stay fixed (CH 01, 02, 10…), so MIDI channels and saved songs keep matching.
   Channel 10 is the usual home of GM drums (bank 128). Songs saved before this list existed get
   their channels from their patterns, samples and effects.
@@ -55,9 +57,24 @@ It is built with plain `make`, with no CMake.
     and its own decay envelope; ADSR amp envelope, volume; velocity, pitch bend, Note Glide
   - band-limited: every frame is kept in per-octave copies (1024 harmonics down to 1), so high
     notes do not alias
+* **Presets** (`resources/presets`, the browser's *Presets* tab: instrument, effect, midi).
+  - HexWave, FM (Dexed) and wavetable channels: the ☰ button at the left of the Instrument window's
+    title opens **Load preset…**, **Save preset…**, **Randomize** and **Reset** (the synth's
+    defaults; FM: the INIT VOICE). Presets are saved in `presets/instrument/<hexwave|fm|wavetable>`;
+    an FM preset holds the whole DX7 voice, the operator switches and the Dexed settings.
+    Randomize keeps the volume (FM: engine and bend range too) and stays in musical ranges.
+  - Effects: **Load** / **Save** next to **Reset** in the Effects window; presets go to
+    `presets/effect/<effect name>`. A loaded preset goes on the selected effect when it is that
+    effect, else it is added as a new effect after it.
+  - Drag a preset from the browser onto the Instrument window or the Effects window to load it
+    into the selected channel.
+  - Drag a MIDI file (`presets/midi`) onto the piano roll: it replaces the notes of the pattern
+    shown (all tracks, from the start; the pattern gets whole bars and the file's name).
 * **Instrument window** (F3, double-click a rack row, or the toolbar button) — always
   for the selected channel:
-  - SoundFont: the main SoundFont (click to change) and the **Preset** list
+  - SoundFont: the channel's **SoundFont** file, the **Preset** list (that file's presets) and an
+    optional **Envelope** (Attack / Decay / Sustain / Release) that replaces the presets' own volume
+    envelopes; moving a stage turns it on, double-click a name for its default
   - Sample: the file and **Choose…**, the waveform (drag the START / END markers) and the
     sampler options below
   - previous / next preset or WAV: the ▲▼ on the rack row, or ←/→
@@ -175,6 +192,13 @@ It is built with plain `make`, with no CMake.
     morphing from Vowel 1 to Vowel 2: talking "ya-ya" / "wow"), **Tempo** (auto-wah around Manual
     at a note Rate of the song tempo, on the beat while playing) and **Pedal** (Manual is the
     treadle: automate it). Mix, Level (about bypass loudness per mode at 0 dB). Presets.
+  - **Spectral Bender**: bends a sound between pure tones and pure noise in the frequency domain
+    (after the idea of Anarchy Sound Software's Convoluter; our own implementation). Each frame's
+    spectrum (2048-point FFT, 1024 bands, 4x overlap) is convolved with a bell-shaped kernel
+    **Width** bands wide (the "spectral convolution matrix", drawn in the window). **Depth** +
+    blends toward the smoothed spectrum and scrambles the phases (pure noise at +100 %); Depth -
+    keeps what stands above it (pure tones at -100 %). Each frame keeps its loudness; Mix (the dry
+    signal delayed to match). Latency 2048 samples (~43 ms at 48 kHz). Presets.
   - **Guitar Chorus**: a 1960s photocell "vibe" pedal. A lamp driven by a slow oscillator lights
     four photocells that set four phase-shift stages, each with its own capacitor (15 nF, 220 nF,
     470 pF, 4.7 nF), so the notches sweep unevenly from the bass to the treble; the lamp's lag and
@@ -261,8 +285,9 @@ It is built with plain `make`, with no CMake.
     `echo state | socat - UNIX-CONNECT:$XDG_RUNTIME_DIR/ds-daw2.sock`
   - Edits appear live in the window and can be undone only by hand, like any edit.
 
-The program always starts with a new, empty song (one channel, a SoundFont piano); songs are
-opened and saved as `.dsong` files. Preferences (main SoundFont, octave, velocity, MIDI routing,
+The program always starts with a new, empty song (an empty rack); songs are opened and saved as
+`.dsong` files (each SoundFont channel with its file and envelope; songs from before per-channel
+SoundFonts load with their one SoundFont on every SoundFont channel). Preferences (default SoundFont, octave, velocity, MIDI routing,
 song / pattern mode) are kept in `~/.config/ds-daw2/session.ini`.
 
 ## Keys
@@ -282,7 +307,7 @@ song / pattern mode) are kept in `~/.config/ds-daw2/session.ini`.
 | PgUp / PgDn | octave |
 | Esc | panic |
 | F12 | RmlUi debugger |
-| Click the logo | menu: Open / Save / Save As, **New Song** (asks first: empties the song, rack, effects + mixer, keeps the SoundFont) |
+| Click the logo | menu: Open / Save / Save As, **New Song** (asks first: empties the song, rack, effects + mixer) |
 
 ## Layout
 
@@ -305,6 +330,7 @@ song / pattern mode) are kept in `~/.config/ds-daw2/session.ini`.
     src/ui/StereoView.*     nanovg goniometer / polar / panorama display of the Stereoscope
     src/ui/BandsView.*      nanovg band meters of Squash
     src/ui/GeqView.*        nanovg sliders of the Graphic EQ
+    src/ui/SpectralView.*   nanovg convolution kernel of the Spectral Bender
     src/ui/HexWaveView.*    nanovg picture of a HexWave cycle
     src/ui/Fft.h            shared FFT for the display views
     src/audio/HexSynth.*    HexWave synth (stb_hexwave oscillators, filter, envelopes)

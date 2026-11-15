@@ -52,8 +52,28 @@ bool AssignSample(int ch, const std::string& path)
 
 void AssignPreset(int ch, int bank, int program)
 {
-    Audio().ClearSample(ch);
-    Audio().SetProgram(ch, bank, program);
+    Engine& eng = Audio();
+    eng.ClearSample(ch);
+    eng.SetProgram(ch, bank, program);
+    if (!eng.HasSoundFont(ch)) { // a SoundFont channel starts with the default SoundFont
+        std::string err;
+        if (!eng.SetChannelSoundFont(ch, eng.DefaultSoundFont(), err)) State().notify(err);
+        ++State().sfRevision;
+    }
+}
+
+bool AssignSoundFont(int ch, const std::string& path)
+{
+    Engine& eng = Audio();
+    std::string err;
+    if (!eng.SetChannelSoundFont(ch, path, err)) { State().notify(err); return false; }
+    eng.ClearSample(ch);
+    if (eng.IsHexSynth(ch) || eng.IsWavetable(ch) || eng.IsDexed(ch)) eng.SetProgram(ch, eng.RequestedBank(ch), eng.RequestedProgram(ch)); // switches the synth off
+    if (!eng.FindPreset(ch, eng.RequestedBank(ch), eng.RequestedProgram(ch)) && !eng.Presets(ch).empty()) // keep the program if the file has it
+        eng.SetProgram(ch, eng.Presets(ch).front().bank, eng.Presets(ch).front().program);
+    ++State().sfRevision;
+    State().touch();
+    return true;
 }
 
 size_t StateHash()
@@ -72,7 +92,9 @@ size_t StateHash()
         }
     };
     for (int c : UsedChannels()) {
-        o << '#' << c << ':' << eng.RequestedBank(c) << ',' << eng.RequestedProgram(c) << ',' << eng.IsSampler(c) << eng.IsHexSynth(c);
+        o << '#' << c << ':' << eng.RequestedBank(c) << ',' << eng.RequestedProgram(c) << ',' << eng.IsSampler(c) << eng.IsHexSynth(c)
+          << eng.ChannelSoundFont(c);
+        for (int k = 0; k < SfParams::kCount; ++k) o << ',' << eng.sf[c].Get(k);
         if (eng.IsHexSynth(c))
             for (int k = 0; k < HexParams::kCount; ++k) o << ',' << eng.hex[c].Get(k);
         if (eng.IsDexed(c)) {
@@ -163,7 +185,6 @@ bool RemoveChannel(int ch)
     AppState& st = State();
     Engine& eng = Audio();
     if (!ChannelUsed(ch)) return false;
-    if (UsedChannels().size() <= 1) { st.notify("THE LAST CHANNEL CAN NOT BE REMOVED"); return false; }
     auto& ps = st.song.patterns;
     std::vector<int> gone;
     for (const Pattern& p : ps)
@@ -174,12 +195,14 @@ bool RemoveChannel(int ch)
     eng.AllNotesOff();
     eng.ClearSample(ch);
     if (eng.IsHexSynth(ch) || eng.IsWavetable(ch) || eng.IsDexed(ch)) eng.SetProgram(ch, 0, 0); // switches the synth off
+    eng.ClearChannelSoundFont(ch);
+    ++st.sfRevision;
     eng.ClearFx(ch);
     eng.sampler[ch].Reset();
     Strip& s = eng.strip[ch];
     s.gain = 1.f; s.pan = 0.f; s.mute = false; s.solo = false;
     st.used[size_t(ch)] = false;
-    const int first = UsedChannels().front();
+    const int first = UsedChannels().empty() ? ch : UsedChannels().front(); // an empty rack keeps the slot selected
     if (st.channel == ch) st.selectChannel(first);
     if (!st.song.findPattern(st.currentPattern)) {
         if (ps.empty()) st.song.addPattern(first);
@@ -212,7 +235,11 @@ void NewSong(bool quiet)
     st.currentPattern = st.song.patterns[0].id;
     st.songMode = true;
     for (int c = 0; c < kChannels; ++c) {
-        AssignPreset(c, c == kDrumChannel ? 128 : 0, DefaultProgram(c));
+        eng.ClearSample(c);
+        if (eng.IsHexSynth(c) || eng.IsWavetable(c) || eng.IsDexed(c) || eng.IsSampler(c)) eng.SetEmptySampler(c);
+        eng.ClearSample(c);
+        eng.SetProgram(c, c == kDrumChannel ? 128 : 0, 0);
+        eng.ClearChannelSoundFont(c); // no instrument: "Add instrument..." gives one
         eng.sampler[c].Reset();
         eng.ClearFx(c);
         Strip& s = eng.strip[c];
@@ -225,9 +252,8 @@ void NewSong(bool quiet)
     eng.ResetSidechainIds();
     eng.master.gain = 0.8f;
     eng.master.mute = false;
-    st.used.fill(false);
-    st.used[0] = true; // one channel: a SoundFont piano
-    AssignPreset(0, 0, 0);
+    st.used.fill(false); // an empty rack
+    ++st.sfRevision;
     st.selectChannel(0);
     st.songFile.clear();
     st.touch();
@@ -325,6 +351,8 @@ std::string loadPath(const std::string& path)
 }
 
 // Instruments, samples, effects and mixer (what a song needs besides its notes).
+std::string legacySf_; // a pre-per-channel song's one SoundFont (LoadSongFile -> applyRack)
+
 void applyRack(const Values& v)
 {
     Engine& eng = Audio();
@@ -430,9 +458,31 @@ void applyRack(const Values& v)
         std::stringstream list(it->second);
         for (std::string n; std::getline(list, n, ',');) UseChannel(std::atoi(n.c_str()) - 1);
     } else DeriveUsedChannels();
-    for (const Pattern& p : st.song.patterns) UseChannel(p.channel); // a pattern's channel is always shown
-    if (UsedChannels().empty()) UseChannel(0);
-    if (!ChannelUsed(st.channel)) st.selectChannel(UsedChannels().front());
+    for (const Pattern& p : st.song.patterns) // a channel with notes is always shown
+        if (!p.notes.empty()) UseChannel(p.channel);
+    // SoundFonts: sfN=file and sfenvN=envelope per channel; songs from before had one SoundFont for
+    // the whole rack ("soundfont=", kept by LoadSongFile in legacySf): every SoundFont channel gets it
+    for (int c = 0; c < kChannels; ++c) {
+        const std::string n = std::to_string(c + 1);
+        std::string path;
+        if (auto sfv = v.find("sf" + n); sfv != v.end()) path = loadPath(sfv->second);
+        else if (!legacySf_.empty() && ChannelUsed(c) && !eng.IsSampler(c) && !eng.IsHexSynth(c) && !eng.IsWavetable(c) && !eng.IsDexed(c))
+            path = legacySf_;
+        if (path.empty()) continue;
+        if (!fs::exists(path)) { // a song from another machine: the same file name here, else the default
+            const fs::path here = fs::path(State().root) / "resources" / "soundfonts" / fs::path(path).filename();
+            path = fs::exists(here) ? here.string() : eng.DefaultSoundFont();
+        }
+        std::string err;
+        if (!eng.SetChannelSoundFont(c, path, err)) st.notify(err);
+        if (auto ev = v.find("sfenv" + n); ev != v.end()) {
+            std::stringstream ps(ev->second);
+            int k = 0;
+            for (std::string x; std::getline(ps, x, ',') && k < SfParams::kCount; ++k) eng.sf[c].Set(k, float(std::atof(x.c_str())));
+        }
+    }
+    ++st.sfRevision;
+    if (!UsedChannels().empty() && !ChannelUsed(st.channel)) st.selectChannel(UsedChannels().front());
 }
 
 void writeRack(std::ostream& out)
@@ -448,6 +498,11 @@ void writeRack(std::ostream& out)
     out << "\n";
     for (int c = 0; c < kChannels; ++c) {
         out << "program" << c + 1 << "=" << eng.ChannelBank(c) << "," << eng.ChannelProgram(c) << "\n";
+        if (eng.HasSoundFont(c) && ChannelUsed(c)) { // sfN=the channel's SoundFont, sfenvN=its envelope
+            out << "sf" << c + 1 << "=" << storePath(eng.ChannelSoundFont(c)) << "\nsfenv" << c + 1 << "=";
+            for (int k = 0; k < SfParams::kCount; ++k) out << (k ? "," : "") << eng.sf[c].Get(k);
+            out << "\n";
+        }
         if (eng.IsSampler(c) && !eng.ChannelSample(c)) out << "sample" << c + 1 << "=\n"; // empty sampler
         if (eng.IsDexed(c)) { // dexedN=the DX7 voice + operator switches (hex), dexedpN=settings, dexednameN
             const DexedParams& d = eng.dexed[c];
@@ -517,7 +572,7 @@ void SaveSession()
     if (!out) return;
     const AppState& st = State();
     out << "# DS-DAW 2 preferences (songs are .dsong files: Open / Save Song)\n";
-    out << "soundfont=" << Audio().SoundFontPath() << "\n";
+    out << "soundfont=" << Audio().DefaultSoundFont() << "\n"; // the default for new SoundFont channels
     out << "octave=" << st.octave << "\nvelocity=" << st.velocity << "\n";
     out << "song_mode=" << (st.songMode ? 1 : 0) << "\n";
     out << "midi_route=" << (Midi().route == MidiIn::Route::Multi ? 1 : 0) << "\n";
@@ -544,7 +599,6 @@ bool SaveSongFile(const std::string& path, std::string& error)
         std::ofstream out(tmp);
         if (!out) { error = "cannot write " + path; return false; }
         out << "# DS-DAW 2 song: instruments, samples, effects and mixer, then the song after " << kSongMarker << "\n";
-        out << "soundfont=" << storePath(Audio().SoundFontPath()) << "\n";
         writeRack(out);
         out << kSongMarker << "\n";
         if (!State().song.save(out) || !out) { error = "cannot write " + path; return false; }
@@ -566,11 +620,10 @@ bool LoadSongFile(const std::string& path, std::string& error)
     AppState& st = State();
     NewSong(true); // stop, clear rack / effects / mixer
     st.song = std::move(song);
+    legacySf_.clear(); // songs from before per-channel SoundFonts name one for the whole rack
+    if (auto it = v.find("soundfont"); it != v.end()) legacySf_ = loadPath(it->second);
+    if (!legacySf_.empty() && !fs::exists(legacySf_)) legacySf_ = Audio().DefaultSoundFont();
     applyRack(v);
-    if (auto it = v.find("soundfont"); it != v.end()) {
-        const std::string sf = loadPath(it->second);
-        if (!sf.empty() && sf != Audio().SoundFontPath() && fs::exists(sf)) st.pendingSf = sf;
-    }
     st.currentPattern = 0;
     if (!st.song.patterns.empty()) st.selectPattern(st.song.patterns[0].id);
     st.songFile = path;

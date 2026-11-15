@@ -18,7 +18,8 @@ public:
     void ProcessEvent(Rml::Event& event) override;
 
 private:
-    void fillPresets();
+    void fillPresets(int ch);
+    void refreshSf(bool sliders);   // the SoundFont file, presets and envelope rows of the selected channel
     void stepParam(const std::string& name, int dir, bool fine);
     void refreshHex(bool sliders); // HexWave rows of the selected channel
     void refreshWt(bool sliders);  // wavetable synth rows of the selected channel
@@ -28,6 +29,10 @@ private:
 
     Rml::ElementDocument* doc_ = nullptr;
     int lastSfRev_ = -1;
+    std::string presetsFor_ = "\x01", sfFileShown_ = "\x01";
+    std::vector<std::string> sfFiles_; // resources/soundfonts/*.sf2 and files chosen elsewhere
+    std::vector<std::string> sfShown_;
+    int sfChannel_ = -1;
     std::string sig_, presetValue_;
     bool syncing_ = false;
     std::vector<std::string> hexShown_;

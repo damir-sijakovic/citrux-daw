@@ -1,0 +1,402 @@
+#include "Presets.h"
+#include "AppState.h"
+#include "Song.h"
+#include "audio/Engine.h"
+#include "audio/Wavetable.h"
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <map>
+#include <random>
+#include <sstream>
+#include <vector>
+
+namespace daw {
+
+namespace fs = std::filesystem;
+
+namespace {
+
+using Values = std::map<std::string, std::string>;
+
+std::string key(const std::string& name) // "Filter decay" -> "filterdecay", "1/8 D" -> "1/8d"
+{
+    std::string o;
+    for (char c : name)
+        if (c != ' ' && c != '-' && c != '_' && c != '.') o += char(std::tolower(static_cast<unsigned char>(c)));
+    return o;
+}
+
+bool readFile(const std::string& path, Values& v, std::string& error)
+{
+    std::ifstream in(path);
+    if (!in) { error = "can not read " + path; return false; }
+    for (std::string line; std::getline(in, line);) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        const size_t eq = line.find('=');
+        if (line.empty() || line[0] == '#' || eq == std::string::npos) continue;
+        v[line.substr(0, eq)] = line.substr(eq + 1);
+    }
+    if (v.find("kind") == v.end()) { error = fs::path(path).filename().string() + " is not a preset"; return false; }
+    return true;
+}
+
+bool writeFile(const std::string& path, const std::string& text, std::string& error)
+{
+    std::error_code ec;
+    fs::create_directories(fs::path(path).parent_path(), ec);
+    std::ofstream out(path);
+    if (!out || !(out << text)) { error = "can not write " + path; return false; }
+    return true;
+}
+
+// one line per parameter: name=value
+template <class P>
+std::string paramLines(const std::vector<ParamInfo>& ps, const P& get)
+{
+    std::ostringstream o;
+    for (size_t i = 0; i < ps.size(); ++i) {
+        if (ps[i].kind == ParamInfo::Kind::Hidden || ps[i].kind == ParamInfo::Kind::SidechainRef) continue;
+        o << key(ps[i].name) << "=" << get(int(i)) << "\n";
+    }
+    return o.str();
+}
+
+// calls set(index, value) for every parameter the file names (in parameter order)
+template <class S>
+void applyParams(const std::vector<ParamInfo>& ps, const Values& v, const S& set)
+{
+    for (size_t i = 0; i < ps.size(); ++i) {
+        if (ps[i].kind == ParamInfo::Kind::Hidden || ps[i].kind == ParamInfo::Kind::SidechainRef) continue;
+        if (auto it = v.find(key(ps[i].name)); it != v.end()) set(int(i), float(std::atof(it->second.c_str())));
+    }
+}
+
+std::mt19937& rng()
+{
+    static std::mt19937 r{std::random_device{}()};
+    return r;
+}
+float rnd(float a = 0, float b = 1) { return std::uniform_real_distribution<float>(a, b)(rng()); }
+int rndi(int a, int b) { return std::uniform_int_distribution<int>(a, b)(rng()); }
+
+// A random value for a parameter, kept musical: short attacks, sustains that sound, a usable range.
+float randomValue(const ParamInfo& p)
+{
+    if (p.kind == ParamInfo::Kind::Choice) return float(rndi(0, int(p.choices.size()) - 1));
+    if (p.kind == ParamInfo::Kind::Toggle) return rnd() < .5f ? 0.f : 1.f;
+    const std::string k = key(p.name);
+    float lo = 0, hi = 1;
+    if (k == "attack") hi = .45f;
+    else if (k == "release") hi = .6f;
+    else if (k == "decay" || k == "filterdecay" || k == "positiondecay") lo = .15f, hi = .8f;
+    else if (k == "sustain") lo = .3f;
+    else if (k == "cutoff") lo = .35f;
+    else if (k == "resonance") hi = .7f;
+    return ParamFromNorm(p, rnd(lo, hi));
+}
+
+bool keepOnRandom(const ParamInfo& p) // the output level stays where the user put it
+{
+    const std::string k = key(p.name);
+    return k == "volume" || k == "engine" || k == "bendrange" || k == "wheelrange";
+}
+
+// A random DX7 voice: every operator and the voice settings, inside the DX7's ranges, no pitch envelope.
+void randomDx7(std::array<uint8_t, 156>& v)
+{
+    for (int o = 0; o < 6; ++o) {
+        uint8_t* d = v.data() + 21 * o;
+        for (int k = 0; k < 4; ++k) d[k] = uint8_t(rndi(k == 0 ? 50 : 20, 99)); // rates
+        d[4] = 99;                                                                // L1
+        d[5] = uint8_t(rndi(50, 99));
+        d[6] = uint8_t(rndi(30, 99));
+        d[7] = 0;                                                                 // L4: silent after release
+        d[8] = uint8_t(rndi(20, 70));                                             // break point
+        d[9] = uint8_t(rndi(0, 40));
+        d[10] = uint8_t(rndi(0, 40));
+        d[11] = uint8_t(rndi(0, 3));
+        d[12] = uint8_t(rndi(0, 3));
+        d[13] = uint8_t(rndi(0, 3));                                              // rate scaling
+        d[14] = uint8_t(rndi(0, 1));                                              // AM sensitivity
+        d[15] = uint8_t(rndi(0, 4));                                              // velocity sensitivity
+        d[16] = uint8_t(rndi(60, 99));                                            // output level
+        d[17] = 0;                                                                // ratio mode
+        d[18] = uint8_t(rnd() < .6f ? rndi(0, 2) : rndi(0, 8));                   // coarse
+        d[19] = uint8_t(rnd() < .7f ? 0 : rndi(0, 99));                           // fine
+        d[20] = uint8_t(rndi(4, 10));                                             // detune
+    }
+    for (int k = 126; k < 130; ++k) v[size_t(k)] = 99; // pitch EG rates
+    for (int k = 130; k < 134; ++k) v[size_t(k)] = 50; // pitch EG levels: no bend
+    v[134] = uint8_t(rndi(0, 31));                     // algorithm
+    v[135] = uint8_t(rndi(0, 7));                      // feedback
+    v[136] = 1;                                        // oscillator key sync
+    v[137] = uint8_t(rndi(10, 60));                    // LFO speed
+    v[138] = uint8_t(rndi(0, 40));                     // LFO delay
+    v[139] = uint8_t(rnd() < .5f ? 0 : rndi(0, 15));   // pitch mod depth
+    v[140] = uint8_t(rnd() < .5f ? 0 : rndi(0, 30));   // amp mod depth
+    v[141] = 0;
+    v[142] = uint8_t(rndi(0, 5));                      // LFO wave
+    v[143] = uint8_t(rndi(0, 4));                      // pitch mod sensitivity
+    v[144] = 24;                                       // transpose: none
+    const char* name = "RANDOM    ";
+    for (int k = 0; k < 10; ++k) v[size_t(145 + k)] = uint8_t(name[k]);
+}
+
+void startSynth(int ch, const std::string& kind)
+{
+    Engine& eng = Audio();
+    if (kind == "hexwave") eng.SetHexSynth(ch);
+    else if (kind == "wavetable") MakeWavetableSynth(ch);
+    else if (kind == "fm") eng.SetDexed(ch);
+}
+
+} // namespace
+
+std::string PresetRoot() { return State().root + "/resources/presets"; }
+
+std::string InstrumentKind(int ch)
+{
+    Engine& eng = Audio();
+    if (eng.IsHexSynth(ch)) return "hexwave";
+    if (eng.IsWavetable(ch)) return "wavetable";
+    if (eng.IsDexed(ch)) return "fm";
+    return {};
+}
+
+std::string InstrumentPresetDir(const std::string& kind) { return PresetRoot() + "/instrument/" + kind; }
+
+std::string EffectPresetDir(const Effect& fx)
+{
+    std::string name = fx.Name();
+    std::replace(name.begin(), name.end(), '/', '-');
+    return PresetRoot() + "/effect/" + name;
+}
+
+bool SaveInstrumentPreset(int ch, const std::string& path, std::string& error)
+{
+    Engine& eng = Audio();
+    const std::string kind = InstrumentKind(ch);
+    std::ostringstream o;
+    o << "kind=" << kind << "\n";
+    if (kind == "hexwave") {
+        o << paramLines(HexParams::Params(), [&](int i) { return eng.hex[ch].Get(i); });
+    } else if (kind == "wavetable") {
+        o << "a=" << eng.wt[ch].table[0] << "\nb=" << eng.wt[ch].table[1] << "\n";
+        o << paramLines(WtParams::Params(), [&](int i) { return eng.wt[ch].Get(i); });
+    } else if (kind == "fm") {
+        const DexedParams& d = eng.dexed[ch];
+        char hx[3];
+        o << "voicename=" << d.name << "\nvoice=";
+        for (uint8_t b : d.voice) { std::snprintf(hx, sizeof hx, "%02x", b); o << hx; }
+        o << "\n" << paramLines(DexedParams::Params(), [&](int i) { return d.Get(i); });
+    } else {
+        error = "only HexWave, FM and wavetable channels have presets";
+        return false;
+    }
+    return writeFile(path, o.str(), error);
+}
+
+bool LoadInstrumentPreset(int ch, const std::string& path, std::string& error)
+{
+    Values v;
+    if (!readFile(path, v, error)) return false;
+    Engine& eng = Audio();
+    const std::string kind = v["kind"];
+    if (kind == "hexwave") {
+        HexParams& h = eng.hex[ch];
+        h.Reset();
+        applyParams(HexParams::Params(), v, [&](int i, float x) { if (i != HexParams::kWave) h.Set(i, x); });
+        if (auto it = v.find(key(HexParams::Params()[HexParams::kWave].name)); it != v.end()) // last: a wave sets its own shape
+            if (int(std::atof(it->second.c_str())) != HexParams::Custom) h.Set(HexParams::kWave, float(std::atof(it->second.c_str())));
+    } else if (kind == "wavetable") {
+        WtParams& w = eng.wt[ch];
+        w.Reset();
+        applyParams(WtParams::Params(), v, [&](int i, float x) { w.Set(i, x); });
+        if (!v["a"].empty()) w.table[0] = v["a"];
+        if (!v["b"].empty()) w.table[1] = v["b"];
+    } else if (kind == "fm") {
+        DexedParams& d = eng.dexed[ch];
+        d.Reset();
+        const std::string& hx = v["voice"];
+        for (size_t k = 0; k < d.voice.size() && 2 * k + 1 < hx.size(); ++k) d.voice[k] = uint8_t(std::strtol(hx.substr(2 * k, 2).c_str(), nullptr, 16));
+        if (!v["voicename"].empty()) d.name = v["voicename"];
+        applyParams(DexedParams::Params(), v, [&](int i, float x) { d.Set(i, x); });
+    } else {
+        error = fs::path(path).filename().string() + " is not an instrument preset";
+        return false;
+    }
+    eng.ClearSample(ch);
+    startSynth(ch, kind);
+    UseChannel(ch);
+    State().touch();
+    return true;
+}
+
+void RandomizeInstrument(int ch)
+{
+    Engine& eng = Audio();
+    const std::string kind = InstrumentKind(ch);
+    if (kind == "hexwave") {
+        HexParams& h = eng.hex[ch];
+        const auto& ps = HexParams::Params();
+        for (int i = 0; i < HexParams::kCount; ++i)
+            if (i != HexParams::kWave && !keepOnRandom(ps[size_t(i)])) h.Set(i, randomValue(ps[size_t(i)]));
+        // a named wave half of the time (it sets the shape), else the random shape stays (Custom)
+        if (rnd() < .5f) h.Set(HexParams::kWave, float(rndi(0, HexParams::Custom - 1)));
+    } else if (kind == "wavetable") {
+        WtParams& w = eng.wt[ch];
+        const auto& ps = WtParams::Params();
+        for (int i = 0; i < WtParams::kCount; ++i)
+            if (!keepOnRandom(ps[size_t(i)])) w.Set(i, randomValue(ps[size_t(i)]));
+        // oscillator A sounds; octaves / semitones stay near home
+        w.Set(WtParams::kOscA + WtParams::kLevel, ParamFromNorm(ps[WtParams::kOscA + WtParams::kLevel], rnd(.6f, 1)));
+        for (int o : {WtParams::kOscA, WtParams::kOscB}) {
+            w.Set(o + WtParams::kOctave, float(rndi(-1, 1)));
+            w.Set(o + WtParams::kSemi, rnd() < .7f ? 0.f : float(rndi(-7, 7)));
+            w.Set(o + WtParams::kUnison, float(rndi(1, 5)));
+        }
+        std::vector<WavetableInfo> tables = WavetableList(State().root);
+        if (!tables.empty())
+            for (std::string& t : w.table) t = tables[size_t(rndi(0, int(tables.size()) - 1))].id;
+        MakeWavetableSynth(ch);
+    } else if (kind == "fm") {
+        DexedParams& d = eng.dexed[ch];
+        const uint8_t ops = d.voice[155];
+        randomDx7(d.voice);
+        d.voice[155] = ops ? ops : 0x3f;
+        d.name = "RANDOM";
+        eng.SendDexedVoice(ch);
+    }
+    State().touch();
+}
+
+void ResetInstrument(int ch)
+{
+    Engine& eng = Audio();
+    const std::string kind = InstrumentKind(ch);
+    if (kind == "hexwave") eng.hex[ch].Reset();
+    else if (kind == "wavetable") { eng.wt[ch].Reset(); MakeWavetableSynth(ch); }
+    else if (kind == "fm") { eng.dexed[ch].Reset(); eng.SendDexedVoice(ch); }
+    State().touch();
+}
+
+bool SaveEffectPreset(const Effect& fx, const std::string& path, std::string& error)
+{
+    std::ostringstream o;
+    o << "kind=effect\ntype=" << fx.TypeId() << "\n" << paramLines(fx.Params(), [&](int i) { return fx.Get(i); });
+    return writeFile(path, o.str(), error);
+}
+
+std::string EffectPresetType(const std::string& path, std::string& error)
+{
+    Values v;
+    if (!readFile(path, v, error)) return {};
+    if (v["kind"] != "effect" || v["type"].empty()) { error = fs::path(path).filename().string() + " is not an effect preset"; return {}; }
+    return v["type"];
+}
+
+bool ApplyEffectPreset(Effect& fx, const std::string& path, std::string& error)
+{
+    Values v;
+    if (!readFile(path, v, error)) return false;
+    if (v["kind"] != "effect" || v["type"] != fx.TypeId()) {
+        error = fs::path(path).stem().string() + " is a preset for another effect";
+        return false;
+    }
+    // defaults first (a preset from before a newer parameter leaves it at its default)
+    for (size_t i = 0; i < fx.Params().size(); ++i) {
+        const auto k = fx.Params()[i].kind;
+        if (k != ParamInfo::Kind::Hidden && k != ParamInfo::Kind::SidechainRef) fx.Set(int(i), fx.Params()[i].def);
+    }
+    applyParams(fx.Params(), v, [&](int i, float x) { fx.Set(i, x); });
+    State().touch();
+    return true;
+}
+
+/* ------------------------------------------------------------ MIDI */
+
+bool ImportMidi(Song& song, int patternId, const std::string& path, std::string& error)
+{
+    Pattern* pat = song.findPattern(patternId);
+    if (!pat) { error = "no pattern"; return false; }
+    std::ifstream in(path, std::ios::binary);
+    if (!in) { error = "can not read " + path; return false; }
+    const std::vector<uint8_t> d((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    auto u32 = [&](size_t i) { return uint32_t(d[i]) << 24 | uint32_t(d[i + 1]) << 16 | uint32_t(d[i + 2]) << 8 | d[i + 3]; };
+    auto u16 = [&](size_t i) { return unsigned(d[i]) << 8 | d[i + 1]; };
+    if (d.size() < 14 || std::string(d.begin(), d.begin() + 4) != "MThd") { error = fs::path(path).filename().string() + " is not a MIDI file"; return false; }
+    const size_t hlen = u32(4);
+    const unsigned tracks = u16(10);
+    int division = int(u16(12));
+    if (division & 0x8000) division = 480; // SMPTE time: no beats in the file; read as 480 ticks a beat
+    if (division <= 0) division = 480;
+
+    struct Raw { uint64_t on, off; int key, vel; };
+    std::vector<Raw> notes;
+    size_t pos = 8 + hlen;
+    for (unsigned t = 0; t < tracks && pos + 8 <= d.size(); ++t) {
+        const bool isTrack = std::string(d.begin() + long(pos), d.begin() + long(pos) + 4) == "MTrk";
+        const size_t len = u32(pos + 4), end = std::min(d.size(), pos + 8 + len);
+        size_t i = pos + 8;
+        pos = end;
+        if (!isTrack) { --t; continue; } // an unknown chunk
+        uint64_t tick = 0;
+        uint8_t status = 0;
+        std::map<int, std::vector<std::pair<uint64_t, int>>> open; // (channel << 8 | key) -> starts (tick, velocity)
+        auto vlq = [&]() { uint32_t v = 0; for (int k = 0; k < 4 && i < end; ++k) { const uint8_t b = d[i++]; v = v << 7 | (b & 0x7f); if (!(b & 0x80)) break; } return v; };
+        auto close = [&](int ck) {
+            auto& s = open[ck];
+            if (s.empty()) return;
+            notes.push_back({s.front().first, tick, ck & 0xff, s.front().second});
+            s.erase(s.begin());
+        };
+        while (i < end) {
+            tick += vlq();
+            if (i >= end) break;
+            uint8_t b = d[i];
+            if (b == 0xff) { // meta
+                i += 2;
+                const uint32_t l = vlq();
+                i += l;
+                continue;
+            }
+            if (b == 0xf0 || b == 0xf7) { ++i; i += vlq(); continue; } // sysex
+            if (b & 0x80) { status = b; ++i; } // else running status
+            if (!status) break;
+            const int type = status & 0xf0, chn = status & 0x0f;
+            const int n = type == 0xc0 || type == 0xd0 ? 1 : 2;
+            if (i + size_t(n) > end) break;
+            const int a = d[i], v = n == 2 ? d[i + 1] : 0;
+            i += size_t(n);
+            if (type == 0x90 && v > 0) open[chn << 8 | a].push_back({tick, v});
+            else if (type == 0x80 || (type == 0x90 && v == 0)) close(chn << 8 | a);
+        }
+        for (auto& [ck, s] : open) // notes never released: end with the track
+            while (!s.empty()) close(ck);
+    }
+    if (notes.empty()) { error = fs::path(path).filename().string() + " has no notes"; return false; }
+    std::sort(notes.begin(), notes.end(), [](const Raw& a, const Raw& b) { return a.on != b.on ? a.on < b.on : a.key < b.key; });
+
+    pat->notes.clear();
+    double last = 0;
+    for (const Raw& r : notes) {
+        Note n;
+        n.id = song.newId();
+        n.key = std::clamp(r.key, 0, 127);
+        n.start = double(r.on) / division;
+        n.length = std::max(double(r.off - r.on) / division, 1.0 / 64);
+        n.velocity = std::clamp(r.vel, 1, 127);
+        last = std::max(last, n.start + n.length);
+        pat->notes.push_back(n);
+    }
+    pat->length = std::max(4.0, std::ceil(last / 4 - 1e-6) * 4); // whole bars
+    if (pat->name.empty() || pat->name.rfind("Pattern", 0) == 0) pat->name = fs::path(path).stem().string();
+    State().touch();
+    return true;
+}
+
+} // namespace daw

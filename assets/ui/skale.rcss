@@ -103,6 +103,10 @@ input selection { background-color: #3c5266; }
 .row.sel { decorator: linear-gradient(180deg, #51697f, #3c5266); color: #ffffff; }
 .row.cat { font-family: Roboto; font-weight: bold; font-size: 10dp; color: #ffffff; text-transform: uppercase; }
 .row.empty { color: #4d5a5e; }
+.row .ind { display: inline-block; flex-shrink: 0; height: 1dp; }
+#dragghost { display: none; position: absolute; z-index: 20000; padding: 2dp 6dp; font-size: 10dp; color: #ffffff;
+	background-color: #3c5266e0; border: 1dp #b7dea7; pointer-events: none; white-space: nowrap; }
+#dragghost.on { display: block; }
 .tw { width: 12dp; color: #b7dea7; font-family: "JetBrains Mono"; font-weight: normal; font-size: 11dp; }
 .ic { width: 11dp; height: 9dp; margin: 0 5dp 0 1dp; border-width: 1dp; border-color: #b7dea7; background-color: #3a4b44; }
 .ic.open { background-color: #4e6658; }
@@ -169,6 +173,10 @@ scope { display: block; height: 64dp; }
 .win.focus .wt { decorator: linear-gradient(180deg, #51697f, #3c5266); }
 .wtitle { flex: 1; text-transform: uppercase; }
 .wt .btn { width: 14dp; height: 14dp; line-height: 12dp; padding: 0; font-size: 10dp; cursor: arrow; drag: none; }
+.wt .btn.tri { display: flex; flex-direction: column; justify-content: center; gap: 2dp; padding: 0 3dp; width: 16dp; }
+.wt .btn.tri div { height: 2dp; background-color: #d9d9d9; }
+.wt .btn.tri.off { display: none; }
+#instmenu { left: 4dp; top: 20dp; }
 .wb { flex: 1 1 0; display: flex; flex-direction: column; margin: 2dp; gap: 2dp; }
 .vtool { height: 24dp; display: flex; align-items: center; gap: 4dp; padding: 0 4dp; }
 .vtool .btn.sq { font-size: 12dp; }
@@ -309,6 +317,7 @@ mixer { display: block; flex: 1 1 0; drag: drag; }
 .fxnone { padding-top: 30dp; text-align: center; font-family: "JetBrains Mono"; font-weight: normal; font-size: 12dp; color: #4d5a5e; }
 fxanalyzer, fxscope, fxstereo { display: block; height: 210dp; margin-bottom: 6dp; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }
 fxgeq { display: block; height: 220dp; margin-bottom: 6dp; drag: drag; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }
+fxspectral { display: block; height: 110dp; margin-bottom: 6dp; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }
 fxbands { display: block; height: 130dp; margin-bottom: 6dp; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }
 .fxp { display: flex; align-items: center; gap: 8dp; height: 24dp; }
 .fxp.dis { opacity: 0.35; }

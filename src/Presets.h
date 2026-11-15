@@ -1,0 +1,34 @@
+#pragma once
+// Preset files (resources/presets) and MIDI import.
+//   instrument/<hexwave|fm|wavetable>/<name>.preset  - every setting of a synth channel
+//   effect/<effect name>/<name>.preset               - the parameters of one effect
+//   midi/**/<name>.mid                               - dropped on the piano roll
+// A .preset is "key=value" lines: kind= (hexwave, fm, wavetable or effect), type= (an effect's id),
+// then one line per parameter by its name (squashed: "Filter decay" -> filterdecay), and for
+// wavetable a= / b= (the tables), for fm voice= (the DX7 voice as hex) and voicename=.
+#include <string>
+
+namespace daw {
+
+class Effect;
+struct Song;
+
+std::string PresetRoot();                         // <root>/resources/presets
+std::string InstrumentKind(int ch);               // "hexwave", "fm", "wavetable", or "" (no synth)
+std::string InstrumentPresetDir(const std::string& kind);
+std::string EffectPresetDir(const Effect& fx);
+
+bool SaveInstrumentPreset(int ch, const std::string& path, std::string& error);
+bool LoadInstrumentPreset(int ch, const std::string& path, std::string& error); // makes the channel that synth
+void RandomizeInstrument(int ch);
+void ResetInstrument(int ch);                     // the synth's defaults
+
+bool SaveEffectPreset(const Effect& fx, const std::string& path, std::string& error);
+// The effect type a preset file is for ("" + error if it isn't an effect preset).
+std::string EffectPresetType(const std::string& path, std::string& error);
+bool ApplyEffectPreset(Effect& fx, const std::string& path, std::string& error); // same type only
+
+// Replaces the pattern's notes with the file's (all tracks, from its start); length = whole bars.
+bool ImportMidi(Song& song, int patternId, const std::string& path, std::string& error);
+
+} // namespace daw

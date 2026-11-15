@@ -1,5 +1,6 @@
 #include "Remote.h"
 #include "AppState.h"
+#include "Presets.h"
 #include "audio/Dx7.h"
 #include "audio/Engine.h"
 #include <algorithm>
@@ -330,10 +331,23 @@ Dx7Voice findDx7Voice(const std::string& want)
     return {};
 }
 
+// a SoundFont argument: absolute, or a name in resources/soundfonts, or relative to the project
+std::string soundFontPath(std::string path)
+{
+    if (std::filesystem::path(path).is_absolute()) return path;
+    const std::string in = State().root + "/resources/soundfonts/" + path;
+    if (std::filesystem::exists(in)) return in;
+    if (std::filesystem::exists(in + ".sf2")) return in + ".sf2";
+    return State().root + "/" + path;
+}
+
 std::string channelJson(int c)
 {
     Engine& eng = Audio();
-    std::string o = "{\"channel\":" + std::to_string(c + 1) + ",\"name\":" + q(eng.ChannelName(c));
+    std::string name = eng.ChannelName(c); // a SoundFont program change is applied by the audio thread: name the requested one
+    if (const Preset* p = eng.FindPreset(c, eng.RequestedBank(c), eng.RequestedProgram(c)); p && !eng.IsSampler(c) && !eng.IsHexSynth(c) && !eng.IsWavetable(c) && !eng.IsDexed(c))
+        name = p->name;
+    std::string o = "{\"channel\":" + std::to_string(c + 1) + ",\"name\":" + q(name);
     if (eng.IsDexed(c)) {
         const DexedParams& d = eng.dexed[c];
         o += ",\"type\":\"fm\",\"voice\":" + q(d.name) + ",\"algorithm\":" + std::to_string(d.voice[134] + 1) + ",\"operators\":\"";
@@ -361,7 +375,11 @@ std::string channelJson(int c)
         o += ",\"type\":\"sample\",\"path\":" + q(s->path) + ",\"seconds\":" + num(s->Seconds()) + ",\"root\":" + std::to_string(p.root.load()) +
              ",\"oneshot\":" + (p.oneShot ? "true" : "false");
     } else {
-        o += ",\"type\":\"soundfont\",\"bank\":" + std::to_string(eng.ChannelBank(c)) + ",\"program\":" + std::to_string(eng.ChannelProgram(c));
+        o += ",\"type\":\"soundfont\",\"soundfont\":" + q(std::filesystem::path(eng.ChannelSoundFont(c)).filename().string()) +
+             ",\"bank\":" + std::to_string(eng.RequestedBank(c)) + ",\"program\":" + std::to_string(eng.RequestedProgram(c)) + ",\"envelope\":{";
+        const auto& ps = SfParams::Params();
+        for (size_t k = 0; k < ps.size(); ++k) o += std::string(k ? "," : "") + q(squash(ps[k].name)) + ":" + q(FormatParam(ps[k], eng.sf[c].Get(int(k))));
+        o += "}";
     }
     return o;
 }
@@ -463,7 +481,7 @@ std::string RemoteServer::handle(const std::string& line)
         if (cmd == "state") {
             std::string o = "{\"ok\":true,\"bpm\":" + num(song.bpm) + ",\"playing\":" + (eng.Playing() ? "true" : "false") +
                             ",\"mode\":" + q(st.songMode ? "song" : "pattern") + ",\"position_beats\":" + num(eng.Position()) +
-                            ",\"song_end_beats\":" + num(song.endBeat()) + ",\"soundfont\":" + q(std::filesystem::path(eng.SoundFontPath()).filename().string()) +
+                            ",\"song_end_beats\":" + num(song.endBeat()) + ",\"default_soundfont\":" + q(std::filesystem::path(eng.DefaultSoundFont()).filename().string()) +
                             ",\"selected_channel\":" + std::to_string(st.master ? 0 : st.channel + 1) + ",\"current_pattern\":" + std::to_string(st.currentPattern);
             o += ",\"channels\":[";
             bool firstCh = true;
@@ -494,11 +512,16 @@ std::string RemoteServer::handle(const std::string& line)
             return o + "]}";
         }
         if (cmd == "presets") {
-            std::string query;
-            for (size_t i = 1; i < t.size(); ++i) query += (i > 1 ? " " : "") + lower(t[i]);
-            std::string o = "{\"ok\":true,\"presets\":[";
+            std::string query, file;
+            for (size_t i = 1; i < t.size(); ++i)
+                if (lower(t[i]).rfind("soundfont=", 0) == 0) file = t[i].substr(10);
+                else query += (query.empty() ? "" : " ") + lower(t[i]);
+            std::string err;
+            auto sf = Audio().OpenSoundFont(file.empty() ? eng.DefaultSoundFont() : soundFontPath(file), err);
+            if (!sf) fail(err);
+            std::string o = "{\"ok\":true,\"soundfont\":" + q(std::filesystem::path(sf->path).filename().string()) + ",\"presets\":[";
             bool first = true;
-            for (const Preset& p : eng.Presets()) {
+            for (const Preset& p : sf->presets) {
                 if (!query.empty() && lower(p.name).find(query) == std::string::npos) continue;
                 o += std::string(first ? "" : ",") + "{\"bank\":" + std::to_string(p.bank) + ",\"program\":" + std::to_string(p.program) +
                      ",\"name\":" + q(p.name) + "}";
@@ -734,10 +757,26 @@ std::string RemoteServer::handle(const std::string& line)
                 if (k != "wave") apply(k, v);
             return "{\"ok\":true," + channelJson(c).substr(1) + "}";
         }
+        if (cmd == "preset_file") { // preset_file instload|instsave|fxload|fxsave|midi <path>: as a browser drop / file dialog
+            const std::string kind = lower(arg(t, 1, "kind"));
+            if (kind != "instload" && kind != "instsave" && kind != "fxload" && kind != "fxsave" && kind != "midi")
+                fail("kind must be instload, instsave, fxload, fxsave or midi");
+            std::string path = arg(t, 2, "path");
+            if (!std::filesystem::path(path).is_absolute()) path = PresetRoot() + "/" + path;
+            st.fileKind = kind;
+            st.filePath = path;
+            return OK; // the panel takes it on the next frame
+        }
+        if (cmd == "instrument_random" || cmd == "instrument_reset") { // HexWave, FM, wavetable
+            const int c = channelArg(arg(t, 1, "channel"), false);
+            if (InstrumentKind(c).empty()) fail("channel " + std::to_string(c + 1) + " is not a HexWave, FM or wavetable channel");
+            if (cmd == "instrument_random") RandomizeInstrument(c); else ResetInstrument(c);
+            return "{\"ok\":true," + channelJson(c).substr(1) + "}";
+        }
         if (cmd == "channel_remove") {
             const int c = toInt(arg(t, 1, "channel"), "channel") - 1;
             if (!ChannelUsed(c)) fail("channel " + std::to_string(c + 1) + " is not in the rack");
-            if (!RemoveChannel(c)) fail("the last channel can not be removed");
+            if (!RemoveChannel(c)) fail("channel " + std::to_string(c + 1) + " can not be removed");
             return OK;
         }
         if (cmd == "bpm") {
@@ -748,9 +787,33 @@ std::string RemoteServer::handle(const std::string& line)
         if (cmd == "instrument") {
             const int c = channelArg(arg(t, 1, "channel"), false);
             const int bank = toInt(arg(t, 2, "bank"), "bank"), prog = toInt(arg(t, 3, "program"), "program");
-            if (!eng.FindPreset(bank, prog)) fail("the SoundFont has no preset " + std::to_string(bank) + ":" + std::to_string(prog) + " (see presets)");
+            const auto opts = options(t, 4);
+            // the SoundFont: soundfont=file, else the channel's own, else the default
+            std::string path = eng.HasSoundFont(c) ? eng.ChannelSoundFont(c) : eng.DefaultSoundFont();
+            if (auto f = opts.find("soundfont"); f != opts.end()) path = soundFontPath(f->second);
+            std::string err;
+            auto sf = eng.OpenSoundFont(path, err);
+            if (!sf) fail(err);
+            const bool has = std::any_of(sf->presets.begin(), sf->presets.end(), [&](const Preset& p) { return p.bank == bank && p.program == prog; });
+            if (!has) fail(std::filesystem::path(path).filename().string() + " has no preset " + std::to_string(bank) + ":" + std::to_string(prog) + " (see presets)");
+            if (path != eng.ChannelSoundFont(c) && !eng.SetChannelSoundFont(c, path, err)) fail(err);
             AssignPreset(c, bank, prog);
-            return "{\"ok\":true,\"name\":" + q(eng.FindPreset(bank, prog)->name) + "}";
+            ++st.sfRevision;
+            const auto& ps = SfParams::Params();
+            for (const auto& [k, v] : opts) { // envelope=on attack= decay= sustain= release= (ms, %)
+                if (k == "soundfont") continue;
+                int idx = -1;
+                for (size_t i = 0; i < ps.size(); ++i)
+                    if (squash(ps[i].name) == k || (k == "envelope" && i == SfParams::kEnvelope)) idx = int(i);
+                if (idx < 0) fail("unknown SoundFont option '" + k + "' (soundfont, envelope, attack, decay, sustain, release)");
+                const ParamInfo& p = ps[size_t(idx)];
+                const float val = p.kind == ParamInfo::Kind::Toggle ? (toBool(v) ? 1.f : 0.f) : float(toNum(v, p.name));
+                if (val < p.min || val > p.max) fail(std::string(p.name) + " must be " + num(p.min) + ".." + num(p.max));
+                eng.sf[c].Set(idx, val);
+                if (idx != SfParams::kEnvelope) eng.sf[c].Set(SfParams::kEnvelope, 1);
+            }
+            st.touch();
+            return "{\"ok\":true," + channelJson(c).substr(1) + "}";
         }
         if (cmd == "sample") {
             const int c = channelArg(arg(t, 1, "channel"), false);

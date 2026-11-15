@@ -16,9 +16,9 @@ struct AppState {
     int fxTarget() const;  // effect chain shown in the effects window: channel or kMasterFx
     int octave = 4;        // computer keyboard base octave (Z = C<octave>)
     int velocity = 100;    // computer keyboard / click velocity
-    int sfRevision = 0;    // bumped when the main SoundFont changes
+    int sfRevision = 0;    // bumped when a channel's SoundFont changes
     std::string root;      // project root (assets/, resources/)
-    std::string pendingSf; // SoundFont to load at the start of the next frame
+    std::string pendingSf; // SoundFont for the selected channel, loaded at the start of the next frame
     std::string status;    // short message for the status display
     std::string songFile;  // .dsong file the song was loaded from / saved to ("" = untitled)
     std::string notice;    // message shown in the stat display for a few seconds
@@ -39,6 +39,13 @@ struct AppState {
     bool quit = false;           // request: close the program (after the close dialog)
     size_t savedHash = 0;        // StateHash() when the song was last saved / loaded / created
     bool chooseSample = false;   // request: file dialog for the selected channel's sample
+    bool chooseSoundFont = false; // request: file dialog for the selected channel's SoundFont
+    // Preset / MIDI files (resources/presets). presetDialog asks for the file dialog ("instload",
+    // "instsave", "fxload", "fxsave"); fileKind + filePath is the file to use: from that dialog, or
+    // dropped from the browser ("instload" on the Instrument window, "fxload" on Effects, "midi" on
+    // the piano roll). The panel the kind belongs to takes it.
+    std::string presetDialog, presetDir, fileKind, filePath; // presetDir: where the dialog starts
+    int presetRevision = 0; // bumped when a preset file is written (the browser lists it)
 
     // Channels in the rack / mixer. The engine always has kChannels slots; a song uses some of them.
     std::array<bool, kChannels> used{};
@@ -71,7 +78,8 @@ std::vector<int> UsedChannels();
 void UseChannel(int ch);         // show a slot in the rack (e.g. when something gives it an instrument)
 enum class Instrument { SoundFont, Sample, HexWave, Wavetable, Dexed }; // Dexed = "FM (Dexed)"
 int AddInstrument(Instrument kind); // lowest free slot: SoundFont piano, empty sampler or HexWave synth; -1 if full
-bool RemoveChannel(int ch);      // also deletes its patterns and clips; false for the last channel
+bool RemoveChannel(int ch);      // also deletes its patterns and clips (the last channel too: an empty rack)
+bool AssignSoundFont(int ch, const std::string& path); // the channel's own .sf2 (makes it a SoundFont channel)
 // Wavetable synth: load a table (built-in id or file) into oscillator 0 (A) / 1 (B) of a channel.
 bool AssignWavetable(int ch, int osc, const std::string& id, std::string& error);
 void MakeWavetableSynth(int ch); // switch the channel to the wavetable synth, tables from wt[ch].table

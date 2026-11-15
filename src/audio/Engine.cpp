@@ -76,52 +76,127 @@ void Engine::setupInstance(tsf* t, int ch)
     tsf_channel_set_pitchrange(t, ch, 24.f); // +-24: room for glides; the user's bend (+-2) is scaled into it
 }
 
-bool Engine::LoadSoundFont(const std::string& path, std::string& error)
+const std::vector<ParamInfo>& SfParams::Params()
 {
-    tsf* base = tsf_load_filename(path.c_str());
-    if (!base) { error = "cannot load SoundFont: " + path; return false; }
+    using K = ParamInfo::Kind;
+    static const std::vector<ParamInfo> ps = {
+        {"Envelope", K::Toggle, 0, 1, 0},
+        {"Attack", K::Log, 1, 5000, 5, "ms", {}, -1},
+        {"Decay", K::Log, 5, 10000, 300, "ms"},
+        {"Sustain", K::Linear, 0, 100, 80, "%"},
+        {"Release", K::Log, 5, 10000, 300, "ms"},
+    };
+    return ps;
+}
 
-    std::array<tsf*, kChannels> fresh{};
-    fresh[0] = base;
-    for (int c = 1; c < kChannels; ++c) fresh[c] = tsf_copy(base);
-    for (int c = 0; c < kChannels; ++c) setupInstance(fresh[c], c);
+void SfParams::Reset()
+{
+    for (int i = 0; i < kCount; ++i) p_[i].store(Params()[size_t(i)].def, std::memory_order_relaxed);
+}
 
-    std::vector<Preset> list;
-    const int n = tsf_get_presetcount(base);
-    list.reserve(n);
-    for (int i = 0; i < n; ++i) {
-        Preset p;
-        p.bank = base->presets[i].bank;
-        p.program = base->presets[i].preset;
-        p.name = tsf_get_presetname(base, i);
-        list.push_back(p);
-    }
-    std::sort(list.begin(), list.end(), [](const Preset& a, const Preset& b) {
+void SfParams::Set(int i, float v)
+{
+    if (i < 0 || i >= kCount) return;
+    const ParamInfo& p = Params()[size_t(i)];
+    v = std::clamp(v, p.min, p.max);
+    if (p.kind == ParamInfo::Kind::Toggle) v = std::round(v);
+    p_[i].store(v, std::memory_order_relaxed);
+}
+
+Engine::SoundFontFile::~SoundFontFile()
+{
+    if (base) tsf_close(base);
+}
+
+std::shared_ptr<const Engine::SoundFontFile> Engine::OpenSoundFont(const std::string& path, std::string& error)
+{
+    if (auto it = sfCache_.find(path); it != sfCache_.end())
+        if (auto f = it->second.lock()) return f;
+    auto f = std::make_shared<SoundFontFile>();
+    f->path = path;
+    f->base = tsf_load_filename(path.c_str());
+    if (!f->base) { error = "cannot load SoundFont: " + path; return nullptr; }
+    const int n = tsf_get_presetcount(f->base);
+    for (int i = 0; i < n; ++i) f->presets.push_back({f->base->presets[i].bank, f->base->presets[i].preset, tsf_get_presetname(f->base, i)});
+    std::sort(f->presets.begin(), f->presets.end(), [](const Preset& a, const Preset& b) {
         return a.bank != b.bank ? a.bank < b.bank : a.program < b.program;
     });
+    sfCache_[path] = f;
+    return f;
+}
 
-    std::array<tsf*, kChannels> old;
+bool Engine::SetChannelSoundFont(int ch, const std::string& path, std::string& error)
+{
+    if (!validCh(ch)) { error = "bad channel"; return false; }
+    auto file = OpenSoundFont(path, error);
+    if (!file) return false;
+    if (uiSf_[ch] == file) return true;
+    tsf* t = tsf_copy(file->base);
+    if (!t) { error = "out of memory"; return false; }
+    setupInstance(t, ch);
+    tsf* old;
     {
         std::lock_guard<std::mutex> lock(synthMutex_);
-        old = synth_;
-        synth_ = fresh;
-        for (int c = 0; c < kChannels; ++c) {
-            std::fill(std::begin(keys_[c]), std::end(keys_[c]), 0);
-            applyProgram(c, wantBank_[c], wantProgram_[c]);
-        }
+        old = synth_[ch];
+        synth_[ch] = t;
+        std::fill(std::begin(keys_[ch]), std::end(keys_[ch]), 0);
+        sfBase_[ch] = sfLogical_[ch] = -1;
+        applyProgram(ch, wantBank_[ch], wantProgram_[ch]);
     }
-    for (tsf* t : old)
-        if (t) tsf_close(t);
-    presets_ = std::move(list);
-    sfPath_ = path;
+    if (old) tsf_close(old);
+    uiSf_[ch] = std::move(file);
     return true;
 }
 
-const Preset* Engine::FindPreset(int bank, int program) const
+void Engine::ClearChannelSoundFont(int ch)
 {
-    for (const Preset& p : presets_)
+    if (!validCh(ch)) return;
+    tsf* old;
+    {
+        std::lock_guard<std::mutex> lock(synthMutex_);
+        old = synth_[ch];
+        synth_[ch] = nullptr;
+        std::fill(std::begin(keys_[ch]), std::end(keys_[ch]), 0);
+        sfBase_[ch] = sfLogical_[ch] = -1;
+    }
+    if (old) tsf_close(old);
+    uiSf_[ch].reset();
+    sf[ch].Reset();
+}
+
+const std::vector<Preset>& Engine::Presets(int ch) const
+{
+    static const std::vector<Preset> none;
+    return HasSoundFont(ch) ? uiSf_[ch]->presets : none;
+}
+
+const Preset* Engine::FindPreset(int ch, int bank, int program) const
+{
+    for (const Preset& p : Presets(ch))
         if (p.bank == bank && p.program == program) return &p;
     return nullptr;
+}
+
+// A custom ADSR (if the channel has one) onto the voices the last note-on started: TinySoundFont
+// set them up from the preset's region envelope; they are set up again from this one.
+void Engine::sfEnvelope(tsf* t, int ch)
+{
+    const SfParams& p = sf[ch];
+    if (p.Get(SfParams::kEnvelope) < .5f) return;
+    const unsigned started = t->voicePlayIndex - 1;
+    for (int i = 0; i < t->voiceNum; ++i) {
+        tsf_voice& v = t->voices[i];
+        if (v.playingPreset == -1 || v.playIndex != started || !v.region) continue;
+        tsf_envelope e = v.region->ampenv; // seconds, sustain as a gain
+        e.delay = 0;
+        e.hold = 0;
+        e.keynumToHold = e.keynumToDecay = 0;
+        e.attack = p.Get(SfParams::kAttack) / 1000.f;
+        e.decay = p.Get(SfParams::kDecay) / 1000.f;
+        e.sustain = p.Get(SfParams::kSustain) / 100.f;
+        e.release = p.Get(SfParams::kRelease) / 1000.f;
+        tsf_voice_envelope_setup(&v.ampenv, &e, v.playingKey, v.ampenv.midiVelocity, TSF_TRUE, t->outSampleRate);
+    }
 }
 
 // Audio thread (or UI thread while holding synthMutex_).
@@ -366,7 +441,8 @@ std::string Engine::ChannelName(int ch) const
         return std::string("HexWave ") + w[size_t(std::clamp(int(hex[ch].Get(HexParams::kWave)), 0, int(w.size()) - 1))];
     }
     if (IsSampler(ch)) return uiSample_[ch] ? uiSample_[ch]->name : std::string("Sampler (empty)");
-    const Preset* p = FindPreset(ChannelBank(ch), ChannelProgram(ch));
+    if (!HasSoundFont(ch)) return "---";
+    const Preset* p = FindPreset(ch, ChannelBank(ch), ChannelProgram(ch));
     return p ? p->name : std::string("---");
 }
 
@@ -392,7 +468,7 @@ void Engine::instNoteOn(int ch, int key, int vel, int from, float glideMs)
     if (samplerMode_[ch].load(std::memory_order_relaxed)) return; // empty sampler: silent
     tsf* t = synth_[ch];
     if (!t) return;
-    if (from < 0) { tsf_channel_note_on(t, ch, key, vel / 127.f); return; }
+    if (from < 0) { tsf_channel_note_on(t, ch, key, vel / 127.f); sfEnvelope(t, ch); return; }
     // SoundFont glide: keep one note sounding and bend the channel towards the new key
     if (sfBase_[ch] >= 0 && sfLogical_[ch] == from && std::abs(key - sfBase_[ch]) <= 24) { // legato: no new attack
         sfTarget_[ch] = float(key - sfBase_[ch]);
@@ -408,6 +484,7 @@ void Engine::instNoteOn(int ch, int key, int vel, int from, float glideMs)
     sfRate_[ch] = std::fabs(float(start)) / std::max(glideMs / 1000.f, .001f);
     sfWheel(ch);
     tsf_channel_note_on(t, ch, key, vel / 127.f);
+    sfEnvelope(t, ch);
 }
 
 void Engine::instNoteOff(int ch, int key)

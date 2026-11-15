@@ -146,7 +146,8 @@ def t_instruments(a):
         return daw("dx7_voices", *([a["query"]] if a.get("query") else []))
     if a.get("wavetables"):
         return daw("wavetables")
-    return daw("presets", *(a.get("query", "").split() or []))
+    sf = ["soundfont=%s" % value(a["soundfont"])] if a.get("soundfont") else []
+    return daw("presets", *(sf + (a.get("query", "").split() or [])))
 
 
 def t_effects(a):
@@ -177,7 +178,9 @@ def t_instrument(a):
                                                          "release_ms": "release", "start_percent": "start", "end_percent": "end"}))
     if a.get("program") is None:
         raise DawError("give program (and bank, default 0; drums: bank 128) or sample")
-    return daw("instrument", ch, a.get("bank", 128 if ch == 10 else 0), a["program"])
+    words = ["soundfont=%s" % value(a["soundfont"])] if a.get("soundfont") else []
+    words += ["%s=%s" % (k, value(v)) for k, v in (a.get("soundfont_envelope") or {}).items()]
+    return daw("instrument", ch, a.get("bank", 128 if ch == 10 else 0), a["program"], *words)
 
 
 def t_write_pattern(a):
@@ -319,13 +322,15 @@ TOOLS = [
          "use them with daw_set_instrument fm_voice=\"bank/NAME\"), or list the wavetables for the wavetable synth "
          "with wavetables=true.",
          {"query": {"type": "string", "description": "e.g. 'bass', 'piano', 'pad', 'string'"}, "samples": {"type": "boolean"},
-          "dx7": {"type": "boolean"}, "wavetables": {"type": "boolean"}}),
+          "dx7": {"type": "boolean"}, "wavetables": {"type": "boolean"},
+          "soundfont": {"type": "string", "description": ".sf2 to search (name in resources/soundfonts); default FluidR3_GM"}}),
     tool("daw_list_effects", t_effects, "Effect types with their parameters, ranges, choices and presets."),
-    tool("daw_new_song", t_new_song, "Clear everything (song, instruments to GM defaults, effects, mixer). Asks no confirmation.",
+    tool("daw_new_song", t_new_song, "Clear everything (song, rack, effects, mixer): an empty rack. Asks no confirmation.",
          {"bpm": {"type": "number"}}),
     tool("daw_set_tempo", t_tempo, "Set the tempo.", {"bpm": {"type": "number", "minimum": 20, "maximum": 400}}, ["bpm"]),
     tool("daw_set_instrument", t_instrument,
-         "Give a channel a SoundFont preset (bank/program; channel 10 drums use bank 128), a WAV sample (sampler) or "
+         "Give a channel a SoundFont preset (bank/program; channel 10 drums use bank 128; each channel has its own "
+         ".sf2: soundfont=, and an optional ADSR: soundfont_envelope), a WAV sample (sampler) or "
          "the HexWave synth (hexwave=true, hexwave_params e.g. {\"wave\": \"saw\", \"cutoff\": 1200, \"resonance\": 40, "
          "\"filterenv\": 60, \"attack\": 5, \"release\": 300}; waves saw/square/triangle/altsaw/stairs; also peaktime, "
          "halfheight, zerowait, oscblevel, oscboctave -2..+2, oscbdetune, filterdecay, decay, sustain, volume) or "
@@ -341,6 +346,10 @@ TOOLS = [
          "resonance %, filterenv %, filterdecay ms, attack / decay / release ms, sustain %, volume dB. "
          "e.g. {\"a\": \"Vowels\", \"aposition\": 30, \"aunison\": 5, \"positionenv\": 50, \"cutoff\": 4000}.",
          {"channel": CH, "bank": {"type": "integer"}, "program": {"type": "integer"},
+          "soundfont": {"type": "string", "description": "the channel's .sf2 (name in resources/soundfonts); default: the channel's own, else FluidR3_GM"},
+          "soundfont_envelope": {"type": "object", "description": "SoundFont channel ADSR replacing the preset's: "
+                                 "{\"envelope\": true, \"attack\": ms, \"decay\": ms, \"sustain\": %, \"release\": ms} "
+                                 "(setting a stage turns it on)"},
           "sample": {"type": "string", "description": "path, absolute or relative to resources/samples"},
           "root": {"type": "integer", "description": "sampler: key that plays the sample unchanged (default 60)"},
           "oneshot": {"type": "boolean"}, "reverse": {"type": "boolean"}, "attack_ms": {"type": "number"},
@@ -401,7 +410,8 @@ TOOLS = [
 ]
 BY_NAME = {t["name"]: t for t in TOOLS}
 
-INSTRUCTIONS = """DS-DAW 2 is a SoundFont DAW (FluidR3 GM) with 32 channels, a playlist and a piano roll.
+INSTRUCTIONS = """DS-DAW 2 is a DAW with 32 channels, a playlist and a piano roll; SoundFont channels each have their
+own .sf2 (default FluidR3 GM) and an optional ADSR.
 Workflow: daw_launch -> daw_state -> daw_new_song(bpm) -> daw_set_instrument per channel ->
 daw_write_pattern (one per part) -> daw_arrange (clips on tracks) -> daw_effect/daw_mixer -> daw_transport play
 -> daw_save_song(name) to keep it in resources/songs.
@@ -411,7 +421,7 @@ Yamaha DX7 playing DX7 voices (daw_set_instrument fm=true, fm_voice), or a wavet
 (daw_set_instrument wavetable=true, wavetable_params).
 Channel 10 is GM drums (bank 128): 36 kick, 38 snare, 37 side stick, 39 clap, 42 closed hat, 44 pedal hat,
 46 open hat, 41/43/45/47/48/50 toms, 49 crash, 51 ride, 54 tambourine, 56 cowbell.
-The rack shows only the channels in use; a new song has one (channel 1, piano). Any channel 1-32 you
+The rack shows only the channels in use; a new song has none. Any channel 1-32 you
 give an instrument, a pattern, an effect or a mixer setting is added to the rack automatically
 (channel 10 is still the usual home of GM drums, bank 128).
 Note effects ("arp" Arpeggiator, "glide" Note Glide) go on channels, before the instrument; daw_effect

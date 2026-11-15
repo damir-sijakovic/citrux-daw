@@ -1,6 +1,7 @@
 #include "ui/WindowManager.h"
 #include "ui/Dialog.h"
 #include "AppState.h"
+#include "Presets.h"
 #include "audio/Engine.h"
 #include "audio/MidiIn.h"
 #include "ui/NvgView.h"
@@ -340,9 +341,9 @@ void WindowManager::fileDialog(const std::string& kind, const std::string& args)
 
 void WindowManager::OpenSoundFontDialog()
 {
-    std::string start = Audio().SoundFontPath();
+    std::string start = Audio().ChannelSoundFont(State().channel);
     if (start.empty()) start = State().root + "/resources/soundfonts/";
-    fileDialog("sf", "--title='Set main SoundFont' --file-filter='SoundFont (*.sf2) | *.sf2 *.SF2' --file-filter='All files | *' --filename=" +
+    fileDialog("sf", "--title='SoundFont for the channel' --file-filter='SoundFont (*.sf2) | *.sf2 *.SF2' --file-filter='All files | *' --filename=" +
                          shq(start));
 }
 
@@ -435,6 +436,13 @@ void WindowManager::Update(double dt)
         if (!dialogResult_.empty()) {
             std::string err;
             if (dialogKind_ == "sf") st.pendingSf = dialogResult_;
+            else if (dialogKind_ == "instload" || dialogKind_ == "fxload") { st.fileKind = dialogKind_; st.filePath = dialogResult_; }
+            else if (dialogKind_ == "instsave" || dialogKind_ == "fxsave") {
+                std::string path = dialogResult_;
+                if (std::filesystem::path(path).extension() != ".preset") path += ".preset";
+                st.fileKind = dialogKind_;
+                st.filePath = path;
+            }
             else if (dialogKind_ == "open" && !LoadSongFile(dialogResult_, err)) Dialog().Ask("Open failed", err, {{"OK", nullptr, DialogButton::Cancel, true}});
             else if (dialogKind_ == "sample") {
                 UseChannel(st.channel);
@@ -463,6 +471,36 @@ void WindowManager::Update(double dt)
     if (st.openPianoRoll) { st.openPianoRoll = false; ShowWindow("pianoroll", true); }
     if (st.openInstrument) { st.openInstrument = false; ShowWindow("instrument", true); }
     if (st.openEffects) { st.openEffects = false; ShowWindow("effects", true); }
+    if (st.chooseSoundFont) { st.chooseSoundFont = false; OpenSoundFontDialog(); }
+    if (!st.presetDialog.empty()) { // preset file dialogs (resources/presets/...)
+        const std::string kind = st.presetDialog;
+        st.presetDialog.clear();
+        std::error_code ec;
+        std::filesystem::create_directories(st.presetDir, ec);
+        const bool save = kind == "instsave" || kind == "fxsave";
+        fileDialog(kind, std::string("--title='") + (save ? "Save preset" : "Load preset") + "'" + (save ? " --save --confirm-overwrite" : "") +
+                             " --file-filter='Preset (*.preset) | *.preset' --file-filter='All files | *' --filename=" + shq(st.presetDir + "/"));
+    }
+    if (st.fileKind == "midi") { // a MIDI file dropped on the piano roll: replaces the pattern's notes
+        const std::string path = st.filePath;
+        st.fileKind.clear();
+        Pattern* p = st.song.findPattern(st.currentPattern);
+        if (!p) {
+            if (!ChannelUsed(st.channel)) UseChannel(st.channel);
+            st.selectPattern(st.song.addPattern(st.channel).id);
+            p = st.song.findPattern(st.currentPattern);
+        }
+        const int ch = p->channel;
+        std::string err;
+        if (!ImportMidi(st.song, p->id, path, err)) st.notify(err);
+        else {
+            if (!ChannelUsed(ch) || (!eng.HasSoundFont(ch) && InstrumentKind(ch).empty() && !eng.IsSampler(ch))) { // a silent channel: a GM sound
+                UseChannel(ch);
+                AssignPreset(ch, ch == 9 ? 128 : 0, 0);
+            }
+            st.notify("LOADED " + std::filesystem::path(path).stem().string());
+        }
+    }
     if (st.chooseSample) {
         st.chooseSample = false;
         std::string start = State().root + "/resources/samples/";
@@ -487,13 +525,12 @@ void WindowManager::Update(double dt)
     if (auto* b = doc_->GetElementById("btn-song")) b->SetClass("on", st.songMode);
 
     char b[128];
-    const std::string& sf = eng.SoundFontPath();
-    setText("sf-name", !st.status.empty() ? st.status : sf.empty() ? "no SoundFont" : std::filesystem::path(sf).filename().string());
     std::snprintf(b, sizeof b, "%02d", st.master ? 0 : st.channel + 1);
     setText("ch-num", b);
     const std::string chName = eng.ChannelName(st.channel);
-    setText("ch-preset", st.master ? "MASTER" : chName);
+    setText("ch-preset", !st.status.empty() ? st.status : st.master ? "MASTER" : chName); // "LOADING x.sf2..." while a SoundFont loads
     setText("oct", std::to_string(st.octave));
+    setText("tb-oct", std::to_string(st.octave)); // the toolbar's copy
     setText("vel", std::to_string(st.velocity));
     std::snprintf(b, sizeof b, "Keyboard - CH %02d - %s", st.channel + 1, chName.c_str());
     setText("kb-title", b);
@@ -581,6 +618,8 @@ void WindowManager::ProcessEvent(Rml::Event& e)
 
     case Rml::EventId::Click:
         if (verb != "menu" && verb != "newsong") ShowMenu(false); // any other click closes the menu
+        if (verb != "instmenu")
+            if (Rml::Element* m = doc_->GetElementById("instmenu")) m->SetClass("open", false);
         if (verb == "songopen") OpenSongDialog();
         else if (verb == "songsave") SaveSong();
         else if (verb == "songsaveas") SaveSongDialog();
@@ -688,7 +727,7 @@ void WindowManager::ProcessEvent(Rml::Event& e)
             if (auto* b = doc_->GetElementById("bpm")) b->SetInnerRML(std::to_string(int(st.song.bpm)));
             e.StopPropagation();
         } else if (t->GetId() == "vel") { st.velocity = std::clamp(st.velocity + d * 5, 1, 127); e.StopPropagation(); }
-        else if (t->GetId() == "oct") { SetOctave(st.octave + d); e.StopPropagation(); }
+        else if (t->GetId() == "oct" || t->GetId() == "tb-oct") { SetOctave(st.octave + d); e.StopPropagation(); }
         else if (t->GetId() == "ch-num" || t->GetId() == "ch-preset") { StepChannel(-d); e.StopPropagation(); }
         break;
     }

@@ -1,5 +1,6 @@
 #include "ui/InstrumentPanel.h"
 #include "AppState.h"
+#include "Presets.h"
 #include "audio/Engine.h"
 #include <RmlUi/Core/Element.h>
 #include <RmlUi/Core/ElementDocument.h>
@@ -130,6 +131,50 @@ void InstrumentPanel::Attach(Rml::ElementDocument* doc)
     for (size_t i = 0; i < DexedParams::Params().size(); ++i) dr += paramRow(DexedParams::Params()[i], "dxp", int(i));
     if (Rml::Element* box = doc->GetElementById("dexed-params")) box->SetInnerRML(dr);
     dexedShown_.assign(DexedParams::Params().size(), std::string("\x01"));
+
+    // SoundFont: the file drop-down (resources/soundfonts, then "Choose...") and the envelope rows
+    std::error_code ec;
+    for (auto it = std::filesystem::recursive_directory_iterator(std::filesystem::path(State().root) / "resources" / "soundfonts", ec);
+         !ec && it != std::filesystem::recursive_directory_iterator(); it.increment(ec)) {
+        std::string ext = it->path().extension().string();
+        for (char& c : ext) c = char(std::tolower(static_cast<unsigned char>(c)));
+        if (ext == ".sf2" && it->is_regular_file(ec)) sfFiles_.push_back(it->path().string());
+    }
+    std::sort(sfFiles_.begin(), sfFiles_.end());
+    if (auto* sel = dynamic_cast<Rml::ElementFormControlSelect*>(doc->GetElementById("inst-sffile"))) {
+        syncing_ = true; // filling the list is not a choice
+        for (size_t i = 0; i < sfFiles_.size(); ++i) sel->Add(esc(std::filesystem::path(sfFiles_[i]).filename().string()), std::to_string(i));
+        sel->Add("Choose...", "choose");
+        syncing_ = false;
+    }
+    std::string sr;
+    for (size_t i = 0; i < SfParams::Params().size(); ++i) sr += paramRow(SfParams::Params()[i], "sfp", int(i));
+    if (Rml::Element* box = doc->GetElementById("sf-params")) box->SetInnerRML(sr);
+    sfShown_.assign(SfParams::Params().size(), std::string("\x01"));
+}
+
+void InstrumentPanel::refreshSf(bool sliders)
+{
+    Engine& eng = Audio();
+    const int ch = State().channel;
+    syncing_ = true;
+    const std::string path = eng.ChannelSoundFont(ch);
+    if (path != sfFileShown_) { // the file drop-down shows the channel's file
+        sfFileShown_ = path;
+        std::string value;
+        for (size_t i = 0; i < sfFiles_.size(); ++i)
+            if (sfFiles_[i] == path) value = std::to_string(i);
+        auto* sel = dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("inst-sffile"));
+        if (value.empty() && !path.empty() && sel) { // a file from elsewhere: list it too (before "Choose...")
+            sfFiles_.push_back(path);
+            value = std::to_string(sfFiles_.size() - 1);
+            sel->Add(esc(std::filesystem::path(path).filename().string()), value, sel->GetNumOptions() - 1);
+        }
+        if (sel) sel->SetValue(value);
+    }
+    const auto& ps = SfParams::Params();
+    for (size_t i = 0; i < ps.size(); ++i) syncRow(ps[i], "sfp", int(i), eng.sf[ch].Get(int(i)), sfShown_[i], sliders);
+    syncing_ = false;
 }
 
 void InstrumentPanel::fillDexedVoices(int bank)
@@ -274,14 +319,14 @@ void InstrumentPanel::refreshHex(bool sliders)
     syncing_ = false;
 }
 
-void InstrumentPanel::fillPresets()
+void InstrumentPanel::fillPresets(int ch)
 {
     auto* sel = dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("inst-preset"));
     if (!sel) return;
     syncing_ = true;
     sel->RemoveAll();
     char b[96];
-    for (const Preset& p : Audio().Presets()) {
+    for (const Preset& p : Audio().Presets(ch)) {
         std::snprintf(b, sizeof b, "%03d:%03d %s", p.bank, p.program, p.name.c_str());
         sel->Add(esc(b), presetValue(p.bank, p.program));
     }
@@ -294,7 +339,36 @@ void InstrumentPanel::Update()
     Engine& eng = Audio();
     AppState& st = State();
     const int ch = st.channel;
-    if (st.sfRevision != lastSfRev_) { lastSfRev_ = st.sfRevision; fillPresets(); }
+    // preset files: load / save from the menu or the browser
+    if (st.fileKind == "instload" || st.fileKind == "instsave") {
+        const std::string kind = st.fileKind, path = st.filePath;
+        st.fileKind.clear();
+        std::string err;
+        if (kind == "instsave") {
+            if (SaveInstrumentPreset(ch, path, err)) { ++st.presetRevision; st.notify("SAVED " + std::filesystem::path(path).stem().string()); }
+            else st.notify(err);
+        } else if (LoadInstrumentPreset(ch, path, err)) {
+            hexChannel_ = wtChannel_ = dexedChannel_ = -1; // rows and sliders from the new values
+            wtTableShown_[0] = wtTableShown_[1] = dexedVoiceShown_ = "\x01";
+            st.openInstrument = true;
+            st.notify("LOADED " + std::filesystem::path(path).stem().string());
+        } else st.notify(err);
+    }
+    const std::string synthKind = InstrumentKind(ch);
+    if (Rml::Element* b = doc_->GetElementById("inst-menu-btn")) {
+        if (b->IsClassSet("off") != synthKind.empty()) {
+            b->SetClass("off", synthKind.empty());
+            if (Rml::Element* m = doc_->GetElementById("instmenu")) m->SetClass("open", false);
+        }
+    }
+    const bool sfOn = eng.HasSoundFont(ch) && !eng.IsSampler(ch) && !eng.IsHexSynth(ch) && !eng.IsWavetable(ch) && !eng.IsDexed(ch);
+    { // the preset list is the channel's SoundFont's
+        const std::string key = std::to_string(ch) + "|" + eng.ChannelSoundFont(ch) + "|" + std::to_string(st.sfRevision);
+        if (key != presetsFor_) { presetsFor_ = key; fillPresets(ch); }
+    }
+    if (sfOn) refreshSf(ch != sfChannel_ || st.sfRevision != lastSfRev_);
+    sfChannel_ = sfOn ? ch : -1;
+    lastSfRev_ = st.sfRevision;
 
     const bool smp = eng.IsSampler(ch), hx = eng.IsHexSynth(ch), wtOn = eng.IsWavetable(ch), dxOn = eng.IsDexed(ch);
     if (dxOn) refreshDexed(ch != dexedChannel_);
@@ -306,7 +380,7 @@ void InstrumentPanel::Update()
     auto sample = eng.ChannelSample(ch);
     const SamplerParams& p = eng.sampler[ch];
     char b[200];
-    std::snprintf(b, sizeof b, "%d|%d%d%d%d|%p|%d|%d%d%d|%g|%g|%g|%g|%s", ch, int(smp), int(hx), int(wtOn), int(dxOn), (const void*)sample.get(), st.sfRevision, p.root.load(),
+    std::snprintf(b, sizeof b, "%d|%d%d%d%d%d|%p|%d|%d%d%d|%g|%g|%g|%g|%s", ch, int(smp), int(hx), int(wtOn), int(dxOn), int(sfOn), (const void*)sample.get(), st.sfRevision, p.root.load(),
                   int(p.oneShot.load()), int(p.reverse.load()), p.attack.load(), p.release.load(), p.start.load(), p.end.load(),
                   eng.ChannelName(ch).c_str());
     if (sig_ != b) {
@@ -315,12 +389,11 @@ void InstrumentPanel::Update()
         auto show = [&](const char* id, bool on) { if (auto* e = doc_->GetElementById(id)) e->SetProperty("display", on ? "flex" : "none"); };
         std::snprintf(b, sizeof b, "Instrument - CH %02d %s", ch + 1, eng.ChannelName(ch).c_str());
         set("inst-title", b);
-        show("inst-sf", !smp && !hx && !wtOn && !dxOn);
+        show("inst-sf", sfOn);
         show("inst-dexed", dxOn);
         show("inst-wt", wtOn);
         show("inst-smp", smp);
         show("inst-hex", hx);
-        set("inst-sfname", eng.SoundFontPath().empty() ? "no SoundFont" : std::filesystem::path(eng.SoundFontPath()).filename().string());
         if (sample) {
             std::snprintf(b, sizeof b, "%s   %.2f s  %s  %d kHz", sample->name.c_str(), sample->Seconds(), sample->channels == 2 ? "stereo" : "mono",
                           (sample->rate + 500) / 1000);
@@ -363,6 +436,62 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
     AppState& st = State();
     const int ch = st.channel;
     Rml::Element* t = e.GetTargetElement();
+    if (e.GetId() == Rml::EventId::Change && t->GetId() == "inst-sffile") {
+        // only a choice on a shown SoundFont channel (the list also reports a value when it is filled)
+        if (syncing_ || sfChannel_ != ch || !eng.HasSoundFont(ch)) return;
+        const std::string v = e.GetParameter<Rml::String>("value", "");
+        if (v == "choose") { sfFileShown_ = "\x01"; st.chooseSoundFont = true; return; } // back to the file until one is chosen
+        const size_t k = size_t(std::atoi(v.c_str()));
+        if (!v.empty() && k < sfFiles_.size() && sfFiles_[k] != eng.ChannelSoundFont(ch)) {
+            st.pendingSf = sfFiles_[k]; // loaded at the next frame (after "LOADING" is shown)
+        }
+        return;
+    }
+    const bool sfOn = eng.HasSoundFont(ch) && !eng.IsSampler(ch) && !eng.IsHexSynth(ch) && !eng.IsWavetable(ch) && !eng.IsDexed(ch);
+    if (sfOn && e.GetId() == Rml::EventId::Change && t->HasAttribute("sfp")) {
+        if (syncing_) return;
+        const int i = t->GetAttribute<int>("sfp", -1);
+        if (i < 0 || i >= SfParams::kCount) return;
+        const ParamInfo& p = SfParams::Params()[size_t(i)];
+        const float raw = float(std::atof(e.GetParameter<Rml::String>("value", "0").c_str()));
+        eng.sf[ch].Set(i, p.kind == ParamInfo::Kind::Choice ? raw : ParamFromNorm(p, raw));
+        if (i != SfParams::kEnvelope) eng.sf[ch].Set(SfParams::kEnvelope, 1); // moving a stage turns the envelope on
+        refreshSf(false);
+        return;
+    }
+    if (sfOn && e.GetId() == Rml::EventId::Dblclick) {
+        Rml::Element* d = t;
+        while (d && !d->HasAttribute("sfpdef")) d = d->GetParentNode();
+        if (d) {
+            const int i = d->GetAttribute<int>("sfpdef", -1);
+            if (i >= 0 && i < SfParams::kCount) eng.sf[ch].Set(i, SfParams::Params()[size_t(i)].def);
+            refreshSf(true);
+            return;
+        }
+    }
+    if (sfOn && e.GetId() == Rml::EventId::Mousescroll) {
+        Rml::Element* s = t;
+        while (s && !s->HasAttribute("sfp")) s = s->GetParentNode();
+        if (s) {
+            const int i = s->GetAttribute<int>("sfp", -1);
+            if (i < 0 || i >= SfParams::kCount) return;
+            const ParamInfo& p = SfParams::Params()[size_t(i)];
+            const int dir = e.GetParameter<float>("wheel_delta_y", 0.f) < 0 ? 1 : -1;
+            eng.sf[ch].Set(i, ParamFromNorm(p, ParamToNorm(p, eng.sf[ch].Get(i)) + dir * (e.GetParameter<int>("shift_key", 0) ? .002f : .01f)));
+            if (i != SfParams::kEnvelope) eng.sf[ch].Set(SfParams::kEnvelope, 1);
+            refreshSf(true);
+            e.StopPropagation();
+            return;
+        }
+    }
+    if (sfOn && e.GetId() == Rml::EventId::Click)
+        if (Rml::Element* g = [&] { Rml::Element* x = t; while (x && !x->HasAttribute("sfptog")) x = x->GetParentNode(); return x; }()) {
+            const int i = g->GetAttribute<int>("sfptog", -1);
+            if (i >= 0 && i < SfParams::kCount) eng.sf[ch].Set(i, eng.sf[ch].Get(i) >= .5f ? 0.f : 1.f);
+            refreshSf(true);
+            st.touch();
+            return;
+        }
     if (e.GetId() == Rml::EventId::Change && t->GetId() == "dexed-bank") {
         if (syncing_) return;
         fillDexedVoices(std::atoi(e.GetParameter<Rml::String>("value", "0").c_str()));
@@ -548,6 +677,25 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
         eng.dexed[ch].voice[155] ^= uint8_t(1 << (5 - op));
         eng.SendDexedVoice(ch);
         st.touch();
+        return;
+    }
+    if (verb == "instmenu") { // the presets menu (HexWave, FM, wavetable)
+        if (Rml::Element* m = doc_->GetElementById("instmenu")) m->SetClass("open", !m->IsClassSet("open") && !InstrumentKind(ch).empty());
+        return;
+    }
+    if (verb == "ip") {
+        if (Rml::Element* m = doc_->GetElementById("instmenu")) m->SetClass("open", false);
+        const std::string kind = InstrumentKind(ch);
+        if (kind.empty()) return;
+        if (rest == "load" || rest == "save") {
+            st.presetDialog = rest == "load" ? "instload" : "instsave";
+            st.presetDir = InstrumentPresetDir(kind);
+            return;
+        }
+        if (rest == "random") RandomizeInstrument(ch);
+        else if (rest == "reset") ResetInstrument(ch);
+        hexChannel_ = wtChannel_ = dexedChannel_ = -1; // rows and sliders from the new values
+        wtTableShown_[0] = wtTableShown_[1] = dexedVoiceShown_ = "\x01";
         return;
     }
     if (verb == "inst") {

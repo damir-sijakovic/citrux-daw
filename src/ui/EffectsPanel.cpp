@@ -1,11 +1,13 @@
 #include "ui/EffectsPanel.h"
 #include "AppState.h"
+#include "Presets.h"
 #include "ui/FxView.h"
 #include <RmlUi/Core/Element.h>
 #include <RmlUi/Core/ElementDocument.h>
 #include <RmlUi/Core/Elements/ElementFormControlInput.h>
 #include <RmlUi/Core/Elements/ElementFormControlSelect.h>
 #include <algorithm>
+#include <filesystem>
 #include <cstdio>
 #include <cstdlib>
 
@@ -53,6 +55,35 @@ void EffectsPanel::Update()
     int& s = sel();
     if (eng.FxCount(ch) == 0) s = -1;
     else s = std::clamp(s, 0, eng.FxCount(ch) - 1);
+
+    // preset files: save the selected effect, or load one (on the selected effect when it is that
+    // type, else as a new effect after it); from the Load / Save buttons or dropped from the browser
+    AppState& st = State();
+    if (st.fileKind == "fxload" || st.fileKind == "fxsave") {
+        const std::string kind = st.fileKind, path = st.filePath, name = std::filesystem::path(path).stem().string();
+        st.fileKind.clear();
+        std::string err;
+        if (kind == "fxsave") {
+            if (Effect* fx = selected(); fx && SaveEffectPreset(*fx, path, err)) { ++st.presetRevision; st.notify("SAVED " + name); }
+            else if (fx) st.notify(err);
+        } else if (const std::string type = EffectPresetType(path, err); type.empty()) st.notify(err);
+        else {
+            Effect* fx = selected();
+            if (!fx || fx->TypeId() != type) {
+                fx = eng.AddFx(ch, type, s < 0 ? -1 : s + 1);
+                if (!fx) st.notify(eng.FxCount(ch) >= Engine::kMaxFx ? "EFFECT CHAIN FULL" : "THIS EFFECT CAN NOT GO HERE");
+                for (int i = 0; fx && i < eng.FxCount(ch); ++i)
+                    if (eng.Fx(ch, i) == fx) s = i;
+            }
+            if (fx && ApplyEffectPreset(*fx, path, err)) {
+                st.notify("LOADED " + name);
+                st.openEffects = true;
+                shownVals_.assign(shownVals_.size(), std::string("\x01"));
+                shownPreset_ = -2;
+                refreshValues(true);
+            } else if (fx) st.notify(err);
+        }
+    }
 
     char title[160];
     if (ch == kMasterFx) std::snprintf(title, sizeof title, "Effects - 00 MASTER");
@@ -309,6 +340,10 @@ void EffectsPanel::ProcessEvent(Rml::Event& e)
             else if (cmd == "bypass") fx->bypass = !fx->bypass;
             else if (cmd == "remove") eng.RemoveFx(ch, sel());
             else if (cmd == "reset") { fx->ResetParams(); refreshValues(true); }
+            else if (cmd == "load" || cmd == "save") {
+                State().presetDialog = cmd == "load" ? "fxload" : "fxsave";
+                State().presetDir = EffectPresetDir(*fx);
+            }
         }
         break;
     }

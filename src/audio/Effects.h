@@ -308,6 +308,9 @@ struct EffectType {
     std::unique_ptr<Effect> (*make)();
 };
 const std::vector<EffectType>& EffectTypes();
+// Spectral Bender's convolution kernel across its 1024 bands, peak 1 (for its display).
+void SpectralKernel(float widthBands, std::vector<float>& out);
+
 std::unique_ptr<Effect> MakeEffect(const std::string& id); // nullptr if unknown; parameters at their defaults
 
 } // namespace daw

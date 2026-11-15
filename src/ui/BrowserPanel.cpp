@@ -1,6 +1,8 @@
 #include "ui/BrowserPanel.h"
 #include "AppState.h"
+#include "Presets.h"
 #include "audio/Engine.h"
+#include <RmlUi/Core/Context.h>
 #include <RmlUi/Core/Element.h>
 #include <RmlUi/Core/ElementDocument.h>
 #include <algorithm>
@@ -46,24 +48,53 @@ void BrowserPanel::Attach(Rml::ElementDocument* doc)
     tree_ = doc->GetElementById("tree");
     for (auto id : {Rml::EventId::Mousedown, Rml::EventId::Click, Rml::EventId::Change})
         doc->GetElementById("browser")->AddEventListener(id, this);
+    doc->AddEventListener(Rml::EventId::Mousemove, this); // dragging a preset out of the browser
+    doc->AddEventListener(Rml::EventId::Mouseup, this);
+    std::error_code ec;
+    for (const char* d : {"instrument/hexwave", "instrument/fm", "instrument/wavetable", "effect", "midi"})
+        fs::create_directories(fs::path(PresetRoot()) / d, ec);
+    for (const char* d : {"instrument", "effect", "midi"}) openPresetDirs_.insert(d);
     RescanFiles();
+    scanPresets();
+}
+
+// resources/presets as a tree: instrument, effect, midi first, then folders before files, by name
+void BrowserPanel::scanPresets()
+{
+    presets_.clear();
+    const fs::path root = PresetRoot();
+    std::error_code ec;
+    for (auto it = fs::recursive_directory_iterator(root, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
+        const bool dir = it->is_directory(ec);
+        const std::string ext = lower(it->path().extension().string());
+        if (!dir && ext != ".preset" && ext != ".mid" && ext != ".midi") continue;
+        const std::string rel = fs::relative(it->path(), root, ec).generic_string();
+        presets_.push_back({it->path().string(), rel, it->path().filename().string(), dir, it.depth()});
+    }
+    auto rank = [](const std::string& rel) {
+        const std::string top = rel.substr(0, rel.find('/'));
+        return top == "instrument" ? 0 : top == "effect" ? 1 : top == "midi" ? 2 : 3;
+    };
+    // sort by path, folders before files at each level
+    std::sort(presets_.begin(), presets_.end(), [&](const PresetFile& a, const PresetFile& b) {
+        if (rank(a.rel) != rank(b.rel)) return rank(a.rel) < rank(b.rel);
+        const auto pa = fs::path(a.rel), pb = fs::path(b.rel);
+        auto ia = pa.begin(), ib = pb.begin();
+        for (; ia != pa.end() && ib != pb.end(); ++ia, ++ib) {
+            if (*ia == *ib) continue;
+            const bool aLast = std::next(ia) == pa.end(), bLast = std::next(ib) == pb.end();
+            const bool aDir = !aLast || a.dir, bDir = !bLast || b.dir;
+            if (aDir != bDir) return aDir;
+            return lower(ia->string()) < lower(ib->string());
+        }
+        return ia == pa.end() && ib != pb.end();
+    });
 }
 
 void BrowserPanel::RescanFiles()
 {
-    files_.clear();
-    std::error_code ec;
-    const fs::path dir = fs::path(State().root) / "resources" / "soundfonts";
-    for (auto it = fs::recursive_directory_iterator(dir, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
-        const std::string ext = lower(it->path().extension().string());
-        if (it->is_regular_file(ec) && ext == ".sf2") files_.push_back(it->path().string());
-    }
-    // keep the current main SoundFont listed even if it lives elsewhere
-    const std::string& cur = Audio().SoundFontPath();
-    if (!cur.empty() && std::find(files_.begin(), files_.end(), cur) == files_.end()) files_.push_back(cur);
-    std::sort(files_.begin(), files_.end());
-
     samples_.clear();
+    std::error_code ec;
     const fs::path sdir = fs::path(State().root) / "resources" / "samples";
     for (auto it = fs::recursive_directory_iterator(sdir, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
         if (!it->is_regular_file(ec) || lower(it->path().extension().string()) != ".wav") continue;
@@ -80,16 +111,17 @@ void BrowserPanel::Update()
 {
     const AppState& st = State();
     auto smp = Audio().ChannelSample(st.channel);
-    const std::string instrument = smp ? smp->path : std::to_string(Audio().ChannelBank(st.channel) * 128 + Audio().ChannelProgram(st.channel));
-    if (st.sfRevision != lastSfRev_) {
-        lastSfRev_ = st.sfRevision;
-        openBanks_.clear();
-        openBanks_.insert(Audio().ChannelBank(st.channel));
-        RescanFiles();
-        lastChannel_ = -1;
+    const std::string instrument = smp ? smp->path : Audio().ChannelName(st.channel);
+    if (st.sfRevision != lastSfRev_) { lastSfRev_ = st.sfRevision; lastChannel_ = -1; }
+    if (st.presetRevision != lastPresetRev_) { // a preset was saved: list it, show its folder
+        lastPresetRev_ = st.presetRevision;
+        scanPresets();
+        if (!st.filePath.empty())
+            for (fs::path d = fs::relative(fs::path(st.filePath).parent_path(), PresetRoot()); !d.empty() && d != "."; d = d.parent_path())
+                openPresetDirs_.insert(d.generic_string());
+        if (tab_ == "presets") render();
     }
     if (st.channel != lastChannel_ || instrument != lastInstrument_) {
-        if (st.channel != lastChannel_) openBanks_.insert(Audio().ChannelBank(st.channel));
         if (smp) // open the folder of the channel's sample
             for (const SampleFile& f : samples_)
                 if (f.path == smp->path) openDirs_.insert(f.dir);
@@ -116,15 +148,15 @@ void BrowserPanel::updateInfo()
         set("i-size", s ? d : "-");
         if (s) std::snprintf(d, sizeof d, "%dk %s", (s->rate + 500) / 1000, s->channels == 2 ? "ST" : "M");
         set("i-presets", s ? d : "-");
-    } else {
-        const std::string& path = eng.SoundFontPath();
+    } else { // the selected channel's instrument
+        const std::string path = eng.ChannelSoundFont(st.channel);
         std::error_code ec;
-        set("i-hdr", "MAIN SOUNDFONT");
+        set("i-hdr", "CHANNEL INSTRUMENT");
         set("i-l2", "Size");
         set("i-l3", "Pres");
-        set("i-file", path.empty() ? "-" : fileName(path));
+        set("i-file", !path.empty() ? fileName(path) : eng.ChannelName(st.channel));
         set("i-size", path.empty() ? "-" : sizeStr(fs::file_size(path, ec)));
-        set("i-presets", std::to_string(eng.Presets().size()));
+        set("i-presets", path.empty() ? "-" : std::to_string(eng.Presets(st.channel).size()));
     }
     std::snprintf(d, sizeof d, "CH %02d", st.channel + 1);
     set("i-dest", d);
@@ -138,39 +170,40 @@ void BrowserPanel::render()
     const std::string q = lower(query_);
     std::string rml;
     rml.reserve(64 * 1024);
-    int row = 0;
-    char buf[64];
 
-    if (tab_ == "presets") {
-        const auto& ps = eng.Presets();
-        const int curBank = eng.ChannelBank(st.channel), curProg = eng.ChannelProgram(st.channel);
-        for (size_t i = 0; i < ps.size();) {
-            const int bank = ps[i].bank;
-            size_t j = i;
-            int matches = 0;
-            for (; j < ps.size() && ps[j].bank == bank; ++j)
-                if (q.empty() || lower(ps[j].name).find(q) != std::string::npos) ++matches;
-            if (matches) {
-                const bool open = !q.empty() || openBanks_.count(bank);
-                std::snprintf(buf, sizeof buf, "%s %03d", bank == 128 ? "Drums" : "Bank", bank);
-                rml += "<div class=\"row cat\" bank=\"" + std::to_string(bank) + "\"><span class=\"tw\">" + (open ? "▾" : "▸") +
-                       "</span><div class=\"ic ic-cat" + (open ? " open" : "") + "\"/><span class=\"nm\">" + buf +
-                       "</span><span class=\"mt\">" + std::to_string(matches) + "</span></div>";
-                if (open)
-                    for (size_t k = i; k < j; ++k) {
-                        const Preset& p = ps[k];
-                        if (!q.empty() && lower(p.name).find(q) == std::string::npos) continue;
-                        const bool cur = p.bank == curBank && p.program == curProg;
-                        std::snprintf(buf, sizeof buf, "%03d", p.program);
-                        rml += std::string("<div class=\"row") + (cur ? " cur sel" : "") + "\" pb=\"" + std::to_string(p.bank) + "\" pp=\"" +
-                               std::to_string(p.program) + "\"><span class=\"tw\"/><div class=\"ic " + (bank == 128 ? "ic-preset" : "ic-plugin") +
-                               "\"/><span class=\"pn\">" + buf + "</span><span class=\"nm\">" + esc(p.name) + "</span></div>";
-                        ++row;
-                    }
+    if (tab_ == "presets") { // resources/presets: drag a file onto the Instrument / Effects window or the piano roll
+        auto visible = [&](const PresetFile& f) { // its folders are open (a search shows every match)
+            if (!q.empty()) return true;
+            for (fs::path d = fs::path(f.rel).parent_path(); !d.empty(); d = d.parent_path())
+                if (!openPresetDirs_.count(d.generic_string())) return false;
+            return true;
+        };
+        auto matches = [&](const PresetFile& f) { // a folder matches when a file under it does
+            if (q.empty()) return true;
+            if (!f.dir) return lower(f.name).find(q) != std::string::npos;
+            for (const PresetFile& g : presets_)
+                if (!g.dir && g.rel.rfind(f.rel + "/", 0) == 0 && lower(g.name).find(q) != std::string::npos) return true;
+            return false;
+        };
+        for (const PresetFile& f : presets_) {
+            if (!visible(f) || !matches(f)) continue;
+            const std::string pad = "<span class=\"ind\" style=\"width: " + std::to_string(f.depth * 10) + "dp;\"/>";
+            if (f.dir) {
+                const bool open = !q.empty() || openPresetDirs_.count(f.rel);
+                int n = 0;
+                for (const PresetFile& g : presets_) n += !g.dir && g.rel.rfind(f.rel + "/", 0) == 0;
+                rml += "<div class=\"row cat\" pdir=\"" + esc(f.rel) + "\">" + pad + "<span class=\"tw\">" + (open ? "▾" : "▸") +
+                       "</span><div class=\"ic ic-cat" + (open ? " open" : "") + "\"/><span class=\"nm\">" + esc(f.name) +
+                       "</span><span class=\"mt\">" + std::to_string(n) + "</span></div>";
+            } else {
+                const std::string top = f.rel.substr(0, f.rel.find('/'));
+                const char* icon = top == "midi" ? "ic-preset" : top == "effect" ? "ic-plugin" : "ic-wav";
+                rml += "<div class=\"row\" pfile=\"" + esc(f.path) + "\" pkind=\"" + esc(top) + "\" title=\"Drag onto the " +
+                       (top == "midi" ? "piano roll" : top == "effect" ? "Effects window" : "Instrument window") + "\">" + pad +
+                       "<span class=\"tw\"/><div class=\"ic " + icon + "\"/><span class=\"nm\">" + esc(fs::path(f.name).stem().string()) + "</span></div>";
             }
-            i = j;
         }
-        if (ps.empty()) rml = "<div class=\"row empty\"><span class=\"tw\"/><span class=\"nm\">no SoundFont loaded</span></div>";
+        if (presets_.empty()) rml = "<div class=\"row empty\"><span class=\"tw\"/><span class=\"nm\">resources/presets is empty</span></div>";
     } else if (tab_ == "samples") {
         auto smp = eng.ChannelSample(st.channel);
         const std::string cur = smp ? smp->path : std::string();
@@ -200,33 +233,22 @@ void BrowserPanel::render()
             i = j;
         }
         if (samples_.empty()) rml += "<div class=\"row empty\"><span class=\"tw\"/><span class=\"nm\">no .wav in resources/samples</span></div>";
-    } else {
-        const std::string& cur = eng.SoundFontPath();
-        rml += "<div class=\"row cat\" act=\"sfopen\"><span class=\"tw\">+</span><div class=\"ic ic-cat\"/><span class=\"nm\">Open file...</span></div>";
-        for (const std::string& f : files_) {
-            if (!q.empty() && lower(fileName(f)).find(q) == std::string::npos) continue;
-            std::error_code ec;
-            const bool isCur = f == cur;
-            rml += std::string("<div class=\"row") + (isCur ? " cur sel" : "") + "\" sf=\"" + esc(f) + "\" title=\"" + esc(f) +
-                   "\"><span class=\"tw\"/><div class=\"ic ic-sf2" + (isCur ? " cur" : "") + "\"/><span class=\"nm\">" + esc(fileName(f)) +
-                   "</span><span class=\"mt\">" + sizeStr(fs::file_size(f, ec)) + "</span></div>";
-        }
-        if (files_.empty()) rml += "<div class=\"row empty\"><span class=\"tw\"/><span class=\"nm\">no .sf2 in resources/soundfonts</span></div>";
     }
     tree_->SetInnerRML(rml);
 }
 
 void BrowserPanel::SetTab(const std::string& tab)
 {
-    tab_ = tab == "files" || tab == "samples" ? tab : "presets";
+    tab_ = tab == "samples" ? tab : "presets";
     if (Rml::Element* tabs = doc_->GetElementById("tabs"))
         for (int i = 0; i < tabs->GetNumChildren(); ++i) {
             Rml::Element* b = tabs->GetChild(i);
             b->SetClass("on", b->GetAttribute<Rml::String>("f", "") == tab_);
         }
     if (auto* el = doc_->GetElementById("browser-title"))
-        el->SetInnerRML(tab_ == "presets" ? "Browser - Presets" : tab_ == "samples" ? "Browser - Samples" : "Browser - SoundFonts");
-    if (tab_ != "presets") RescanFiles();
+        el->SetInnerRML(tab_ == "samples" ? "Browser - Samples" : "Browser - Presets");
+    if (tab_ == "samples") RescanFiles();
+    else scanPresets();
     render();
     updateInfo();
 }
@@ -235,25 +257,48 @@ void BrowserPanel::ProcessEvent(Rml::Event& e)
 {
     Rml::Element* t = e.GetTargetElement();
     switch (e.GetId()) {
+    case Rml::EventId::Mousemove:
+        if (!dragPath_.empty()) {
+            const float x = e.GetParameter<float>("mouse_x", 0.f), y = e.GetParameter<float>("mouse_y", 0.f);
+            if (!dragging_ && std::abs(x - dragX_) + std::abs(y - dragY_) > 5) {
+                dragging_ = true;
+                if (Rml::Element* g = doc_->GetElementById("dragghost")) {
+                    g->SetInnerRML(esc(fs::path(dragPath_).stem().string()));
+                    g->SetClass("on", true);
+                }
+            }
+            if (dragging_)
+                if (Rml::Element* g = doc_->GetElementById("dragghost")) {
+                    g->SetProperty("left", std::to_string(int(x + 14)) + "px");
+                    g->SetProperty("top", std::to_string(int(y + 8)) + "px");
+                }
+        }
+        break;
+    case Rml::EventId::Mouseup:
+        if (dragging_) drop(t);
+        endDrag();
+        break;
     case Rml::EventId::Mousedown: {
         Rml::Element* row = t;
         while (row && row != tree_ && !row->IsClassSet("row")) row = row->GetParentNode();
         if (!row || row == tree_) return;
-        if (row->HasAttribute("bank")) {
-            const int bank = row->GetAttribute<int>("bank", 0);
-            if (openBanks_.count(bank)) openBanks_.erase(bank); else openBanks_.insert(bank);
+        if (row->HasAttribute("pdir")) {
+            const std::string dir = row->GetAttribute<Rml::String>("pdir", "");
+            if (openPresetDirs_.count(dir)) openPresetDirs_.erase(dir); else openPresetDirs_.insert(dir);
             render();
+        } else if (row->HasAttribute("pfile")) { // the start of a drag
+            endDrag();
+            dragPath_ = row->GetAttribute<Rml::String>("pfile", "");
+            dragKind_ = row->GetAttribute<Rml::String>("pkind", "");
+            dragX_ = e.GetParameter<float>("mouse_x", 0.f);
+            dragY_ = e.GetParameter<float>("mouse_y", 0.f);
+            e.StopPropagation();
         } else if (row->HasAttribute("folder")) {
             const std::string dir = row->GetAttribute<Rml::String>("folder", "");
             if (openDirs_.count(dir)) openDirs_.erase(dir); else openDirs_.insert(dir);
             render();
         } else if (row->HasAttribute("smp")) {
             AssignSample(State().channel, row->GetAttribute<Rml::String>("smp", ""));
-        } else if (row->HasAttribute("pb")) {
-            AssignPreset(State().channel, row->GetAttribute<int>("pb", 0), row->GetAttribute<int>("pp", 0));
-        } else if (row->HasAttribute("sf")) {
-            const std::string path = row->GetAttribute<Rml::String>("sf", "");
-            if (path != Audio().SoundFontPath()) State().pendingSf = path;
         }
         break;
     }
@@ -264,11 +309,36 @@ void BrowserPanel::ProcessEvent(Rml::Event& e)
         }
         break;
     case Rml::EventId::Click:
-        if (t->GetId() == "collapse-all") { openBanks_.clear(); openDirs_.clear(); render(); break; }
+        if (t->GetId() == "collapse-all") { openDirs_.clear(); openPresetDirs_.clear(); render(); break; }
         if (t->HasAttribute("f")) SetTab(t->GetAttribute<Rml::String>("f", "presets"));
         break;
     default: break;
     }
+}
+
+void BrowserPanel::endDrag()
+{
+    dragPath_.clear();
+    dragging_ = false;
+    if (Rml::Element* g = doc_->GetElementById("dragghost")) g->SetClass("on", false);
+}
+
+// A preset dropped: an instrument preset on the Instrument window, an effect preset on the
+// Effects window, a MIDI file on the piano roll. Each loads into the selected channel / pattern.
+void BrowserPanel::drop(Rml::Element* target)
+{
+    std::string win;
+    for (Rml::Element* x = target; x; x = x->GetParentNode())
+        if (x->IsClassSet("win")) { win = x->GetId(); break; }
+    AppState& st = State();
+    const std::string want = dragKind_ == "midi" ? "win-pianoroll" : dragKind_ == "effect" ? "win-effects" : "win-instrument";
+    if (win != want) {
+        st.notify(dragKind_ == "midi" ? "DROP MIDI ON THE PIANO ROLL" : dragKind_ == "effect" ? "DROP EFFECT PRESETS ON THE EFFECTS WINDOW"
+                                                                                                : "DROP INSTRUMENT PRESETS ON THE INSTRUMENT WINDOW");
+        return;
+    }
+    st.fileKind = dragKind_ == "midi" ? "midi" : dragKind_ == "effect" ? "fxload" : "instload";
+    st.filePath = dragPath_;
 }
 
 } // namespace daw

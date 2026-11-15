@@ -20,6 +20,7 @@
 #include "ui/StereoView.h"
 #include "ui/BandsView.h"
 #include "ui/GeqView.h"
+#include "ui/SpectralView.h"
 #include "ui/HexWaveView.h"
 #include "ui/WavetableView.h"
 #include "ui/BrowserPanel.h"
@@ -208,17 +209,13 @@ bool saveScreenshot(const std::string& path, int w, int h)
 
 bool loadSoundFont(const std::string& path)
 {
-    std::string err;
+    // a dropped / chosen .sf2 becomes the selected channel's SoundFont (an empty rack gets a channel)
     daw::AppState& st = daw::State();
-    if (!daw::Audio().LoadSoundFont(path, err)) {
-        std::fprintf(stderr, "%s\n", err.c_str());
-        st.status.clear();
-        return false;
-    }
-    std::printf("soundfont: %s (%zu presets)\n", path.c_str(), daw::Audio().Presets().size());
-    ++st.sfRevision;
+    if (!daw::ChannelUsed(st.channel)) daw::UseChannel(st.channel);
+    const bool ok = daw::AssignSoundFont(st.channel, path);
+    if (ok) std::printf("soundfont: channel %d <- %s (%zu presets)\n", st.channel + 1, path.c_str(), daw::Audio().Presets(st.channel).size());
     st.status.clear();
-    return true;
+    return ok;
 }
 
 } // namespace
@@ -254,6 +251,7 @@ int main(int argc, char** argv)
     std::string sfPath = sfArg;
     if (sfPath.empty()) sfPath = daw::SessionSoundFont();
     if (sfPath.empty() || !std::filesystem::exists(sfPath)) sfPath = st.root + "/resources/soundfonts/FluidR3_GM.sf2";
+    daw::Audio().SetDefaultSoundFont(sfPath); // what a new SoundFont channel starts with
 
     // ---------------------------------------------------------------- window
     glfwSetErrorCallback([](int code, const char* msg) { std::fprintf(stderr, "GLFW error %d: %s\n", code, msg); });
@@ -308,6 +306,7 @@ int main(int argc, char** argv)
     Rml::ElementInstancerGeneric<daw::StereoView> stereoInstancer;
     Rml::ElementInstancerGeneric<daw::BandsView> bandsInstancer;
     Rml::ElementInstancerGeneric<daw::GeqView> geqInstancer;
+    Rml::ElementInstancerGeneric<daw::SpectralView> spectralInstancer;
     Rml::ElementInstancerGeneric<daw::HexWaveView> hexWaveInstancer;
     Rml::ElementInstancerGeneric<daw::WavetableView> wavetableInstancer;
     Rml::ElementInstancerGeneric<daw::PlaylistView> playlistInstancer;
@@ -323,6 +322,7 @@ int main(int argc, char** argv)
     Rml::Factory::RegisterElementInstancer("fxstereo", &stereoInstancer);
     Rml::Factory::RegisterElementInstancer("fxbands", &bandsInstancer);
     Rml::Factory::RegisterElementInstancer("fxgeq", &geqInstancer);
+    Rml::Factory::RegisterElementInstancer("fxspectral", &spectralInstancer);
     Rml::Factory::RegisterElementInstancer("hexwaveview", &hexWaveInstancer);
     Rml::Factory::RegisterElementInstancer("wavetableview", &wavetableInstancer);
 
@@ -346,7 +346,6 @@ int main(int argc, char** argv)
     daw::Dialog().Attach(doc);
     setupCallbacks(app.window);
 
-    loadSoundFont(sfPath);
 
     app.context->Update();
     std::stringstream ss(openList);

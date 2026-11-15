@@ -18,9 +18,6 @@
 	<div class="tbtn wide" id="btn-pat" act="mode:pat" title="Loop the current pattern"><span>Pat</span></div>
 	<div class="tbtn wide" id="btn-song" act="mode:song" title="Play the playlist"><span>Song</span></div>
 	<div class="tsep"/>
-	<div class="tbtn" act="sfopen" title="Set main SoundFont..."><icon kind="sf2"/></div>
-	<div class="screen tdisp" id="sf-name" act="sfopen" title="Main SoundFont (click to change)">-</div>
-	<div class="tsep"/>
 	<span class="tlabel">CH</span>
 	<div class="screen tdisp" id="ch-num">01</div>
 	<div class="arrows"><div class="abtn" act="ch:-">▲</div><div class="abtn" act="ch:+">▼</div></div>
@@ -32,6 +29,10 @@
 		<option value="follow" selected>Follow</option>
 		<option value="multi">Multi</option>
 	</select>
+	<div class="tsep"/>
+	<span class="tlabel">OCT</span>
+	<div class="screen tdisp" id="tb-oct" title="Octave of the computer keyboard (wheel)">4</div>
+	<div class="arrows"><div class="abtn" act="oct:+">▲</div><div class="abtn" act="oct:-">▼</div></div>
 	<div class="grow"/>
 	<div class="screen tstat" id="stat">-</div>
 	<div class="tbtn wide" act="panic" title="All sounds off (Esc)"><span>Panic</span></div>
@@ -53,6 +54,8 @@
 	<div class="mitem" id="mi-new" act="newsong" title="Empty the song, reset the rack and mixer">New Song</div>
 </div>
 
+<div id="dragghost"></div>
+
 <div id="modal">
 	<div class="mbox metal">
 		<div class="mtitle" id="mb-title">-</div>
@@ -70,13 +73,12 @@
 		</div>
 		<div id="tabs">
 			<div class="btn on" f="presets">Presets</div>
-			<div class="btn" f="files">SoundFonts</div>
 			<div class="btn" f="samples">Samples</div>
 		</div>
 		<div class="bsearch screen"><input type="text" id="search"/></div>
 		<div id="tree" class="screen"></div>
 		<div class="bprev metal">
-			<div class="hdr"><div class="led on"/><span class="grow" id="i-hdr">MAIN SOUNDFONT</span></div>
+			<div class="hdr"><div class="led on"/><span class="grow" id="i-hdr">CHANNEL INSTRUMENT</span></div>
 			<div class="irow"><span class="label">File</span><div class="val screen" id="i-file">-</div></div>
 			<div class="irow"><span class="label" id="i-l2">Size</span><div class="val screen" id="i-size">-</div>
 				<span class="label" id="i-l3">Pres</span><div class="val screen" id="i-presets">-</div></div>
@@ -207,6 +209,8 @@
 				</div>
 				<div class="fxcol fxopts">
 					<div class="fxhdr metal"><span class="grow" id="fx-opt-title">Options</span><span class="fxstat" id="fx-status"></span>
+						<div class="btn" fxcmd="load" title="Load a preset of this effect (resources/presets/effect)">Load</div>
+						<div class="btn" fxcmd="save" title="Save this effect's settings as a preset">Save</div>
 						<div class="btn" fxcmd="reset" title="All parameters to their defaults">Reset</div>
 					</div>
 					<div id="fx-opts" class="screen"></div>
@@ -216,11 +220,19 @@
 		</div>
 
 		<div class="win" id="win-instrument">
-			<div class="wt" act="move:instrument"><span class="wtitle" id="inst-title">Instrument</span><div class="btn" act="close:instrument">×</div></div>
+			<div class="wt" act="move:instrument"><div class="btn tri" id="inst-menu-btn" act="instmenu" title="Presets: load, save, randomize, reset"><div/><div/><div/></div><span class="wtitle" id="inst-title">Instrument</span><div class="btn" act="close:instrument">×</div></div>
+			<div id="instmenu" class="menu metal">
+				<div class="mitem" act="ip:load" title="Load a preset (resources/presets/instrument)">Load preset...</div>
+				<div class="mitem" act="ip:save" title="Save these settings as a preset">Save preset...</div>
+				<div class="msep"/>
+				<div class="mitem" act="ip:random" title="Random settings">Randomize</div>
+				<div class="mitem" act="ip:reset" title="All settings to their defaults">Reset</div>
+			</div>
 			<div class="wb">
 				<div id="inst-sf" class="instbody">
-					<div class="irow2"><span class="label">SoundFont</span><div class="screen ival" id="inst-sfname" act="sfopen" title="Main SoundFont (click to change)">-</div></div>
+					<div class="irow2"><span class="label">SoundFont</span><select id="inst-sffile" title="This channel's .sf2 file"></select></div>
 					<div class="irow2"><span class="label">Preset</span><select id="inst-preset"></select></div>
+					<div id="sf-params" class="hexbody"></div>
 				</div>
 				<div id="inst-dexed" class="instbody hexbody">
 					<div class="irow2"><span class="label">DX7</span><select id="dexed-bank"></select><select id="dexed-voice"></select></div>

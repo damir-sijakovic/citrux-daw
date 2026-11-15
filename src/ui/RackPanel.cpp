@@ -135,7 +135,8 @@ void RackPanel::StepProgram(int ch, int delta)
 {
     Engine& eng = Audio();
     if (eng.IsSampler(ch)) { StepSample(ch, delta); return; }
-    const auto& ps = eng.Presets();
+    if (eng.IsHexSynth(ch) || eng.IsWavetable(ch) || eng.IsDexed(ch)) return;
+    const auto& ps = eng.Presets(ch);
     if (ps.empty()) return;
     const int bank = eng.ChannelBank(ch), prog = eng.ChannelProgram(ch);
     int idx = 0;

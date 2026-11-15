@@ -1,7 +1,8 @@
 #pragma once
-// SoundFont engine: one main .sf2, 32 rack channels, one mixer strip per channel.
+// The engine: 32 rack channels, one mixer strip per channel.
 //
-// Every channel has its own TinySoundFont instance (tsf_copy shares the sample data),
+// A SoundFont channel has its own TinySoundFont instance of its own .sf2 (a file used by
+// several channels is loaded once: tsf_copy shares the sample data),
 // or, when a sample is loaded into it, a Sampler that plays instead of the SoundFont,
 // so each channel renders into its own buffer -> fader / pan / mute / solo / meter ->
 // master bus -> ALSA. UI and MIDI threads only push events; the audio thread applies
@@ -13,6 +14,7 @@
 #include "audio/DexedSynth.h"
 #include "audio/Sampler.h"
 #include <atomic>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -31,6 +33,19 @@ constexpr int kMasterFx = kChannels; // effect chain index of the master bus ("c
 struct Preset {
     int bank = 0, program = 0;
     std::string name;
+};
+
+// The amplitude envelope of a SoundFont channel: the preset's own (default) or this ADSR.
+struct SfParams {
+    enum { kEnvelope, kAttack, kDecay, kSustain, kRelease, kCount };
+    SfParams() { Reset(); }
+    static const std::vector<ParamInfo>& Params();
+    float Get(int i) const { return p_[i].load(std::memory_order_relaxed); }
+    void Set(int i, float v); // clamped
+    void Reset();
+
+private:
+    std::atomic<float> p_[kCount];
 };
 
 // One mixer strip. Written by the UI, read by the audio thread (and the other way for meters).
@@ -68,11 +83,24 @@ public:
     void StartDevice();
     void StopDevice();
 
-    // Loads the main SoundFont (blocking) and swaps it in; channel programs are kept.
-    bool LoadSoundFont(const std::string& path, std::string& error);
-    const std::string& SoundFontPath() const { return sfPath_; }
-    const std::vector<Preset>& Presets() const { return presets_; } // UI thread only
-    const Preset* FindPreset(int bank, int program) const;
+    // SoundFonts are per channel (UI thread). A file is loaded once and shared by the channels
+    // that use it; the default is what a new SoundFont channel starts with.
+    struct SoundFontFile {
+        std::string path;
+        tsf* base = nullptr;
+        std::vector<Preset> presets; // sorted by bank, program
+        ~SoundFontFile();
+    };
+    std::shared_ptr<const SoundFontFile> OpenSoundFont(const std::string& path, std::string& error);
+    bool SetChannelSoundFont(int ch, const std::string& path, std::string& error); // the channel's program is kept
+    void ClearChannelSoundFont(int ch);
+    bool HasSoundFont(int ch) const { return ch >= 0 && ch < kChannels && uiSf_[ch] != nullptr; }
+    std::string ChannelSoundFont(int ch) const { return HasSoundFont(ch) ? uiSf_[ch]->path : std::string(); }
+    const std::vector<Preset>& Presets(int ch) const; // of the channel's SoundFont (empty if none)
+    const Preset* FindPreset(int ch, int bank, int program) const;
+    void SetDefaultSoundFont(const std::string& path) { defaultSf_ = path; }
+    const std::string& DefaultSoundFont() const { return defaultSf_; }
+    SfParams sf[kChannels]; // the SoundFont channels' envelopes
 
     // Event API (any thread).
     void NoteOn(int ch, int key, int vel, bool recordable = true);
@@ -185,12 +213,14 @@ private:
     void runNoteFx(int frames, const FxContext& ctx); // once per block, after the sequencer
     void sfGlide(int ch, int frames);                 // SoundFont glide: pitch wheel towards the target
     void sfWheel(int ch);
+    void sfEnvelope(tsf* t, int ch); // a custom ADSR onto the voices the last note-on started
 
     // synth (guarded by synthMutex_: audio thread while rendering, UI while swapping)
     std::mutex synthMutex_;
     std::array<tsf*, kChannels> synth_{};
-    std::string sfPath_;
-    std::vector<Preset> presets_;
+    std::shared_ptr<const SoundFontFile> uiSf_[kChannels];                 // UI side: the channel's file
+    std::map<std::string, std::weak_ptr<const SoundFontFile>> sfCache_;  // loaded files by path (UI thread)
+    std::string defaultSf_;
     std::array<Sampler, kChannels> samplers_;                   // audio side, guarded by synthMutex_
     std::shared_ptr<const SampleData> uiSample_[kChannels];     // UI side copy
     std::atomic<bool> samplerMode_[kChannels] = {};             // sampler channel (with or without a sample)
