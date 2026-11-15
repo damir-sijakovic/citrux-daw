@@ -99,7 +99,7 @@ void RackPanel::Update(double dt)
         if (name != r.name_) { r.name_ = name; r.name->SetInnerRML(esc(name)); }
         r.name->SetClass("smp", smp);
         r.name->SetClass("drum", bank == 128 && !smp);
-        if (smp) std::snprintf(b, sizeof b, "SAMPLE");
+        if (smp) std::snprintf(b, sizeof b, IsClipChannel(c) ? "AUDIO" : "SAMPLE");
         else if (eng.IsDexed(c)) std::snprintf(b, sizeof b, "FM");
         else if (eng.IsHexSynth(c)) std::snprintf(b, sizeof b, "HEXWAVE");
         else if (eng.IsWavetable(c)) std::snprintf(b, sizeof b, "WAVETBL");
@@ -160,10 +160,10 @@ void RackPanel::ProcessEvent(Rml::Event& e)
     if (e.GetId() == Rml::EventId::Change) {
         if (t->GetId() == "rack-add") {
             const std::string v = e.GetParameter<Rml::String>("value", "");
-            if (v == "sf" || v == "sample" || v == "hexwave" || v == "fm" || v == "wavetable" || v == "mono" || v == "slicer") {
+            if (v == "sf" || v == "sample" || v == "hexwave" || v == "fm" || v == "wavetable" || v == "mono" || v == "slicer" || v == "clip") {
                 AddInstrument(v == "sample" ? Instrument::Sample : v == "hexwave" ? Instrument::HexWave : v == "fm" ? Instrument::Dexed
                               : v == "wavetable" ? Instrument::Wavetable : v == "mono" ? Instrument::Mono
-                              : v == "slicer" ? Instrument::Slicer : Instrument::SoundFont);
+                              : v == "slicer" ? Instrument::Slicer : v == "clip" ? Instrument::PlaylistSample : Instrument::SoundFont);
                 resetAdd_ = true; // back to the "Add instrument..." label next frame (not from inside its own change event)
             }
         }
@@ -203,7 +203,7 @@ void RackPanel::ProcessEvent(Rml::Event& e)
         const std::string v = act.substr(colon + 1);
         const Instrument kind = v == "sample" ? Instrument::Sample : v == "hexwave" ? Instrument::HexWave : v == "fm" ? Instrument::Dexed
                                 : v == "wavetable" ? Instrument::Wavetable : v == "mono" ? Instrument::Mono
-                                : v == "slicer" ? Instrument::Slicer : Instrument::SoundFont;
+                                : v == "slicer" ? Instrument::Slicer : v == "clip" ? Instrument::PlaylistSample : Instrument::SoundFont;
         const std::string newName = a->GetInnerRML();
         char text[256];
         std::snprintf(text, sizeof text, "Do you want to replace the instrument of channel %02d (%s) with %s?\nIts patterns, mixer settings and effects stay.",

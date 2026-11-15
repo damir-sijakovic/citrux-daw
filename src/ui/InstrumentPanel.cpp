@@ -441,9 +441,9 @@ void InstrumentPanel::Update()
     auto sample = eng.ChannelSample(ch);
     const SamplerParams& p = eng.sampler[ch];
     char b[200];
-    std::snprintf(b, sizeof b, "%d|%d%d%d%d%d|%p|%d|%d%d%d|%g|%g|%g|%g|%s", ch, int(smp), int(hx), int(wtOn), int(dxOn), int(sfOn), (const void*)sample.get(), st.sfRevision, p.root.load(),
-                  int(p.oneShot.load()), int(p.reverse.load()), p.attack.load(), p.release.load(), p.start.load(), p.end.load(),
-                  eng.ChannelName(ch).c_str());
+    std::snprintf(b, sizeof b, "%d|%d%d%d%d%d|%p|%d|%d%d%d|%g|%g|%g|%g|%g|%d|%s", ch, int(smp), int(hx), int(wtOn), int(dxOn), int(sfOn), (const void*)sample.get(), st.sfRevision, p.root.load(),
+                  int(p.oneShot.load()), int(p.reverse.load()), p.attack.load(), p.release.load(), p.start.load(), p.end.load(), p.fadeOut.load(),
+                  int(p.clip.load()), eng.ChannelName(ch).c_str());
     if (sig_ != b) {
         sig_ = b;
         auto set = [&](const char* id, const std::string& v) { if (auto* e = doc_->GetElementById(id)) e->SetInnerRML(esc(v)); };
@@ -463,6 +463,16 @@ void InstrumentPanel::Update()
             set("inst-smpname", b);
         } else set("inst-smpname", "no sample: Choose... or click one in the browser's Samples tab");
         set("smp-root", noteName(p.root));
+        // a Audio Clip: fade in / fade out instead of root, 1-shot, attack, release
+        const bool clip = p.clip.load();
+        show("smp-root-c", !clip);
+        show("smp-oneshot", !clip);
+        show("smp-attack-c", !clip);
+        show("smp-release-c", !clip);
+        show("smp-fadein-c", clip);
+        show("smp-fadeout-c", clip);
+        set("smp-fadein", fmtTime(p.attack));
+        set("smp-fadeout", fmtTime(p.fadeOut));
         set("smp-attack", fmtTime(p.attack));
         set("smp-release", fmtTime(p.release));
         set("smp-start", fmtPct(p.start));
@@ -489,8 +499,11 @@ void InstrumentPanel::stepParam(const std::string& name, int dir, bool fine)
     if (name == "root") p.root = std::clamp(p.root + dir, 0, 127);
     else if (name == "attack") p.attack = stepTime(p.attack, dir);
     else if (name == "release") p.release = stepTime(p.release, dir);
+    else if (name == "fadeout") p.fadeOut = stepTime(p.fadeOut, dir);
     else if (name == "start") p.start = std::clamp(p.start + dir * pct, 0.f, p.end - .001f);
     else if (name == "end") p.end = std::clamp(p.end + dir * pct, p.start + .001f, 1.f);
+    if (name == "start" || name == "end") SyncClipPattern(State().channel); // an audio clip follows its trim
+    if (IsClipChannel(State().channel)) State().touch(); // its playlist clips show the fades
 }
 
 void InstrumentPanel::ProcessEvent(Rml::Event& e)

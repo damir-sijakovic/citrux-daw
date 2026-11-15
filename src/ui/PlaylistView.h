@@ -1,6 +1,9 @@
 #pragma once
 #include "Song.h"
 #include "ui/NvgView.h"
+#include <map>
+#include <memory>
+#include <vector>
 
 namespace daw {
 
@@ -10,6 +13,8 @@ public:
     explicit PlaylistView(const Rml::String& tag) : NvgView(tag) {}
 
     void Zoom(float factor, float anchorX = -1); // anchorX in view px, -1 = center
+    // the track and (snapped) beat under a window position; false outside the lanes
+    bool CellAt(float windowX, float windowY, int& track, double& beat);
 
 protected:
     void Draw(NVGcontext* vg, float w, float h) override;
@@ -51,6 +56,12 @@ private:
     int dragTrack0_ = 0;
     Rml::Vector2f dragM0_;
     float dragScroll0_ = 0;
+
+    // audio clips: min / max per 256 frames of each sample, made once
+    struct Peaks { std::shared_ptr<const struct SampleData> sample; std::vector<float> lo, hi; };
+    const Peaks& peaks(const std::shared_ptr<const SampleData>& s);
+    std::map<const SampleData*, Peaks> peaks_;
+    void drawWave(NVGcontext* vg, const Clip& c, const Pattern& p, float x, float y, float w, float h);
 
     double lastPos_ = -1;
     int lastRev_ = -1;

@@ -32,6 +32,7 @@ protected:
 
     // Mouse position relative to the content box, in CSS pixels.
     Rml::Vector2f LocalMouse(const Rml::Event& e) const;
+    Rml::Vector2f LocalPoint(float windowX, float windowY) const; // a window position, the same way
     Rml::Vector2f ContentSize() const;
 
     void OnRender() override;

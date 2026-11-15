@@ -63,6 +63,12 @@ Rml::Vector2f NvgView::LocalMouse(const Rml::Event& e) const
     return (m - o) / dpr_;
 }
 
+Rml::Vector2f NvgView::LocalPoint(float windowX, float windowY) const
+{
+    const Rml::Vector2f o = const_cast<NvgView*>(this)->GetAbsoluteOffset(Rml::BoxArea::Content);
+    return (Rml::Vector2f(windowX, windowY) - o) / dpr_;
+}
+
 void NvgView::OnResize()
 {
     Rml::Element::OnResize();

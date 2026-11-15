@@ -48,6 +48,7 @@ struct AppState {
     // the piano roll). The panel the kind belongs to takes it.
     std::string presetDialog, presetDir, fileKind, filePath; // presetDir: where the dialog starts
     int presetRevision = 0; // bumped when a preset file is written (the browser lists it)
+    float dropX = 0, dropY = 0; // where a browser drag was dropped (window px; a block on the playlist)
 
     // Channels in the rack / mixer. The engine always has kChannels slots; a song uses some of them.
     std::array<bool, kChannels> used{};
@@ -85,9 +86,20 @@ void AssignPreset(int ch, int bank, int program);
 bool ChannelUsed(int ch);
 std::vector<int> UsedChannels();
 void UseChannel(int ch);         // show a slot in the rack (e.g. when something gives it an instrument)
-enum class Instrument { SoundFont, Sample, HexWave, Wavetable, Dexed, Mono, Slicer }; // Dexed = "FM (Dexed)"
+enum class Instrument { SoundFont, Sample, HexWave, Wavetable, Dexed, Mono, Slicer, PlaylistSample }; // Dexed = "FM (Dexed)"
 int AddInstrument(Instrument kind); // lowest free slot: SoundFont piano, empty sampler or HexWave synth; -1 if full
 void ReplaceInstrument(int ch, Instrument kind); // a new instrument on the channel; its patterns, mixer and effects stay
+// Blocks (resources/presets/block): a pattern with its channel's instrument and effects (no
+// volume / pan). Loading makes a new channel, its pattern and a clip at track / beat.
+bool SaveBlockFile(const std::string& path, int patternId, std::string& error);
+bool LoadBlockFile(const std::string& path, int track, double beat, std::string& error);
+// Audio Clip (a sample channel shown as a clip): its pattern is one note as long as the (trimmed)
+// sample at the song tempo; SyncClipPattern makes it so (after a sample / trim / tempo change).
+bool IsClipChannel(int ch);
+void SyncClipPattern(int ch);
+void SyncClipPatterns(); // every Audio Clip channel (the tempo changed)
+// a sample dropped on the playlist: a new Audio Clip channel, its pattern and a clip there
+bool AddPlaylistSample(const std::string& path, int track, double beat, std::string& error);
 bool RemoveChannel(int ch);      // also deletes its patterns and clips (the last channel too: an empty rack)
 bool AssignSoundFont(int ch, const std::string& path);
 bool AddSendBus();    // a new send bus (mixer menu), selected

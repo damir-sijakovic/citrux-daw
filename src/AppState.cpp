@@ -124,10 +124,55 @@ int DumpSlices(int ch)
     return int(p->notes.size());
 }
 
+bool IsClipChannel(int ch) { return Audio().IsSampler(ch) && Audio().sampler[ch].clip.load(); }
+
+void SyncClipPattern(int ch)
+{
+    AppState& st = State();
+    Engine& eng = Audio();
+    auto s = eng.ChannelSample(ch);
+    if (!IsClipChannel(ch) || !s || s->rate <= 0) return;
+    const SamplerParams& sp = eng.sampler[ch];
+    const double secs = std::fabs(sp.end.load() - sp.start.load()) * double(s->frames) / s->rate;
+    const double beats = std::max(1.0 / 16, secs * st.song.bpm / 60.0);
+    Pattern* p = nullptr;
+    for (Pattern& x : st.song.patterns)
+        if (x.channel == ch) { p = &x; break; }
+    if (!p) p = &st.song.addPattern(ch);
+    const bool same = p->notes.size() == 1 && std::fabs(p->notes[0].length - beats) < 1e-6 && p->notes[0].key == sp.root.load() &&
+                      std::fabs(p->length - beats) < 1e-6 && p->name == s->name;
+    if (same) return;
+    p->notes.clear();
+    Note n;
+    n.id = st.song.newId();
+    n.key = sp.root.load(); // plays the sample at its own pitch
+    n.start = 0;
+    n.length = beats;
+    n.velocity = 100;
+    p->notes.push_back(n);
+    p->length = beats;
+    p->name = s->name;
+    for (Clip& c : st.song.clips) // its clips: as long as the sample
+        if (c.patternId == p->id) c.length = beats;
+    st.touch();
+}
+
+void SyncClipPatterns()
+{
+    for (int c : UsedChannels())
+        if (IsClipChannel(c)) SyncClipPattern(c);
+}
+
 bool AssignSample(int ch, const std::string& path)
 {
     Engine& eng = Audio();
     if (eng.IsSlicer(ch)) return LoadSlicerSample(ch, path);
+    if (IsClipChannel(ch)) { // an Audio Clip keeps its settings; the pattern follows the new file
+        std::string err;
+        if (!eng.LoadSample(ch, path, err)) { State().notify(err); return false; }
+        SyncClipPattern(ch);
+        return true;
+    }
     const bool wasSampler = eng.IsSampler(ch);
     std::string err;
     if (!eng.LoadSample(ch, path, err)) { State().notify(err); return false; }
@@ -269,6 +314,14 @@ static void setInstrument(int ch, Instrument kind)
     if (kind != Instrument::Slicer) eng.SetSlices(ch, nullptr);     // a Slicer's loop goes
     if (kind != Instrument::SoundFont) eng.ClearChannelSoundFont(ch); // and a SoundFont file
     if (kind == Instrument::Sample) { eng.ClearSample(ch); eng.SetEmptySampler(ch); }
+    else if (kind == Instrument::PlaylistSample) { // an audio clip: gated (the clip's end stops it), short release
+        eng.ClearSample(ch);
+        eng.SetEmptySampler(ch);
+        SamplerParams& sp = eng.sampler[ch];
+        sp.clip = true;
+        sp.oneShot = false;
+        sp.release = .01f;
+    }
     else if (kind == Instrument::HexWave) { eng.hex[ch].Reset(); eng.SetHexSynth(ch); }
     else if (kind == Instrument::Mono) { eng.mono[ch].Reset(); eng.SetMonoSynth(ch); }
     else if (kind == Instrument::Slicer) { eng.slicer[ch].Reset(); eng.SetSlicer(ch); eng.SetSlices(ch, nullptr); }
@@ -513,6 +566,151 @@ std::string fxKey(int chain) // fx0 = master, fxN = channel N, fxbN = send bus N
 
 std::string legacySf_; // a pre-per-channel song's one SoundFont (LoadSongFile -> applyRack)
 
+// One channel's instrument from the values, keys suffixed n ("program3", "hex3"...): the
+// SoundFont program / file / envelope, a sampler, or a synth with all its settings.
+void applyInstrument(const Values& v, int c, const std::string& n)
+{
+    Engine& eng = Audio();
+    auto it = v.find("program" + n);
+    int bank = 0, prog = 0;
+    if (it != v.end() && std::sscanf(it->second.c_str(), "%d,%d", &bank, &prog) == 2) eng.SetProgram(c, bank, prog);
+    if (auto dv = v.find("dexed" + n); dv != v.end()) { // dexedN=voice (156 bytes, hex), dexedpN=settings, dexednameN
+        DexedParams& d = eng.dexed[c];
+        d.Reset();
+        const std::string& hx = dv->second;
+        for (size_t k = 0; k < d.voice.size() && 2 * k + 1 < hx.size(); ++k)
+            d.voice[k] = uint8_t(std::strtol(hx.substr(2 * k, 2).c_str(), nullptr, 16));
+        if (auto pv = v.find("dexedp" + n); pv != v.end()) {
+            std::stringstream ps(pv->second);
+            int k = 0;
+            for (std::string x; std::getline(ps, x, ',') && k < DexedParams::kCount; ++k) d.Set(k, float(std::atof(x.c_str())));
+        }
+        if (auto nm = v.find("dexedname" + n); nm != v.end()) d.name = nm->second;
+        eng.SetDexed(c);
+    }
+    if (auto wv = v.find("wt" + n); wv != v.end()) { // wtN=parameters, wtaN / wtbN=tables (after the program line)
+        eng.wt[c].Reset();
+        std::stringstream ps(wv->second);
+        int k = 0;
+        for (std::string pv; std::getline(ps, pv, ',') && k < WtParams::kCount; ++k) eng.wt[c].Set(k, float(std::atof(pv.c_str())));
+        for (int o = 0; o < 2; ++o)
+            if (auto tb = v.find(std::string(o ? "wtb" : "wta") + n); tb != v.end() && !tb->second.empty()) eng.wt[c].table[o] = tb->second;
+        MakeWavetableSynth(c);
+    }
+    if (auto sv = v.find("slicer" + n); sv != v.end()) { // slicerN=loop, slicerpN=parameters, slicerrevN=reversed slices
+        eng.slicer[c].Reset();
+        eng.SetSlicer(c);
+        eng.SetSlices(c, nullptr);
+        if (!sv->second.empty()) {
+            std::string err;
+            if (auto s = LoadWav(loadPath(sv->second), err)) {
+                if (auto pv = v.find("slicerp" + n); pv != v.end()) {
+                    std::stringstream ps(pv->second);
+                    int k = 0;
+                    for (std::string x; std::getline(ps, x, ',') && k < SlicerParams::kCount; ++k) eng.slicer[c].Set(k, float(std::atof(x.c_str())));
+                } else {
+                    const int beats = GuessBeats(*s);
+                    for (int k = 0; k < 7; ++k)
+                        if (SlicerParams::BeatsOf(k) == beats) eng.slicer[c].Set(SlicerParams::kBeats, float(k));
+                }
+                auto set = std::make_shared<SliceSet>();
+                set->sample = std::move(s);
+                const SlicerParams& sp = eng.slicer[c];
+                set->beats = SlicerParams::BeatsOf(int(sp.Get(SlicerParams::kBeats)));
+                set->starts = FindSlices(*set->sample, int(sp.Get(SlicerParams::kSliceMode)), sp.Get(SlicerParams::kSensitivity), set->beats);
+                set->reverse.assign(set->starts.size(), 0);
+                if (auto rv = v.find("slicerrev" + n); rv != v.end()) {
+                    std::stringstream rs(rv->second);
+                    for (std::string x; std::getline(rs, x, ',');)
+                        if (!x.empty() && size_t(std::atoi(x.c_str())) < set->reverse.size()) set->reverse[size_t(std::atoi(x.c_str()))] = 1;
+                }
+                eng.SetSlices(c, std::move(set));
+            } else State().notify(err);
+        }
+    }
+    if (auto mv = v.find("mono" + n); mv != v.end()) { // monoN=parameters (after the program line)
+        eng.mono[c].Reset();
+        std::stringstream ps(mv->second);
+        int k = 0;
+        for (std::string pv; std::getline(ps, pv, ',') && k < MonoParams::kCount; ++k) eng.mono[c].Set(k, float(std::atof(pv.c_str())));
+        eng.SetMonoSynth(c);
+    }
+    if (auto hx = v.find("hex" + n); hx != v.end()) { // after the program line: a preset would switch the synth off
+        eng.hex[c].Reset();
+        std::stringstream ps(hx->second);
+        std::vector<float> vals;
+        for (std::string pv; std::getline(ps, pv, ',');) vals.push_back(float(std::atof(pv.c_str())));
+        for (int k = 0; k < HexParams::kCount && k < int(vals.size()); ++k)
+            if (k != HexParams::kWave) eng.hex[c].Set(k, vals[size_t(k)]);
+        if (!vals.empty()) eng.hex[c].Set(HexParams::kWave, vals[0]); // last: a preset sets its own shape, Custom keeps the values
+        eng.SetHexSynth(c);
+    }
+    it = v.find("sample" + n);
+    if (it != v.end() && it->second.empty()) eng.SetEmptySampler(c);
+    if (it != v.end() && !it->second.empty()) {
+        std::string err;
+        if (!eng.LoadSample(c, loadPath(it->second), err)) State().notify(err);
+    }
+    if (it != v.end()) { // samplerN=root,oneshot,reverse,attack,release,start,end[,fadeout,clip]
+        SamplerParams& sp = eng.sampler[c];
+        int root = 60, one = 1, rev = 0, clip = 0;
+        float att = 0, rel = .05f, a = 0, b = 1, fo = 0;
+        auto s = v.find("sampler" + n);
+        const int got = s == v.end() ? 0 : std::sscanf(s->second.c_str(), "%d,%d,%d,%f,%f,%f,%f,%f,%d", &root, &one, &rev, &att, &rel, &a, &b, &fo, &clip);
+        if (got >= 7) {
+            sp.root = std::clamp(root, 0, 127);
+            sp.oneShot = one != 0;
+            sp.reverse = rev != 0;
+            sp.attack = std::clamp(att, 0.f, 10.f);
+            sp.release = std::clamp(rel, 0.f, 10.f);
+            sp.start = std::clamp(a, 0.f, 1.f);
+            sp.end = std::clamp(b, 0.f, 1.f);
+        }
+        if (got >= 9) {
+            sp.fadeOut = std::clamp(fo, 0.f, 30.f);
+            sp.clip = clip != 0;
+        }
+    }
+    if (auto sfv = v.find("sf" + n); sfv != v.end()) { // sfN=the channel's SoundFont, sfenvN=its envelope
+        std::string path = loadPath(sfv->second);
+        if (!fs::exists(path)) { // from another machine: the same file name here, else the default
+            const fs::path here = fs::path(State().root) / "resources" / "soundfonts" / fs::path(path).filename();
+            path = fs::exists(here) ? here.string() : eng.DefaultSoundFont();
+        }
+        std::string err;
+        if (!eng.SetChannelSoundFont(c, path, err)) State().notify(err);
+        if (auto ev = v.find("sfenv" + n); ev != v.end()) {
+            std::stringstream ps(ev->second);
+            int k = 0;
+            for (std::string x; std::getline(ps, x, ',') && k < SfParams::kCount; ++k) eng.sf[c].Set(k, float(std::atof(x.c_str())));
+        }
+    }
+}
+
+// One effect chain: key=type:bypass:p0,p1,...;type:bypass:...
+void applyChain(const Values& v, int chain, const std::string& key)
+{
+    Engine& eng = Audio();
+    auto it = v.find(key);
+    if (it == v.end()) return;
+    std::stringstream list(it->second);
+    for (std::string item; std::getline(list, item, ';');) {
+        std::stringstream f(item);
+        std::string type, byp, vals;
+        std::getline(f, type, ':');
+        std::getline(f, byp, ':');
+        std::getline(f, vals);
+        Effect* fx = eng.AddFx(chain, type);
+        if (!fx) { std::fprintf(stderr, "unknown effect '%s'\n", type.c_str()); continue; }
+        fx->bypass = byp == "1";
+        std::stringstream ps(vals);
+        int i = 0;
+        for (std::string pv; std::getline(ps, pv, ',');) fx->Set(i++, float(std::atof(pv.c_str())));
+        fx->Upgrade(i); // a song from before the effect's newer parameters keeps its sound
+    }
+}
+
+
 void applyRack(const Values& v)
 {
     Engine& eng = Audio();
@@ -530,101 +728,8 @@ void applyRack(const Values& v)
     };
     for (int c = 0; c < kChannels; ++c) {
         const std::string n = std::to_string(c + 1);
-        auto it = v.find("program" + n);
-        int bank = 0, prog = 0;
-        if (it != v.end() && std::sscanf(it->second.c_str(), "%d,%d", &bank, &prog) == 2) eng.SetProgram(c, bank, prog);
         strip("strip" + n, eng.strip[c]);
-        if (auto dv = v.find("dexed" + n); dv != v.end()) { // dexedN=voice (156 bytes, hex), dexedpN=settings, dexednameN
-            DexedParams& d = eng.dexed[c];
-            d.Reset();
-            const std::string& hx = dv->second;
-            for (size_t k = 0; k < d.voice.size() && 2 * k + 1 < hx.size(); ++k)
-                d.voice[k] = uint8_t(std::strtol(hx.substr(2 * k, 2).c_str(), nullptr, 16));
-            if (auto pv = v.find("dexedp" + n); pv != v.end()) {
-                std::stringstream ps(pv->second);
-                int k = 0;
-                for (std::string x; std::getline(ps, x, ',') && k < DexedParams::kCount; ++k) d.Set(k, float(std::atof(x.c_str())));
-            }
-            if (auto nm = v.find("dexedname" + n); nm != v.end()) d.name = nm->second;
-            eng.SetDexed(c);
-        }
-        if (auto wv = v.find("wt" + n); wv != v.end()) { // wtN=parameters, wtaN / wtbN=tables (after the program line)
-            eng.wt[c].Reset();
-            std::stringstream ps(wv->second);
-            int k = 0;
-            for (std::string pv; std::getline(ps, pv, ',') && k < WtParams::kCount; ++k) eng.wt[c].Set(k, float(std::atof(pv.c_str())));
-            for (int o = 0; o < 2; ++o)
-                if (auto tb = v.find(std::string(o ? "wtb" : "wta") + n); tb != v.end() && !tb->second.empty()) eng.wt[c].table[o] = tb->second;
-            MakeWavetableSynth(c);
-        }
-        if (auto sv = v.find("slicer" + n); sv != v.end()) { // slicerN=loop, slicerpN=parameters, slicerrevN=reversed slices
-            eng.slicer[c].Reset();
-            eng.SetSlicer(c);
-            eng.SetSlices(c, nullptr);
-            if (!sv->second.empty()) {
-                std::string err;
-                if (auto s = LoadWav(loadPath(sv->second), err)) {
-                    if (auto pv = v.find("slicerp" + n); pv != v.end()) {
-                        std::stringstream ps(pv->second);
-                        int k = 0;
-                        for (std::string x; std::getline(ps, x, ',') && k < SlicerParams::kCount; ++k) eng.slicer[c].Set(k, float(std::atof(x.c_str())));
-                    } else {
-                        const int beats = GuessBeats(*s);
-                        for (int k = 0; k < 7; ++k)
-                            if (SlicerParams::BeatsOf(k) == beats) eng.slicer[c].Set(SlicerParams::kBeats, float(k));
-                    }
-                    auto set = std::make_shared<SliceSet>();
-                    set->sample = std::move(s);
-                    const SlicerParams& sp = eng.slicer[c];
-                    set->beats = SlicerParams::BeatsOf(int(sp.Get(SlicerParams::kBeats)));
-                    set->starts = FindSlices(*set->sample, int(sp.Get(SlicerParams::kSliceMode)), sp.Get(SlicerParams::kSensitivity), set->beats);
-                    set->reverse.assign(set->starts.size(), 0);
-                    if (auto rv = v.find("slicerrev" + n); rv != v.end()) {
-                        std::stringstream rs(rv->second);
-                        for (std::string x; std::getline(rs, x, ',');)
-                            if (!x.empty() && size_t(std::atoi(x.c_str())) < set->reverse.size()) set->reverse[size_t(std::atoi(x.c_str()))] = 1;
-                    }
-                    eng.SetSlices(c, std::move(set));
-                } else State().notify(err);
-            }
-        }
-        if (auto mv = v.find("mono" + n); mv != v.end()) { // monoN=parameters (after the program line)
-            eng.mono[c].Reset();
-            std::stringstream ps(mv->second);
-            int k = 0;
-            for (std::string pv; std::getline(ps, pv, ',') && k < MonoParams::kCount; ++k) eng.mono[c].Set(k, float(std::atof(pv.c_str())));
-            eng.SetMonoSynth(c);
-        }
-        if (auto hx = v.find("hex" + n); hx != v.end()) { // after the program line: a preset would switch the synth off
-            eng.hex[c].Reset();
-            std::stringstream ps(hx->second);
-            std::vector<float> vals;
-            for (std::string pv; std::getline(ps, pv, ',');) vals.push_back(float(std::atof(pv.c_str())));
-            for (int k = 0; k < HexParams::kCount && k < int(vals.size()); ++k)
-                if (k != HexParams::kWave) eng.hex[c].Set(k, vals[size_t(k)]);
-            if (!vals.empty()) eng.hex[c].Set(HexParams::kWave, vals[0]); // last: a preset sets its own shape, Custom keeps the values
-            eng.SetHexSynth(c);
-        }
-        it = v.find("sample" + n);
-        if (it != v.end() && it->second.empty()) eng.SetEmptySampler(c);
-        if (it != v.end() && !it->second.empty()) {
-            std::string err;
-            if (eng.LoadSample(c, loadPath(it->second), err)) {
-                SamplerParams& sp = eng.sampler[c];
-                int root = 60, one = 1, rev = 0;
-                float att = 0, rel = .05f, a = 0, b = 1;
-                auto s = v.find("sampler" + n);
-                if (s != v.end() && std::sscanf(s->second.c_str(), "%d,%d,%d,%f,%f,%f,%f", &root, &one, &rev, &att, &rel, &a, &b) == 7) {
-                    sp.root = std::clamp(root, 0, 127);
-                    sp.oneShot = one != 0;
-                    sp.reverse = rev != 0;
-                    sp.attack = std::clamp(att, 0.f, 10.f);
-                    sp.release = std::clamp(rel, 0.f, 10.f);
-                    sp.start = std::clamp(a, 0.f, 1.f);
-                    sp.end = std::clamp(b, 0.f, 1.f);
-                }
-            } else State().notify(err);
-        }
+        applyInstrument(v, c, n);
     }
     // send buses: buses=N, busN=strip; sends: sendN=bus,level
     if (auto bv = v.find("buses"); bv != v.end()) eng.SetBuses(std::atoi(bv->second.c_str()));
@@ -636,25 +741,7 @@ void applyRack(const Values& v)
             for (std::string x; std::getline(ls, x, ',') && b < eng.Buses(); ++b) eng.strip[c].send[b] = std::clamp(float(std::atof(x.c_str())), 0.f, 1.f);
         }
     // effects: fxN=type:bypass:p0,p1,...;type:bypass:...   (fx0 = master bus, fxbN = send bus N)
-    for (int c = 0; c < kBusFx + eng.Buses(); ++c) {
-        auto it = v.find(fxKey(c));
-        if (it == v.end()) continue;
-        std::stringstream chain(it->second);
-        for (std::string item; std::getline(chain, item, ';');) {
-            std::stringstream f(item);
-            std::string type, byp, vals;
-            std::getline(f, type, ':');
-            std::getline(f, byp, ':');
-            std::getline(f, vals);
-            Effect* fx = eng.AddFx(c, type);
-            if (!fx) { std::fprintf(stderr, "unknown effect '%s'\n", type.c_str()); continue; }
-            fx->bypass = byp == "1";
-            std::stringstream ps(vals);
-            int i = 0;
-            for (std::string pv; std::getline(ps, pv, ',');) fx->Set(i++, float(std::atof(pv.c_str())));
-            fx->Upgrade(i); // a song from before the effect's newer parameters keeps its sound
-        }
-    }
+    for (int c = 0; c < kBusFx + eng.Buses(); ++c) applyChain(v, c, fxKey(c));
     strip("master", eng.master);
 
     // channels in the rack: saved list, or (older files) derived from patterns / samples / effects
@@ -672,8 +759,8 @@ void applyRack(const Values& v)
     for (int c = 0; c < kChannels; ++c) {
         const std::string n = std::to_string(c + 1);
         std::string path;
-        if (auto sfv = v.find("sf" + n); sfv != v.end()) path = loadPath(sfv->second);
-        else if (!legacySf_.empty() && ChannelUsed(c) && !eng.IsSampler(c) && !eng.IsSynth(c))
+        if (v.find("sf" + n) != v.end()) continue; // applyInstrument loaded it
+        if (!legacySf_.empty() && ChannelUsed(c) && !eng.IsSampler(c) && !eng.IsSynth(c))
             path = legacySf_;
         if (path.empty()) continue;
         if (!fs::exists(path)) { // a song from another machine: the same file name here, else the default
@@ -692,6 +779,74 @@ void applyRack(const Values& v)
     if (!UsedChannels().empty() && !ChannelUsed(st.channel)) st.selectChannel(UsedChannels().front());
 }
 
+// One channel's instrument as values with keys suffixed n (see applyInstrument).
+void writeInstrument(std::ostream& out, int c, const std::string& n, bool withSoundFont)
+{
+    Engine& eng = Audio();
+    out << "program" << n << "=" << eng.ChannelBank(c) << "," << eng.ChannelProgram(c) << "\n";
+    if (eng.HasSoundFont(c) && withSoundFont) { // sfN=the channel's SoundFont, sfenvN=its envelope
+        out << "sf" << n << "=" << storePath(eng.ChannelSoundFont(c)) << "\nsfenv" << n << "=";
+        for (int k = 0; k < SfParams::kCount; ++k) out << (k ? "," : "") << eng.sf[c].Get(k);
+        out << "\n";
+    }
+    if (eng.IsDexed(c)) { // dexedN=the DX7 voice + operator switches (hex), dexedpN=settings, dexednameN
+        const DexedParams& d = eng.dexed[c];
+        char hx[3];
+        out << "dexedname" << n << "=" << d.name << "\ndexed" << n << "=";
+        for (uint8_t b : d.voice) { std::snprintf(hx, sizeof hx, "%02x", b); out << hx; }
+        out << "\ndexedp" << n << "=";
+        for (int k = 0; k < DexedParams::kCount; ++k) out << (k ? "," : "") << d.Get(k);
+        out << "\n";
+    }
+    if (eng.IsWavetable(c)) { // wtN=all synth parameters, wtaN / wtbN=the two tables
+        out << "wta" << n << "=" << eng.wt[c].table[0] << "\nwtb" << n << "=" << eng.wt[c].table[1] << "\nwt" << n << "=";
+        for (int k = 0; k < WtParams::kCount; ++k) out << (k ? "," : "") << eng.wt[c].Get(k);
+        out << "\n";
+    }
+    if (eng.IsSlicer(c)) { // slicerN=the loop, slicerpN=parameters, slicerrevN=reversed slices
+        auto sl = eng.Slices(c);
+        out << "slicer" << n << "=" << (sl && sl->sample ? storePath(sl->sample->path) : std::string()) << "\nslicerp" << n << "=";
+        for (int k = 0; k < SlicerParams::kCount; ++k) out << (k ? "," : "") << eng.slicer[c].Get(k);
+        out << "\nslicerrev" << n << "=";
+        bool first = true;
+        if (sl)
+            for (size_t i = 0; i < sl->reverse.size(); ++i)
+                if (sl->reverse[i]) { out << (first ? "" : ",") << i; first = false; }
+        out << "\n";
+    }
+    if (eng.IsMono(c)) { // monoN=all synth parameters
+        out << "mono" << n << "=";
+        for (int k = 0; k < MonoParams::kCount; ++k) out << (k ? "," : "") << eng.mono[c].Get(k);
+        out << "\n";
+    }
+    if (eng.IsHexSynth(c)) { // hexN=all synth parameters
+        out << "hex" << n << "=";
+        for (int k = 0; k < HexParams::kCount; ++k) out << (k ? "," : "") << eng.hex[c].Get(k);
+        out << "\n";
+    }
+    if (eng.IsSampler(c)) { // sampleN=file ("" = empty), samplerN=settings
+        const SamplerParams& sp = eng.sampler[c];
+        char b[160];
+        std::snprintf(b, sizeof b, "%d,%d,%d,%.4f,%.4f,%.5f,%.5f,%.4f,%d", sp.root.load(), sp.oneShot ? 1 : 0, sp.reverse ? 1 : 0,
+                      sp.attack.load(), sp.release.load(), sp.start.load(), sp.end.load(), sp.fadeOut.load(), sp.clip ? 1 : 0);
+        auto s = eng.ChannelSample(c);
+        out << "sample" << n << "=" << (s ? storePath(s->path) : std::string()) << "\nsampler" << n << "=" << b << "\n";
+    }
+}
+
+void writeChain(std::ostream& out, int chain, const std::string& key)
+{
+    Engine& eng = Audio();
+    if (!eng.FxCount(chain)) return;
+    out << key << "=";
+    for (int i = 0; i < eng.FxCount(chain); ++i) {
+        const Effect* fx = eng.Fx(chain, i);
+        out << (i ? ";" : "") << fx->TypeId() << ":" << (fx->bypass ? 1 : 0) << ":";
+        for (size_t k = 0; k < fx->Params().size(); ++k) out << (k ? "," : "") << fx->Get(int(k));
+    }
+    out << "\n";
+}
+
 void writeRack(std::ostream& out)
 {
     Engine& eng = Audio();
@@ -704,56 +859,8 @@ void writeRack(std::ostream& out)
     for (int c : UsedChannels()) out << (c == UsedChannels().front() ? "" : ",") << c + 1;
     out << "\n";
     for (int c = 0; c < kChannels; ++c) {
-        out << "program" << c + 1 << "=" << eng.ChannelBank(c) << "," << eng.ChannelProgram(c) << "\n";
-        if (eng.HasSoundFont(c) && ChannelUsed(c)) { // sfN=the channel's SoundFont, sfenvN=its envelope
-            out << "sf" << c + 1 << "=" << storePath(eng.ChannelSoundFont(c)) << "\nsfenv" << c + 1 << "=";
-            for (int k = 0; k < SfParams::kCount; ++k) out << (k ? "," : "") << eng.sf[c].Get(k);
-            out << "\n";
-        }
-        if (eng.IsSampler(c) && !eng.ChannelSample(c)) out << "sample" << c + 1 << "=\n"; // empty sampler
-        if (eng.IsDexed(c)) { // dexedN=the DX7 voice + operator switches (hex), dexedpN=settings, dexednameN
-            const DexedParams& d = eng.dexed[c];
-            char hx[3];
-            out << "dexedname" << c + 1 << "=" << d.name << "\ndexed" << c + 1 << "=";
-            for (uint8_t b : d.voice) { std::snprintf(hx, sizeof hx, "%02x", b); out << hx; }
-            out << "\ndexedp" << c + 1 << "=";
-            for (int k = 0; k < DexedParams::kCount; ++k) out << (k ? "," : "") << d.Get(k);
-            out << "\n";
-        }
-        if (eng.IsWavetable(c)) { // wtN=all synth parameters, wtaN / wtbN=the two tables
-            out << "wta" << c + 1 << "=" << eng.wt[c].table[0] << "\nwtb" << c + 1 << "=" << eng.wt[c].table[1] << "\nwt" << c + 1 << "=";
-            for (int k = 0; k < WtParams::kCount; ++k) out << (k ? "," : "") << eng.wt[c].Get(k);
-            out << "\n";
-        }
-        if (eng.IsSlicer(c)) { // slicerN=the loop, slicerpN=parameters, slicerrevN=reversed slices
-            auto sl = eng.Slices(c);
-            out << "slicer" << c + 1 << "=" << (sl && sl->sample ? storePath(sl->sample->path) : std::string()) << "\nslicerp" << c + 1 << "=";
-            for (int k = 0; k < SlicerParams::kCount; ++k) out << (k ? "," : "") << eng.slicer[c].Get(k);
-            out << "\nslicerrev" << c + 1 << "=";
-            bool first = true;
-            if (sl)
-                for (size_t i = 0; i < sl->reverse.size(); ++i)
-                    if (sl->reverse[i]) { out << (first ? "" : ",") << i; first = false; }
-            out << "\n";
-        }
-        if (eng.IsMono(c)) { // monoN=all synth parameters
-            out << "mono" << c + 1 << "=";
-            for (int k = 0; k < MonoParams::kCount; ++k) out << (k ? "," : "") << eng.mono[c].Get(k);
-            out << "\n";
-        }
-        if (eng.IsHexSynth(c)) { // hexN=all synth parameters
-            out << "hex" << c + 1 << "=";
-            for (int k = 0; k < HexParams::kCount; ++k) out << (k ? "," : "") << eng.hex[c].Get(k);
-            out << "\n";
-        }
+        writeInstrument(out, c, std::to_string(c + 1), ChannelUsed(c));
         out << "strip" << c + 1 << "=" << strip(eng.strip[c]) << "\n";
-        if (auto s = eng.ChannelSample(c)) {
-            const SamplerParams& sp = eng.sampler[c];
-            char b[128];
-            std::snprintf(b, sizeof b, "%d,%d,%d,%.4f,%.4f,%.5f,%.5f", sp.root.load(), sp.oneShot ? 1 : 0, sp.reverse ? 1 : 0,
-                          sp.attack.load(), sp.release.load(), sp.start.load(), sp.end.load());
-            out << "sample" << c + 1 << "=" << storePath(s->path) << "\nsampler" << c + 1 << "=" << b << "\n";
-        }
     }
     out << "buses=" << eng.Buses() << "\n";
     for (int b = 0; b < eng.Buses(); ++b) out << "bus" << b + 1 << "=" << strip(eng.bus[b]) << "\n";
@@ -763,16 +870,7 @@ void writeRack(std::ostream& out)
             for (int b = 0; b < eng.Buses(); ++b) out << (b ? "," : "") << eng.strip[c].send[b].load();
             out << "\n";
         }
-    for (int c = 0; c < kBusFx + eng.Buses(); ++c) {
-        if (!eng.FxCount(c)) continue;
-        out << fxKey(c) << "=";
-        for (int i = 0; i < eng.FxCount(c); ++i) {
-            const Effect* fx = eng.Fx(c, i);
-            out << (i ? ";" : "") << fx->TypeId() << ":" << (fx->bypass ? 1 : 0) << ":";
-            for (size_t k = 0; k < fx->Params().size(); ++k) out << (k ? "," : "") << fx->Get(int(k));
-        }
-        out << "\n";
-    }
+    for (int c = 0; c < kBusFx + eng.Buses(); ++c) writeChain(out, c, fxKey(c));
     out << "master=" << strip(eng.master) << "\n";
 }
 
@@ -863,6 +961,117 @@ bool LoadSongFile(const std::string& path, std::string& error)
     st.touch();
     MarkSaved();
     st.notify("LOADED " + fs::path(path).stem().string());
+    return true;
+}
+
+/* ------------------------------------------------------------ blocks */
+
+// A block (resources/presets/block/*.block): one channel's instrument and effects with one
+// pattern. Dropped on the playlist it becomes a new channel, pattern and clip (no link after).
+constexpr const char* kBlockMarker = "dsdaw2-block 1";
+
+bool SaveBlockFile(const std::string& path, int patternId, std::string& error)
+{
+    AppState& st = State();
+    const Pattern* p = st.song.findPattern(patternId);
+    if (!p) { error = "no pattern in the piano roll"; return false; }
+    std::ostringstream o;
+    o << kBlockMarker << "\nname=" << p->name << "\nlength=" << p->length << "\nnotes=";
+    for (size_t i = 0; i < p->notes.size(); ++i) {
+        const Note& n = p->notes[i];
+        o << (i ? ";" : "") << n.key << ":" << n.start << ":" << n.length << ":" << n.velocity;
+    }
+    o << "\n";
+    writeInstrument(o, p->channel, "1", true); // the instrument and effects; no volume / pan
+    writeChain(o, p->channel, "fx1");
+    std::error_code ec;
+    fs::create_directories(fs::path(path).parent_path(), ec);
+    std::ofstream out(path);
+    if (!out || !(out << o.str())) { error = "can not write " + path; return false; }
+    return true;
+}
+
+bool LoadBlockFile(const std::string& path, int track, double beat, std::string& error)
+{
+    AppState& st = State();
+    Engine& eng = Audio();
+    std::ifstream in(path);
+    std::string first;
+    if (!in || !std::getline(in, first)) { error = "can not read " + path; return false; }
+    if (first.rfind("dsdaw2-block", 0) != 0) { error = fs::path(path).filename().string() + " is not a block"; return false; }
+    const Values v = readValues(in);
+    int ch = -1;
+    for (int c = 0; c < kChannels && ch < 0; ++c)
+        if (!st.used[size_t(c)]) ch = c;
+    if (ch < 0) { error = "all 32 channels are in use"; return false; }
+    // a clean channel, then the block's instrument and effects
+    eng.AllNotesOff();
+    eng.ClearFx(ch);
+    Strip& s = eng.strip[ch];
+    s.gain = 1.f; s.pan = 0.f; s.mute = false; s.solo = false;
+    for (auto& x : s.send) x = 0.f;
+    eng.sampler[ch].Reset();
+    eng.ClearSample(ch);
+    eng.SetSlices(ch, nullptr);
+    eng.ClearChannelSoundFont(ch);
+    if (eng.IsSynth(ch)) eng.SetProgram(ch, 0, 0); // a synth left on the free slot goes
+    applyInstrument(v, ch, "1");
+    applyChain(v, ch, "fx1");
+    UseChannel(ch);
+    // its pattern and a clip where it was dropped
+    Pattern& p = st.song.addPattern(ch);
+    if (auto it = v.find("name"); it != v.end() && !it->second.empty()) p.name = it->second;
+    else p.name = fs::path(path).stem().string();
+    if (auto it = v.find("length"); it != v.end()) p.length = std::clamp(std::atof(it->second.c_str()), .25, 1024.0);
+    if (auto it = v.find("notes"); it != v.end()) {
+        std::stringstream ns(it->second);
+        for (std::string item; std::getline(ns, item, ';');) {
+            double x[4] = {60, 0, 1, 100};
+            std::stringstream is(item);
+            int k = 0;
+            for (std::string part; k < 4 && std::getline(is, part, ':'); ++k) x[k] = std::atof(part.c_str());
+            if (k < 3) continue;
+            Note n;
+            n.id = st.song.newId();
+            n.key = std::clamp(int(x[0]), 0, 127);
+            n.start = std::max(0.0, x[1]);
+            n.length = std::max(1.0 / 64, x[2]);
+            n.velocity = std::clamp(int(x[3]), 1, 127);
+            p.notes.push_back(n);
+        }
+    }
+    const int pid = p.id;
+    const double len = p.length;
+    st.song.clips.push_back({st.song.newId(), std::clamp(track, 0, int(st.song.tracks.size()) - 1), pid, std::max(0.0, beat), len, false});
+    ++st.sfRevision;
+    st.selectPattern(pid);
+    st.touch();
+    return true;
+}
+
+bool AddPlaylistSample(const std::string& path, int track, double beat, std::string& error)
+{
+    AppState& st = State();
+    Engine& eng = Audio();
+    int ch = -1;
+    for (int c = 0; c < kChannels && ch < 0; ++c)
+        if (!st.used[size_t(c)]) ch = c;
+    if (ch < 0) { error = "all 32 channels are in use"; return false; }
+    eng.ClearFx(ch);
+    Strip& s = eng.strip[ch];
+    s.gain = 1.f; s.pan = 0.f; s.mute = false; s.solo = false;
+    for (auto& x : s.send) x = 0.f;
+    setInstrument(ch, Instrument::PlaylistSample);
+    if (!eng.LoadSample(ch, path, error)) return false;
+    UseChannel(ch);
+    SyncClipPattern(ch);
+    Pattern* p = nullptr;
+    for (Pattern& x : st.song.patterns)
+        if (x.channel == ch) { p = &x; break; }
+    if (!p) { error = "no pattern"; return false; }
+    st.song.clips.push_back({st.song.newId(), std::clamp(track, 0, int(st.song.tracks.size()) - 1), p->id, std::max(0.0, beat), p->length, false});
+    st.selectPattern(p->id);
+    st.touch();
     return true;
 }
 

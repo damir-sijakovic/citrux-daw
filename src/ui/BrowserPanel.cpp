@@ -52,9 +52,9 @@ void BrowserPanel::Attach(Rml::ElementDocument* doc)
     doc->AddEventListener(Rml::EventId::Mousemove, this); // dragging a preset out of the browser
     doc->AddEventListener(Rml::EventId::Mouseup, this);
     std::error_code ec;
-    for (const char* d : {"instrument/hexwave", "instrument/fm", "instrument/wavetable", "instrument/mono", "effect", "midi"})
+    for (const char* d : {"instrument/hexwave", "instrument/fm", "instrument/wavetable", "instrument/mono", "effect", "midi", "block"})
         fs::create_directories(fs::path(PresetRoot()) / d, ec);
-    for (const char* d : {"instrument", "effect", "midi"}) openPresetDirs_.insert(d);
+    for (const char* d : {"instrument", "effect", "midi", "block"}) openPresetDirs_.insert(d);
     RescanFiles();
     scanPresets();
 }
@@ -68,13 +68,13 @@ void BrowserPanel::scanPresets()
     for (auto it = fs::recursive_directory_iterator(root, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
         const bool dir = it->is_directory(ec);
         const std::string ext = lower(it->path().extension().string());
-        if (!dir && ext != ".preset" && ext != ".mid" && ext != ".midi") continue;
+        if (!dir && ext != ".preset" && ext != ".mid" && ext != ".midi" && ext != ".block") continue;
         const std::string rel = fs::relative(it->path(), root, ec).generic_string();
         presets_.push_back({it->path().string(), rel, it->path().filename().string(), dir, it.depth()});
     }
     auto rank = [](const std::string& rel) {
         const std::string top = rel.substr(0, rel.find('/'));
-        return top == "instrument" ? 0 : top == "effect" ? 1 : top == "midi" ? 2 : 3;
+        return top == "instrument" ? 0 : top == "effect" ? 1 : top == "midi" ? 2 : top == "block" ? 3 : 4;
     };
     // sort by path, folders before files at each level
     std::sort(presets_.begin(), presets_.end(), [&](const PresetFile& a, const PresetFile& b) {
@@ -199,9 +199,9 @@ void BrowserPanel::render()
                        "</span><span class=\"mt\">" + std::to_string(n) + "</span></div>";
             } else {
                 const std::string top = f.rel.substr(0, f.rel.find('/'));
-                const char* icon = top == "midi" ? "ic-preset" : top == "effect" ? "ic-plugin" : "ic-wav";
+                const char* icon = top == "midi" ? "ic-preset" : top == "effect" ? "ic-plugin" : top == "block" ? "ic-cat" : "ic-wav";
                 rml += "<div class=\"row\" pfile=\"" + esc(f.path) + "\" pkind=\"" + esc(top) + "\" title=\"Drag onto the " +
-                       (top == "midi" ? "piano roll" : top == "effect" ? "Effects window" : "Instrument window") + "\">" + pad +
+                       (top == "midi" ? "piano roll" : top == "effect" ? "Effects window" : top == "block" ? "playlist" : "Instrument window") + "\">" + pad +
                        "<span class=\"tw\"/><div class=\"ic " + icon + "\"/><span class=\"nm\">" + esc(fs::path(f.name).stem().string()) + "</span></div>";
             }
         }
@@ -277,7 +277,11 @@ void BrowserPanel::ProcessEvent(Rml::Event& e)
         }
         break;
     case Rml::EventId::Mouseup:
+        State().dropX = e.GetParameter<float>("mouse_x", 0.f); // a block lands where it was dropped
+        State().dropY = e.GetParameter<float>("mouse_y", 0.f);
         if (dragging_) drop(t);
+        else if (!pendingAssign_.empty()) AssignSample(State().channel, pendingAssign_);
+        pendingAssign_.clear();
         endDrag();
         break;
     case Rml::EventId::Mousedown: {
@@ -312,7 +316,14 @@ void BrowserPanel::ProcessEvent(Rml::Event& e)
             } else {
                 lastSamplePress_ = path;
                 lastPressTime_ = now;
-                AssignSample(State().channel, path);
+                // a click (no drag) loads it into the selected channel on release; a drag onto
+                // the playlist makes an Audio Clip there
+                endDrag();
+                dragPath_ = path;
+                dragKind_ = "sample";
+                dragX_ = e.GetParameter<float>("mouse_x", 0.f);
+                dragY_ = e.GetParameter<float>("mouse_y", 0.f);
+                pendingAssign_ = path;
             }
         }
         break;
@@ -346,13 +357,15 @@ void BrowserPanel::drop(Rml::Element* target)
     for (Rml::Element* x = target; x; x = x->GetParentNode())
         if (x->IsClassSet("win")) { win = x->GetId(); break; }
     AppState& st = State();
-    const std::string want = dragKind_ == "midi" ? "win-pianoroll" : dragKind_ == "effect" ? "win-effects" : "win-instrument";
+    const std::string want = dragKind_ == "midi" ? "win-pianoroll" : dragKind_ == "effect" ? "win-effects"
+                             : dragKind_ == "block" || dragKind_ == "sample" ? "win-playlist" : "win-instrument";
     if (win != want) {
         st.notify(dragKind_ == "midi" ? "DROP MIDI ON THE PIANO ROLL" : dragKind_ == "effect" ? "DROP EFFECT PRESETS ON THE EFFECTS WINDOW"
-                                                                                                : "DROP INSTRUMENT PRESETS ON THE INSTRUMENT WINDOW");
+                  : dragKind_ == "block" ? "DROP BLOCKS ON THE PLAYLIST" : dragKind_ == "sample" ? "DROP SAMPLES ON THE PLAYLIST (CLICK ONE TO LOAD IT)"
+                  : "DROP INSTRUMENT PRESETS ON THE INSTRUMENT WINDOW");
         return;
     }
-    st.fileKind = dragKind_ == "midi" ? "midi" : dragKind_ == "effect" ? "fxload" : "instload";
+    st.fileKind = dragKind_ == "midi" ? "midi" : dragKind_ == "effect" ? "fxload" : dragKind_ == "block" ? "block" : dragKind_ == "sample" ? "clipsample" : "instload";
     st.filePath = dragPath_;
 }
 

@@ -95,6 +95,8 @@ void SamplerParams::Reset()
     release = 0.05f;
     start = 0.f;
     end = 1.f;
+    fadeOut = 0.f;
+    clip = false;
 }
 
 /* ------------------------------------------------------------ voices */
@@ -224,7 +226,14 @@ void Sampler::Render(float* out, int frames)
             const size_t n = size_t(v.pos);
             const float t = float(v.pos - double(n));
             const size_t n1 = std::min(n + 1, s.frames - 1);
-            const float g = v.gain * v.env;
+            float g = v.gain * v.env;
+            if (params_) { // fade out over the end of the played range
+                const float fo = params_->fadeOut.load(std::memory_order_relaxed);
+                if (fo > 0) {
+                    const double left = (v.dir > 0 ? v.hi - v.pos : v.pos - v.lo) / v.step / outRate_; // seconds left
+                    if (left < fo) g *= float(left / fo);
+                }
+            }
             float l, r;
             if (stereo) {
                 l = d[2 * n] + (d[2 * n1] - d[2 * n]) * t;

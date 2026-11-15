@@ -613,6 +613,45 @@ std::string RemoteServer::handle(const std::string& line)
             st.touch();
             return "{\"ok\":true,\"pattern\":" + std::to_string(st.currentPattern) + "}";
         }
+        if (cmd == "audio_clip") { // audio_clip <path> [track 1-16] [beat] [fadein=ms] [fadeout=ms]: as a sample dropped on the playlist
+            std::string path = arg(t, 1, "sample");
+            if (!std::filesystem::path(path).is_absolute()) {
+                const std::string inSamples = st.root + "/resources/samples/" + path;
+                path = std::filesystem::exists(inSamples) ? inSamples : st.root + "/" + path;
+            }
+            size_t i = 2;
+            const int track = t.size() > i && t[i].find('=') == std::string::npos ? toInt(t[i++], "track") - 1 : 0;
+            const double beat = t.size() > i && t[i].find('=') == std::string::npos ? toNum(t[i++], "beat") : 0;
+            std::string err;
+            if (!AddPlaylistSample(path, track, beat, err)) fail(err);
+            const int c = st.channel;
+            for (const auto& [k, v] : options(t, i)) {
+                if (k == "fadein") eng.sampler[c].attack = float(std::clamp(toNum(v, "fadein"), 0.0, 30000.0) / 1000);
+                else if (k == "fadeout") eng.sampler[c].fadeOut = float(std::clamp(toNum(v, "fadeout"), 0.0, 30000.0) / 1000);
+                else fail("unknown option '" + k + "' (fadein, fadeout)");
+            }
+            st.touch();
+            return "{\"ok\":true," + channelJson(c).substr(1) + ",\"pattern\":" + std::to_string(st.currentPattern) + "}";
+        }
+        if (cmd == "block_save") { // block_save <pattern> <name>: into resources/presets/block/<name>.block
+            const Pattern& p = patternArg(arg(t, 1, "pattern id"));
+            std::string name = arg(t, 2, "block name");
+            const std::string path = PresetRoot() + "/block/" + name + (name.size() > 6 && name.substr(name.size() - 6) == ".block" ? "" : ".block");
+            std::string err;
+            if (!SaveBlockFile(path, p.id, err)) fail(err);
+            ++st.presetRevision;
+            return "{\"ok\":true,\"path\":" + q(path) + "}";
+        }
+        if (cmd == "block_load") { // block_load <name or path> [track 1-16] [beat]: as a drop on the playlist
+            std::string path = arg(t, 1, "block");
+            if (!std::filesystem::path(path).is_absolute()) path = PresetRoot() + "/block/" + path;
+            if (!std::filesystem::exists(path) && std::filesystem::exists(path + ".block")) path += ".block";
+            const int track = t.size() > 2 ? toInt(t[2], "track") - 1 : 0;
+            const double beat = t.size() > 3 ? toNum(t[3], "beat") : 0;
+            std::string err;
+            if (!LoadBlockFile(path, track, beat, err)) fail(err);
+            return "{\"ok\":true,\"channel\":" + std::to_string(st.channel + 1) + ",\"pattern\":" + std::to_string(st.currentPattern) + "}";
+        }
         if (cmd == "channel_replace") { // channel_replace <ch> soundfont|sample|hexwave|fm|wavetable|mono|slicer: patterns, mixer, effects stay
             const int c = channelArg(arg(t, 1, "channel"), false, false);
             const std::string kind = lower(arg(t, 2, "instrument kind"));
@@ -625,9 +664,9 @@ std::string RemoteServer::handle(const std::string& line)
         }
         if (cmd == "channel_add") { // channel_add soundfont|sample|hexwave -> the new channel
             const std::string kind = lower(arg(t, 1, "soundfont, sample or hexwave"));
-            if (kind != "soundfont" && kind != "sample" && kind != "hexwave" && kind != "fm" && kind != "wavetable" && kind != "dexed" && kind != "mono" && kind != "slicer")
-                fail("channel_add takes soundfont, sample, hexwave, fm (Dexed), wavetable, mono or slicer");
-            const int c = AddInstrument(kind == "sample" ? Instrument::Sample : kind == "hexwave" ? Instrument::HexWave : kind == "mono" ? Instrument::Mono : kind == "slicer" ? Instrument::Slicer
+            if (kind != "soundfont" && kind != "sample" && kind != "hexwave" && kind != "fm" && kind != "wavetable" && kind != "dexed" && kind != "mono" && kind != "slicer" && kind != "clip")
+                fail("channel_add takes soundfont, sample, hexwave, fm (Dexed), wavetable, mono, slicer or clip (Audio Clip)");
+            const int c = AddInstrument(kind == "sample" ? Instrument::Sample : kind == "hexwave" ? Instrument::HexWave : kind == "mono" ? Instrument::Mono : kind == "slicer" ? Instrument::Slicer : kind == "clip" ? Instrument::PlaylistSample
                                         : kind == "wavetable" ? Instrument::Wavetable : kind == "dexed" || kind == "fm" ? Instrument::Dexed
                                         : Instrument::SoundFont);
             if (c < 0) fail("all " + std::to_string(kChannels) + " channels are in use");

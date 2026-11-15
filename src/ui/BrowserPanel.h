@@ -43,6 +43,7 @@ private:
     int lastPresetRev_ = 0;
     int selectedRow_ = -1;
     std::string lastSamplePress_; // double-click detection on sample rows
+    std::string pendingAssign_;   // a sample row pressed: loaded on release unless it was dragged
     double lastPressTime_ = 0;
 
     int lastSfRev_ = -1, lastChannel_ = -1;

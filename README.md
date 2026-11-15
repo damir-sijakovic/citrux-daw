@@ -73,6 +73,12 @@ It is built with plain `make`, with no CMake.
     into the selected channel.
   - Drag a MIDI file (`presets/midi`) onto the piano roll: it replaces the notes of the pattern
     shown (all tracks, from the start; the pattern gets whole bars and the file's name).
+* **Blocks** (`resources/presets/block/*.block`, the browser's Presets > BLOCK): one pattern with
+  its channel's instrument and effects (not the volume / pan). Save one from the piano roll ☰ menu
+  (**Save Block…**: the pattern shown, its channel's instrument and effect chain). Drag a block
+  onto the **playlist**: it becomes a new channel with that instrument and effects, a new pattern
+  with the notes, and a clip where it was dropped; from then on they are ordinary song parts (no
+  link to the block). Samples and loops are referenced by path, like in songs.
 * **Instrument window** (F3, double-click a rack row, or the toolbar button) — always
   for the selected channel:
   - SoundFont: the channel's **SoundFont** file, the **Preset** list (that file's presets) and an
@@ -82,6 +88,13 @@ It is built with plain `make`, with no CMake.
     sampler options below
   - previous / next preset or WAV: the ▲▼ on the rack row, or ←/→
   - presets can also be picked in the browser's *Presets* tab, samples in its *Samples* tab
+* **Audio Clip**: drag a sample from the browser's Samples tab onto the
+  playlist (or Add instrument… > Audio Clip, then Choose…). It is a sampler channel whose
+  pattern is one note exactly as long as the sample, so a clip plays the file from its start; the
+  playlist draws the clip as the sample's waveform (an arrow and the name in its header). In the
+  Instrument window: **Fade in**, **Fade out** (over the end of the sample), **Rev**, **Start** /
+  **End** (the clip follows the trim). The clip keeps the sample's length when the tempo changes.
+  Clicking a sample in the browser still loads it into the selected channel; double-click previews.
 * **Slicer** (Add instrument… > Slicer): a beat slicer. **Choose…** a WAV loop (or click one in
   the browser's Samples tab with a Slicer channel selected): it is cut at its transients
   (**Slice by** Transients with **Sensitivity**, or an even 1/4, 1/8 or 1/16 grid), the loop's

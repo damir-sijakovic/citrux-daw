@@ -63,6 +63,16 @@ double PlaylistView::snapped(double beat, bool floor) const
     return (floor ? std::floor(beat / s + 1e-9) : std::round(beat / s)) * s;
 }
 
+bool PlaylistView::CellAt(float windowX, float windowY, int& track, double& beat)
+{
+    const Rml::Vector2f p = LocalPoint(windowX, windowY);
+    const Layout L = layout();
+    if (!L.lanes.hit(p)) return false;
+    track = trackAt(p.y);
+    beat = snapped(beatAt(p.x), true);
+    return true;
+}
+
 void PlaylistView::Zoom(float factor, float anchorX)
 {
     const Layout L = layout();
@@ -166,6 +176,69 @@ void PlaylistView::drawHeads(NVGcontext* vg, const Rect& r)
 }
 
 
+const PlaylistView::Peaks& PlaylistView::peaks(const std::shared_ptr<const SampleData>& s)
+{
+    auto it = peaks_.find(s.get());
+    if (it != peaks_.end() && it->second.sample == s) return it->second;
+    if (peaks_.size() > 32) peaks_.clear(); // samples come and go: start over now and then
+    Peaks& pk = peaks_[s.get()];
+    pk.sample = s;
+    const size_t blocks = (s->frames + 255) / 256, chs = size_t(s->channels);
+    pk.lo.assign(blocks, 0.f);
+    pk.hi.assign(blocks, 0.f);
+    for (size_t b = 0; b < blocks; ++b) {
+        float mn = 0, mx = 0;
+        for (size_t f = b * 256; f < std::min(s->frames, b * 256 + 256); ++f)
+            for (size_t c = 0; c < chs; ++c) { const float v = s->data[f * chs + c]; mn = std::min(mn, v); mx = std::max(mx, v); }
+        pk.lo[b] = mn;
+        pk.hi[b] = mx;
+    }
+    return pk;
+}
+
+// The sample of an audio clip (Audio Clip channel) as it plays: trimmed, reversed, faded,
+// looping with the pattern when the clip is longer.
+void PlaylistView::drawWave(NVGcontext* vg, const Clip& c, const Pattern& p, float x, float y, float w, float h)
+{
+    (void)c;
+    Engine& eng = Audio();
+    auto s = eng.ChannelSample(p.channel);
+    if (!s || s->frames < 2 || p.length <= 0) return;
+    const Peaks& pk = peaks(s);
+    const SamplerParams& sp = eng.sampler[p.channel];
+    const double a = std::min(sp.start.load(), sp.end.load()) * double(s->frames - 1), b = std::max(sp.start.load(), sp.end.load()) * double(s->frames - 1);
+    const bool rev = sp.reverse.load();
+    const double secPerBeat = 60.0 / std::max(1.0, State().song.bpm), len = (b - a) / s->rate; // played seconds
+    const float fi = sp.attack.load(), fo = sp.fadeOut.load();
+    const float mid = y + h / 2, amp = h / 2 - 1;
+    const int cols = int(std::min(w, 4000.f));
+    if (cols < 1) return;
+    std::vector<float> top(size_t(cols) + 1), bot(size_t(cols) + 1);
+    for (int i = 0; i <= cols; ++i) {
+        const double t0 = std::fmod(double(i) / ppb_, p.length) * secPerBeat, t1 = t0 + secPerBeat / ppb_; // seconds into the sample
+        float mn = 0, mx = 0;
+        if (t0 < len) {
+            const double f0 = rev ? b - t1 * s->rate : a + t0 * s->rate, f1 = rev ? b - t0 * s->rate : a + std::min(t1, len) * s->rate;
+            const size_t k0 = size_t(std::max(0.0, std::min(f0, f1)) / 256), k1 = std::min(pk.lo.size() - 1, size_t(std::max(0.0, std::max(f0, f1)) / 256));
+            for (size_t k = k0; k <= k1 && k < pk.lo.size(); ++k) { mn = std::min(mn, pk.lo[k]); mx = std::max(mx, pk.hi[k]); }
+            float g = 1;
+            if (fi > 0 && t0 < fi) g *= float(t0 / fi);
+            if (fo > 0 && len - t0 < fo) g *= float(std::max(0.0, len - t0) / fo);
+            mn *= g;
+            mx *= g;
+        }
+        top[size_t(i)] = mid - std::clamp(mx, -1.f, 1.f) * amp;
+        bot[size_t(i)] = mid - std::clamp(mn, -1.f, 1.f) * amp;
+    }
+    nvgBeginPath(vg);
+    nvgMoveTo(vg, x, top[0]);
+    for (int i = 1; i <= cols; ++i) nvgLineTo(vg, x + float(i), top[size_t(i)]);
+    for (int i = cols; i >= 0; --i) nvgLineTo(vg, x + float(i), bot[size_t(i)] + .6f);
+    nvgClosePath(vg);
+    nvgFillColor(vg, rgb(232, 240, 250, 230));
+    nvgFill(vg);
+}
+
 void PlaylistView::drawClip(NVGcontext* vg, const Clip& c, float x, float y, float w, float h)
 {
     AppState& st = State();
@@ -184,11 +257,23 @@ void PlaylistView::drawClip(NVGcontext* vg, const Clip& c, float x, float y, flo
     nvgFontFace(vg, kLabelFont); nvgFontSize(vg, 9.5f); nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
     nvgFillColor(vg, rgb(13, 20, 16));
     char label[96];
-    std::snprintf(label, sizeof label, "%s  ·  CH %02d", pat ? pat->name.c_str() : "?", pat ? pat->channel + 1 : 0);
-    nvgText(vg, x + 4, y + headH / 2 + .5f, label, nullptr);
+    const bool audio = pat && IsClipChannel(pat->channel);
+    if (audio) { // an audio clip: an arrow and the sample's name
+        const float ay = y + headH / 2;
+        nvgBeginPath(vg); nvgMoveTo(vg, x + 4, ay); nvgLineTo(vg, x + 10, ay);
+        nvgMoveTo(vg, x + 8, ay - 2.5f); nvgLineTo(vg, x + 10.5f, ay); nvgLineTo(vg, x + 8, ay + 2.5f);
+        nvgMoveTo(vg, x + 11.5f, ay - 3); nvgLineTo(vg, x + 11.5f, ay + 3);
+        nvgStrokeColor(vg, rgb(13, 20, 16)); nvgStrokeWidth(vg, 1.2f); nvgStroke(vg);
+        std::snprintf(label, sizeof label, "%s", pat->name.c_str());
+        nvgText(vg, x + 15, y + headH / 2 + .5f, label, nullptr);
+    } else {
+        std::snprintf(label, sizeof label, "%s  ·  CH %02d", pat ? pat->name.c_str() : "?", pat ? pat->channel + 1 : 0);
+        nvgText(vg, x + 4, y + headH / 2 + .5f, label, nullptr);
+    }
 
     const float by = y + headH, bh = h - headH;
-    if (pat && !pat->notes.empty()) {
+    if (audio) drawWave(vg, c, *pat, x, by, w, bh);
+    else if (pat && !pat->notes.empty()) {
         int lo = 127, hi = 0;
         for (const Note& n : pat->notes) { lo = std::min(lo, n.key); hi = std::max(hi, n.key); }
         const float span = float(std::max(hi - lo, 8)), mid = (hi + lo) / 2.f;

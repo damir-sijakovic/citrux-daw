@@ -437,9 +437,10 @@ void WindowManager::Update(double dt)
             std::string err;
             if (dialogKind_ == "sf") st.pendingSf = dialogResult_;
             else if (dialogKind_ == "instload" || dialogKind_ == "fxload") { st.fileKind = dialogKind_; st.filePath = dialogResult_; }
-            else if (dialogKind_ == "instsave" || dialogKind_ == "fxsave") {
+            else if (dialogKind_ == "instsave" || dialogKind_ == "fxsave" || dialogKind_ == "blocksave") {
                 std::string path = dialogResult_;
-                if (std::filesystem::path(path).extension() != ".preset") path += ".preset";
+                const char* ext = dialogKind_ == "blocksave" ? ".block" : ".preset";
+                if (std::filesystem::path(path).extension() != ext) path += ext;
                 st.fileKind = dialogKind_;
                 st.filePath = path;
             }
@@ -464,6 +465,7 @@ void WindowManager::Update(double dt)
     const bool playing = eng.Playing();
     if (eng.Recording()) drainRecording(wasPlaying_ && !playing);
     wasPlaying_ = playing;
+    if (st.song.bpm != pubBpm_) SyncClipPatterns(); // audio clips keep the length of their sample at the new tempo
     if (st.songRevision != pubRev_ || st.songMode != pubMode_ || st.currentPattern != pubPattern_ || st.song.bpm != pubBpm_) {
         pubRev_ = st.songRevision; pubMode_ = st.songMode; pubPattern_ = st.currentPattern; pubBpm_ = st.song.bpm;
         PublishSequence();
@@ -477,9 +479,37 @@ void WindowManager::Update(double dt)
         st.presetDialog.clear();
         std::error_code ec;
         std::filesystem::create_directories(st.presetDir, ec);
-        const bool save = kind == "instsave" || kind == "fxsave";
+        const bool save = kind == "instsave" || kind == "fxsave" || kind == "blocksave";
+        const std::string filter = kind == "blocksave" ? "Block (*.block) | *.block" : "Preset (*.preset) | *.preset";
         fileDialog(kind, std::string("--title='") + (save ? "Save preset" : "Load preset") + "'" + (save ? " --save --confirm-overwrite" : "") +
-                             " --file-filter='Preset (*.preset) | *.preset' --file-filter='All files | *' --filename=" + shq(st.presetDir + "/"));
+                             " --file-filter='" + filter + "' --file-filter='All files | *' --filename=" + shq(st.presetDir + "/"));
+    }
+    if (st.fileKind == "blocksave") { // Save Block: the piano roll's pattern with its channel's instrument and effects
+        const std::string path = st.filePath;
+        st.fileKind.clear();
+        std::string err;
+        if (SaveBlockFile(path, st.currentPattern, err)) { ++st.presetRevision; st.notify("SAVED BLOCK " + std::filesystem::path(path).stem().string()); }
+        else st.notify(err);
+    }
+    if (st.fileKind == "clipsample") { // a sample dropped on the playlist: an Audio Clip channel, pattern and clip
+        const std::string path = st.filePath;
+        st.fileKind.clear();
+        int track = 0;
+        double beat = 0;
+        std::string err;
+        if (PlaylistView* pl = playlist(); !pl || !pl->CellAt(st.dropX, st.dropY, track, beat)) st.notify("DROP SAMPLES ON THE PLAYLIST TRACKS");
+        else if (!AddPlaylistSample(path, track, beat, err)) st.notify(err);
+        else st.notify("AUDIO CLIP " + std::filesystem::path(path).stem().string());
+    }
+    if (st.fileKind == "block") { // a block dropped on the playlist: a new channel, pattern and clip there
+        const std::string path = st.filePath;
+        st.fileKind.clear();
+        int track = 0;
+        double beat = 0;
+        std::string err;
+        if (PlaylistView* pl = playlist(); !pl || !pl->CellAt(st.dropX, st.dropY, track, beat)) st.notify("DROP BLOCKS ON THE PLAYLIST TRACKS");
+        else if (!LoadBlockFile(path, track, beat, err)) st.notify(err);
+        else st.notify("BLOCK " + std::filesystem::path(path).stem().string());
     }
     if (st.fileKind == "midi") { // a MIDI file dropped on the piano roll: replaces the pattern's notes
         const std::string path = st.filePath;
@@ -639,6 +669,10 @@ void WindowManager::ProcessEvent(Rml::Event& e)
                          {{"New song", [] { NewSong(); }, DialogButton::Danger, true}, {"Cancel", nullptr, DialogButton::Cancel}});
         } else if (verb == "sidebar") ToggleSidebar();
         else if (verb == "qzopen") ShowWindow("quantize", true);
+        else if (verb == "blocksave") {
+            if (!st.song.findPattern(st.currentPattern)) st.notify("NO PATTERN IN THE PIANO ROLL");
+            else { st.presetDialog = "blocksave"; st.presetDir = PresetRoot() + "/block"; }
+        }
         else if (verb == "metro") Audio().SetMetronome(!Audio().Metronome());
         else if (verb == "addbus") AddSendBus();
         else if (verb == "delbus") {

@@ -35,6 +35,8 @@ struct SamplerParams {
     std::atomic<float> release{0.05f};  // seconds (gated mode)
     std::atomic<float> start{0.f};      // 0..1 of the sample
     std::atomic<float> end{1.f};        // 0..1, > start
+    std::atomic<float> fadeOut{0.f};    // seconds: the volume falls to 0 over the last part of the played range
+    std::atomic<bool> clip{false};      // "Audio Clip": an audio clip (its pattern is one note as long as the sample)
 
     void Reset();
 };
