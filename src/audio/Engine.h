@@ -119,6 +119,11 @@ public:
     // PANIC: all notes off and every audio effect silenced (delay lines, reverb tails, feedback
     // loops cleared; settings kept). Stop and the like use AllNotesOff, so tails ring out there.
     void Panic();
+    // Sample preview (the browser): plays a file once at its own rate, straight to the output
+    // (no channel, no effects). A new preview replaces the playing one; Panic stops it.
+    bool PlayPreview(const std::string& path, std::string& error);
+    void StopPreview();
+    bool Previewing() const { return previewOn_.load(std::memory_order_relaxed); }
 
     // Sampler (UI thread). A channel with a sample plays it instead of its SoundFont preset;
     // ClearSample turns it back into a SoundFont channel.
@@ -272,6 +277,9 @@ private:
     std::vector<std::unique_ptr<Effect>> fx_[kFxChains];         // + master + buses; changed under synthMutex_
     std::atomic<int> buses_{0};
     std::atomic<bool> metronome_{false};
+    std::shared_ptr<const SampleData> preview_, uiPreview_; // audio side (under the lock) / UI side
+    double previewPos_ = 0;
+    std::atomic<bool> previewOn_{false};
     struct Click { int offset; bool accent; };
     Click clicks_[16];   // this block's beats (sequence -> render)
     int nClicks_ = 0;

@@ -828,8 +828,33 @@ void Engine::Controller(int ch, int cc, int value) { if (validCh(ch)) push({Ev::
 void Engine::PitchBend(int ch, int value14) { if (validCh(ch)) push({Ev::Bend, uint8_t(ch), std::clamp(value14, 0, 16383), 0, 0}); }
 void Engine::AllNotesOff() { push({Ev::Panic, 0, 0, 0, 0}); }
 
+bool Engine::PlayPreview(const std::string& path, std::string& error)
+{
+    std::shared_ptr<const SampleData> s = LoadWav(path, error); // decoded here, on the UI thread
+    if (!s) return false;
+    {
+        std::lock_guard<std::mutex> lock(synthMutex_);
+        preview_ = s;
+        previewPos_ = 0;
+        previewOn_ = true;
+    }
+    uiPreview_ = std::move(s); // the previous preview is freed here, on the UI thread
+    return true;
+}
+
+void Engine::StopPreview()
+{
+    {
+        std::lock_guard<std::mutex> lock(synthMutex_);
+        preview_.reset();
+        previewOn_ = false;
+    }
+    uiPreview_.reset();
+}
+
 void Engine::Panic()
 {
+    StopPreview();
     AllNotesOff();
     // Prepare() resets an effect's state (it may allocate: done here on the UI thread, with the
     // audio thread held off by the lock for that moment)
@@ -1062,6 +1087,24 @@ void Engine::render(float* out, int frames)
         out[i + 1] = std::clamp(r, -1.f, 1.f);
     }
     nClicks_ = 0;
+    if (preview_) { // sample preview: after the master, at the file's own speed (fades out over its last 5 ms)
+        const SampleData& s = *preview_;
+        const double step = double(s.rate) / sampleRate_, fadeLen = .005 * s.rate;
+        for (int i = 0; i < frames; ++i) {
+            if (previewPos_ >= double(s.frames) - 1) { preview_.reset(); previewOn_ = false; break; }
+            const size_t i0 = size_t(previewPos_), i1 = i0 + 1;
+            const float f = float(previewPos_ - double(i0));
+            const float g = float(std::min(1.0, (double(s.frames) - previewPos_) / fadeLen)) * .8f;
+            float l, r;
+            if (s.channels == 2) {
+                l = s.data[2 * i0] + (s.data[2 * i1] - s.data[2 * i0]) * f;
+                r = s.data[2 * i0 + 1] + (s.data[2 * i1 + 1] - s.data[2 * i0 + 1]) * f;
+            } else l = r = s.data[i0] + (s.data[i1] - s.data[i0]) * f;
+            out[2 * i] = std::clamp(out[2 * i] + l * g, -1.f, 1.f);
+            out[2 * i + 1] = std::clamp(out[2 * i + 1] + r * g, -1.f, 1.f);
+            previewPos_ += step;
+        }
+    }
     master.peakL.store(std::max(pkL, master.peakL.load(std::memory_order_relaxed) * decay), std::memory_order_relaxed);
     master.peakR.store(std::max(pkR, master.peakR.load(std::memory_order_relaxed) * decay), std::memory_order_relaxed);
     voices_.store(voices, std::memory_order_relaxed);

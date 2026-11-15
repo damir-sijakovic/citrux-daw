@@ -42,6 +42,8 @@ private:
     bool dragging_ = false;
     int lastPresetRev_ = 0;
     int selectedRow_ = -1;
+    std::string lastSamplePress_; // double-click detection on sample rows
+    double lastPressTime_ = 0;
 
     int lastSfRev_ = -1, lastChannel_ = -1;
     std::string lastInstrument_;

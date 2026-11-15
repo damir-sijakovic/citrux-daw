@@ -7,6 +7,7 @@
 #include <RmlUi/Core/ElementDocument.h>
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cstdio>
 #include <filesystem>
 
@@ -299,7 +300,20 @@ void BrowserPanel::ProcessEvent(Rml::Event& e)
             if (openDirs_.count(dir)) openDirs_.erase(dir); else openDirs_.insert(dir);
             render();
         } else if (row->HasAttribute("smp")) {
-            AssignSample(State().channel, row->GetAttribute<Rml::String>("smp", ""));
+            // double-click = hear it (PANIC stops it). Counted here: the first click loads the sample,
+            // which rebuilds the list, so the two clicks never land on the same element
+            const std::string path = row->GetAttribute<Rml::String>("smp", "");
+            const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+            if (path == lastSamplePress_ && now - lastPressTime_ < .4) {
+                std::string err;
+                if (!Audio().PlayPreview(path, err)) State().notify(err);
+                else State().notify("PREVIEW " + fs::path(path).stem().string());
+                lastSamplePress_.clear();
+            } else {
+                lastSamplePress_ = path;
+                lastPressTime_ = now;
+                AssignSample(State().channel, path);
+            }
         }
         break;
     }
