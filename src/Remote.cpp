@@ -613,6 +613,18 @@ std::string RemoteServer::handle(const std::string& line)
             st.touch();
             return "{\"ok\":true,\"pattern\":" + std::to_string(st.currentPattern) + "}";
         }
+        if (cmd == "loop") { // loop <start beat> <end beat> | loop auto: the song loop (Song mode)
+            const std::string a1 = lower(arg(t, 1, "start beat or auto"));
+            if (a1 == "auto") song.loopStart = song.loopEnd = -1;
+            else {
+                const double a = toNum(a1, "start"), b = toNum(arg(t, 2, "end beat"), "end");
+                if (a < 0 || b <= a) fail("the loop needs 0 <= start < end");
+                song.loopStart = a;
+                song.loopEnd = b;
+            }
+            st.touch();
+            return "{\"ok\":true,\"loop_start\":" + num(song.LoopStart()) + ",\"loop_end\":" + num(song.LoopEnd()) + "}";
+        }
         if (cmd == "audio_clip") { // audio_clip <path> [track 1-16] [beat] [fadein=ms] [fadeout=ms]: as a sample dropped on the playlist
             std::string path = arg(t, 1, "sample");
             if (!std::filesystem::path(path).is_absolute()) {

@@ -49,7 +49,7 @@ private:
     float scrollX_ = 0, scrollY_ = 0;
     int selectedClip_ = 0;
 
-    enum class Mode { None, MoveClip, ResizeClip, Ruler, HScroll, VScroll, Erase };
+    enum class Mode { None, MoveClip, ResizeClip, Ruler, LoopStart, LoopEnd, HScroll, VScroll, Erase };
     Mode mode_ = Mode::None;
     int dragClip_ = 0;
     double dragStart0_ = 0, dragLen0_ = 0;

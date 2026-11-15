@@ -140,11 +140,23 @@ void PlaylistView::drawRuler(NVGcontext* vg, const Rect& r)
         nvgStrokeColor(vg, major ? gridBar() : grid()); nvgStrokeWidth(vg, 1); nvgStroke(vg);
         if (major) { std::snprintf(buf, sizeof buf, "%d", i + 1); nvgFillColor(vg, text2()); nvgText(vg, x + 3, r.y + 3, buf, nullptr); }
     }
-    // song loop region
-    const float endX = r.x + float(st.song.endBeat() * ppb_) - scrollX_;
-    nvgBeginPath(vg); nvgRect(vg, r.x - scrollX_, r.y, endX - (r.x - scrollX_), 4);
+    // song loop region: a shaded band with a handle at each end (dim while automatic)
+    const float startX = r.x + float(st.song.LoopStart() * ppb_) - scrollX_, endX = r.x + float(st.song.LoopEnd() * ppb_) - scrollX_;
+    const bool set = st.song.loopStart >= 0 || st.song.loopEnd > 0;
+    nvgBeginPath(vg); nvgRect(vg, startX, r.y, endX - startX, r.h);
+    nvgFillColor(vg, rgb(183, 222, 167, set ? 34 : 14)); nvgFill(vg);
+    nvgBeginPath(vg); nvgRect(vg, startX, r.y, endX - startX, 4);
     nvgFillColor(vg, rgb(183, 222, 167, 90)); nvgFill(vg);
-    nvgBeginPath(vg); nvgRect(vg, r.x - scrollX_, r.y + 4, endX - (r.x - scrollX_), 1); nvgFillColor(vg, points()); nvgFill(vg);
+    nvgBeginPath(vg); nvgRect(vg, startX, r.y + 4, endX - startX, 1); nvgFillColor(vg, points()); nvgFill(vg);
+    const NVGcolor hc = set ? points() : rgb(183, 222, 167, 120);
+    const float hy = r.y + r.h - 9;
+    nvgBeginPath(vg); // start: [  end: ]
+    nvgMoveTo(vg, startX, hy); nvgLineTo(vg, startX + 6, hy + 4.5f); nvgLineTo(vg, startX, hy + 9); nvgClosePath(vg);
+    nvgMoveTo(vg, endX, hy); nvgLineTo(vg, endX - 6, hy + 4.5f); nvgLineTo(vg, endX, hy + 9); nvgClosePath(vg);
+    nvgFillColor(vg, hc); nvgFill(vg);
+    for (float x : {std::floor(startX) + .5f, std::floor(endX) + .5f}) {
+        nvgBeginPath(vg); nvgMoveTo(vg, x, r.y); nvgLineTo(vg, x, r.y + r.h); nvgStrokeColor(vg, hc); nvgStrokeWidth(vg, 1); nvgStroke(vg);
+    }
 
     // playhead marker
     const float px = r.x + float((st.songMode ? Audio().Position() : -1.0) * ppb_) - scrollX_;
@@ -416,8 +428,19 @@ void PlaylistView::onPress(Rml::Vector2f p, int button)
 
     if (L.ruler.hit(p)) {
         if (!st.songMode) { st.songMode = true; st.touch(); }
-        Audio().Locate(snapped(beatAt(p.x), false));
-        mode_ = Mode::Ruler;
+        if (button == 1) { // right-click: the loop is automatic again
+            st.song.loopStart = st.song.loopEnd = -1;
+            st.touch();
+            MarkDirty();
+            return;
+        }
+        const float xs = L.ruler.x + float(st.song.LoopStart() * ppb_) - scrollX_, xe = L.ruler.x + float(st.song.LoopEnd() * ppb_) - scrollX_;
+        if (std::fabs(p.x - xe) <= 6) mode_ = Mode::LoopEnd; // grab a loop handle (the end first: it is the one moved most)
+        else if (std::fabs(p.x - xs) <= 6) mode_ = Mode::LoopStart;
+        else {
+            Audio().Locate(snapped(beatAt(p.x), false));
+            mode_ = Mode::Ruler;
+        }
     } else if (L.heads.hit(p)) {
         if (p.x > L.heads.w - 26) { Track& t = st.song.tracks[trackAt(p.y)]; t.muted = !t.muted; st.touch(); }
     } else if (L.hscroll.hit(p)) {
@@ -458,6 +481,15 @@ void PlaylistView::onDrag(Rml::Vector2f p)
 
     switch (mode_) {
     case Mode::Ruler: Audio().Locate(snapped(beatAt(p.x), false)); break;
+    case Mode::LoopStart:
+    case Mode::LoopEnd: { // a loop handle, snapped; the loop is at least one snap step (1/4 beat without snap)
+        const double minLen = snap > 0 ? snap : .25, b = std::max(0.0, snapped(beatAt(p.x), false));
+        if (mode_ == Mode::LoopStart) st.song.loopStart = std::clamp(b, 0.0, std::max(0.0, st.song.LoopEnd() - minLen));
+        else st.song.loopEnd = std::max(b, st.song.LoopStart() + minLen);
+        st.touch();
+        MarkDirty();
+        break;
+    }
     case Mode::HScroll: {
         const float cw = contentW(), tw = std::max(20.f, L.hscroll.w * L.lanes.w / cw);
         if (L.hscroll.w > tw) scrollX_ = dragScroll0_ + (p.x - dragM0_.x) * (cw - L.lanes.w) / (L.hscroll.w - tw);

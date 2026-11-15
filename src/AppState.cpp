@@ -496,7 +496,8 @@ void PublishSequence()
             if (c.muted || c.track < 0 || c.track >= int(song.tracks.size()) || song.tracks[c.track].muted) continue;
             if (const Pattern* p = song.findPattern(c.patternId)) addPattern(*p, c.start, c.length);
         }
-        seq->loopEnd = song.endBeat();
+        seq->loopStart = song.LoopStart();
+        seq->loopEnd = song.LoopEnd();
     } else if (const Pattern* p = song.findPattern(st.currentPattern)) {
         addPattern(*p, 0, p->length);
         seq->loopEnd = p->length;

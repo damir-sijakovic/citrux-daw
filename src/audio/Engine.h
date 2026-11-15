@@ -70,7 +70,7 @@ struct SeqNote {
 };
 struct Sequence {
     std::vector<SeqNote> notes;
-    double loopEnd = 16;
+    double loopStart = 0, loopEnd = 16; // playback wraps from loopEnd to loopStart
 };
 
 // A note played live (MIDI / keys / mouse) while recording.

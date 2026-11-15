@@ -55,6 +55,10 @@ struct Song {
     Pattern* findPattern(int id);
     Clip* findClip(int id);
     double endBeat() const; // end of the last clip, rounded up to a bar (min 4 bars)
+    // The song loop (Song mode): set by the playlist's ruler markers; -1 = automatic (from 0 to endBeat)
+    double loopStart = -1, loopEnd = -1;
+    double LoopStart() const { return loopStart >= 0 ? loopStart : 0; }
+    double LoopEnd() const; // never before LoopStart() + 1/4 beat
     int newId() { return ++lastId; }
     Pattern& addPattern(int channel); // new empty 1-bar pattern
 

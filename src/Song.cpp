@@ -32,6 +32,12 @@ Clip* Song::findClip(int id)
     return nullptr;
 }
 
+double Song::LoopEnd() const
+{
+    const double e = loopEnd > 0 ? loopEnd : endBeat();
+    return std::max(e, LoopStart() + .25);
+}
+
 double Song::endBeat() const
 {
     double e = 0;
@@ -105,6 +111,7 @@ void Song::clear()
     clips.clear();
     tracks.clear();
     bpm = 120.0;
+    loopStart = loopEnd = -1; // the automatic loop
     const Color grey{86, 103, 109};
     while (int(tracks.size()) < kTracks) tracks.push_back({"Track " + std::to_string(tracks.size() + 1), grey});
     addPattern(0);
@@ -138,6 +145,7 @@ bool Song::save(std::ostream& o) const
         for (const Note& n : p.notes) o << "note " << n.id << " " << n.key << " " << n.start << " " << n.length << " " << n.velocity << "\n";
     }
     for (const Clip& c : clips) o << "clip " << c.id << " " << c.track << " " << c.patternId << " " << c.start << " " << c.length << " " << c.muted << "\n";
+    if (loopStart >= 0 || loopEnd > 0) o << "loop " << loopStart << " " << loopEnd << "\n"; // the song loop, when set
     return bool(o);
 }
 
@@ -154,6 +162,7 @@ bool Song::load(std::istream& in)
         std::string kw;
         is >> kw;
         if (kw == "bpm") is >> s.bpm;
+        else if (kw == "loop") is >> s.loopStart >> s.loopEnd;
         else if (kw == "lastid") is >> s.lastId;
         else if (kw == "track") {
             int idx, r, g, b, m;

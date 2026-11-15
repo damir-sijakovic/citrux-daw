@@ -339,6 +339,10 @@ It is built with plain `make`, with no CMake.
     selected notes, or on all notes of the pattern; **Undo** puts back the notes from before the
     last Apply. The toolbar's Quant button (Ctrl+Q) still snaps to the piano roll's snap at once.
   - **Pat** loops the current pattern. **Song** plays the playlist.
+  - **Song loop**: the playlist ruler shows the loop as a lit band with a handle at each end. By
+    default it runs from the start to the end of the last clip (whole bars, at least 4); drag a
+    handle (snapped) to loop just a section: playback runs into it and then repeats it.
+    Right-click the ruler for the automatic loop again. Saved with the song.
   - **Metronome** (toolbar, next to Record): a click on every beat while playing, higher on the
     first beat of each 4/4 bar (and where a pattern loop starts again). It is added after the
     master fader and effects, so it never goes through them; remembered between runs.

@@ -781,7 +781,8 @@ void Engine::sequence(int frames)
     }
     if (!seq_) return;
     const double loopEnd = std::max(0.25, seq_->loopEnd);
-    if (pos >= loopEnd) pos = std::fmod(pos, loopEnd);
+    const double loopStart = std::clamp(seq_->loopStart, 0.0, loopEnd - .25);
+    if (pos >= loopEnd) pos = loopStart + std::fmod(pos - loopStart, loopEnd - loopStart); // before the loop: plays into it
     const double dt = frames * bpm_.load(std::memory_order_relaxed) / 60.0 / sampleRate_;
     if (metronome_.load(std::memory_order_relaxed)) { // whole beats in [pos, pos + dt): the frame each falls on
         auto beats = [&](double a, double b, double framesBefore) {
@@ -793,7 +794,7 @@ void Engine::sequence(int frames)
         if (pos + dt < loopEnd) beats(pos, pos + dt, 0);
         else {
             beats(pos, loopEnd, 0);
-            beats(0, pos + dt - loopEnd, (loopEnd - pos) / dt * frames); // the loop starts again: beat 1
+            beats(loopStart, loopStart + pos + dt - loopEnd, (loopEnd - pos) / dt * frames); // the loop starts again
         }
     }
 
@@ -818,8 +819,8 @@ void Engine::sequence(int frames)
     } else {
         fire(pos, loopEnd, elapsed_);
         const double rest = pos + dt - loopEnd;
-        fire(0, rest, elapsed_ + (loopEnd - pos));
-        pos = rest;
+        fire(loopStart, loopStart + rest, elapsed_ + (loopEnd - pos));
+        pos = loopStart + rest;
     }
     elapsed_ += dt;
     position_.store(pos, std::memory_order_relaxed);
