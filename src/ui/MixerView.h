@@ -9,7 +9,8 @@ namespace daw {
 struct Strip;
 
 // Mixer: one strip per rack channel in use (its own output) + the master bus.
-// Header click selects the channel; drag fader / pan knob; double-click resets.
+// Header click selects the channel (middle click: its Instrument window); drag fader / pan knob;
+// double-click resets.
 class MixerView : public NvgView {
 public:
     explicit MixerView(const Rml::String& tag) : NvgView(tag) {}

@@ -114,6 +114,9 @@ public:
     void PitchBend(int ch, int value14); // 0..16383, center 8192
     void SetProgram(int ch, int bank, int program);
     void AllNotesOff(); // panic
+    // PANIC: all notes off and every audio effect silenced (delay lines, reverb tails, feedback
+    // loops cleared; settings kept). Stop and the like use AllNotesOff, so tails ring out there.
+    void Panic();
 
     // Sampler (UI thread). A channel with a sample plays it instead of its SoundFont preset;
     // ClearSample turns it back into a SoundFont channel.

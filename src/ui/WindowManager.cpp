@@ -648,7 +648,7 @@ void WindowManager::ProcessEvent(Rml::Event& e)
         else if (verb == "rec") ToggleRecord();
         else if (verb == "mode") SetSongMode(arg == "song");
         else if (verb == "sfopen") OpenSoundFontDialog();
-        else if (verb == "panic") Audio().AllNotesOff();
+        else if (verb == "panic") Audio().Panic();
         else if (verb == "ch") StepChannel(arg == "+" ? 1 : -1);
         else if (verb == "oct") SetOctave(st.octave + (arg == "+" ? 1 : -1));
         else if (verb == "vel" && !arg.empty()) st.velocity = std::clamp(st.velocity + (arg == "+" ? 5 : -5), 1, 127);

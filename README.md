@@ -195,11 +195,11 @@ It is built with plain `make`, with no CMake.
   - **Guitar Delay**: a pedal-style stereo delay built from the DSP of QDelay (tilr, GPL-3).
     **Mode** Normal / Ping-pong (mono in, the repeats bounce between the sides) / Reverse (each
     stretch of **Time** played backwards, then repeated). **Time** 20 ms-2 s or **Sync** to the
-    tempo (the header shows the real time); changes glide like tape. **Feedback** up to 100 %
-    (self-oscillating, held in check by the loop clamp), **Low cut** / **High cut** shape every
+    tempo (the header shows the real time); changes glide like tape. **Feedback** up to 110 %
+    (over 100 % the repeats grow into oscillation, held by the loop clamp; PANIC clears it), **Low cut** / **High cut** shape every
     repeat, **Mod depth** / **Mod rate** chorus the repeats, **Tape** adds wow & flutter (ChowDSP's
     model), **Saturation** puts QDelay's TapeHead saturation in the feedback loop (repeats get
-    dirtier as they fade), **Duck** lowers the echoes while you play. **Mix** keeps the dry signal
+    dirtier as they fade; scaled to unity gain, so it never lengthens the repeats), **Duck** lowers the echoes while you play. **Mix** keeps the dry signal
     at full level up to 50 %, then fades it (QDelay's law); **Level** is the output.
     Presets: Slapback, Dotted eighth lead, Analog warm, Tape echo, Ping-pong quarters, Reverse
     swell, Ambient wash, Ducked lead, Lo-fi dub, Runaway oscillation.
@@ -271,7 +271,7 @@ It is built with plain `make`, with no CMake.
     the octave) or by clicking the on-screen keyboard.
 * **Mixer out per channel.** Each channel renders on its own TinySoundFont instance (they share
   the sample data) and goes through its own strip: fader, pan, mute, solo and a stereo post-fader
-  meter. The strips feed the master bus, which goes to ALSA.
+  meter. Middle-click a channel's name in the Mixer to open its Instrument window. The strips feed the master bus, which goes to ALSA.
 * **Send buses.** The ☰ menu of the Mixer: **Create Send Bus** (up to 4) / **Remove Send Bus**
   (the last one). A bus strip sits on the right next to the master, with pan, mute, fader and its
   own effect chain (click its name to select it, double-click for the Effects window): e.g. one

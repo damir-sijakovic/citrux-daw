@@ -213,6 +213,21 @@ public:
         k3_ = 1.4f * -k2_;
         const float gain = rate < 88200.f ? 1.4f : 2.f;
         g3_ = std::pow(10.f, gain * 3.f / 20.f) * -k1_;
+        // QDelay's stage has a small-signal gain of up to ~2 (+ its resonance): inside a feedback
+        // loop that makes the repeats self-sustain. Measure the quiet response once (20 Hz-20 kHz)
+        // and scale it to a peak of 1: Saturation adds dirt, never loop gain.
+        float peak = 0;
+        for (float hz = 20; hz < std::min(20000.f, rate * .45f); hz *= 1.25f) {
+            clear();
+            const int n = int(rate * std::max(.05f, 8.f / hz)), skip = n / 2;
+            float mx = 0;
+            for (int i = 0; i < n; ++i) {
+                const float y = process(0, 1e-4f * std::sin(6.2831853f * hz * float(i) / rate));
+                if (i >= skip) mx = std::max(mx, std::fabs(y));
+            }
+            peak = std::max(peak, mx / 1e-4f);
+        }
+        trimGain_ /= std::max(peak, 1e-3f);
         clear();
     }
     void clear() { for (auto& c : ch_) c = {}; }
@@ -265,7 +280,7 @@ public:
             {"Mode", K::Choice, 0, 2, 0, "", {"Normal", "Ping-pong", "Reverse"}},
             {"Time", K::Log, 20, 2000, 380, "ms", {}, kSync},
             {"Sync", K::Choice, 0, 8, 0, "", {"Off", "1/16", "1/8 T", "1/8", "1/8 D", "1/4", "1/4 D", "1/2", "1 bar"}},
-            {"Feedback", K::Linear, 0, 100, 40, "%"},
+            {"Feedback", K::Linear, 0, 110, 40, "%"}, // over 100 %: the repeats grow into oscillation (held by the loop clamp)
             {"Mix", K::Linear, 0, 100, 30, "%"},
             {"Low cut", K::Log, 20, 1000, 100, "Hz"},
             {"High cut", K::Log, 1000, 20000, 5000, "Hz"},
@@ -318,7 +333,7 @@ public:
             {"Ambient wash", {{kTime, 700}, {kFeedback, 75}, {kMix, 40}, {kHighCut, 3000}, {kModDepth, 40}, {kModRate, .3f}, {kTape, 15}, {kDuck, 50}}},
             {"Ducked lead", {{kSync, 5}, {kFeedback, 40}, {kMix, 40}, {kDuck, 80}}},
             {"Lo-fi dub", {{kMode, PingPong}, {kSync, 6}, {kFeedback, 65}, {kMix, 40}, {kLowCut, 300}, {kHighCut, 1800}, {kSaturation, 50}, {kTape, 40}}},
-            {"Runaway oscillation", {{kTime, 260}, {kFeedback, 98}, {kMix, 40}, {kHighCut, 3000}, {kSaturation, 60}}},
+            {"Runaway oscillation", {{kTime, 260}, {kFeedback, 105}, {kMix, 40}, {kHighCut, 3000}, {kSaturation, 60}}},
         };
         return pr;
     }
@@ -340,7 +355,7 @@ public:
         const float dryMix = mix <= .5f ? 1.f : 1.f - (mix - .5f) * 2.f, wetMix = mix <= .5f ? mix * 2.f : 1.f; // QDelay's mix law
         const float level = std::pow(10.f, Get(kLevel) / 20.f);
         const float sat = Get(kSaturation) / 100.f;
-        const float satDry = std::cos(sat * 1.5707963f), satWet = std::sin(sat * 1.5707963f);
+        const float satDry = 1.f - sat, satWet = sat; // linear blend: the clean and saturated repeats never add above 1
         const float duck = Get(kDuck) / 100.f;
         const float tapeAmt = Get(kTape) / 100.f;
         for (int c = 0; c < 2; ++c) {

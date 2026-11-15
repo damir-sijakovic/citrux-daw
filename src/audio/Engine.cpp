@@ -727,6 +727,17 @@ void Engine::Controller(int ch, int cc, int value) { if (validCh(ch)) push({Ev::
 void Engine::PitchBend(int ch, int value14) { if (validCh(ch)) push({Ev::Bend, uint8_t(ch), std::clamp(value14, 0, 16383), 0, 0}); }
 void Engine::AllNotesOff() { push({Ev::Panic, 0, 0, 0, 0}); }
 
+void Engine::Panic()
+{
+    AllNotesOff();
+    // Prepare() resets an effect's state (it may allocate: done here on the UI thread, with the
+    // audio thread held off by the lock for that moment)
+    std::lock_guard<std::mutex> lock(synthMutex_);
+    for (auto& chain : fx_)
+        for (auto& fx : chain)
+            if (!fx->IsNoteFx()) fx->Prepare(sampleRate_);
+}
+
 void Engine::SetProgram(int ch, int bank, int program)
 {
     if (!validCh(ch)) return;

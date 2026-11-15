@@ -350,7 +350,18 @@ void MixerView::ProcessDefaultAction(Rml::Event& e)
     NvgView::ProcessDefaultAction(e);
     switch (e.GetId()) {
     case Rml::EventId::Mousedown: {
-        if (e.GetParameter<int>("button", 0) != 0) break;
+        const int button = e.GetParameter<int>("button", 0);
+        if (button == 2) { // middle click on a channel's name: its Instrument window
+            const Rml::Vector2f p = LocalMouse(e);
+            const int i = hitStrip(p);
+            if (i >= 0 && i < kChannels && layout(i).head.hit(p)) {
+                State().selectChannel(i);
+                State().openInstrument = true;
+                MarkDirty();
+            }
+            break;
+        }
+        if (button != 0) break;
         const Rml::Vector2f p = LocalMouse(e);
         const int i = hitStrip(p);
         if (i < 0) break;
