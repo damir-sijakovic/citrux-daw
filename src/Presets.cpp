@@ -152,6 +152,7 @@ void startSynth(int ch, const std::string& kind)
     if (kind == "hexwave") eng.SetHexSynth(ch);
     else if (kind == "wavetable") MakeWavetableSynth(ch);
     else if (kind == "fm") eng.SetDexed(ch);
+    else if (kind == "mono") eng.SetMonoSynth(ch);
 }
 
 } // namespace
@@ -164,6 +165,7 @@ std::string InstrumentKind(int ch)
     if (eng.IsHexSynth(ch)) return "hexwave";
     if (eng.IsWavetable(ch)) return "wavetable";
     if (eng.IsDexed(ch)) return "fm";
+    if (eng.IsMono(ch)) return "mono";
     return {};
 }
 
@@ -182,7 +184,9 @@ bool SaveInstrumentPreset(int ch, const std::string& path, std::string& error)
     const std::string kind = InstrumentKind(ch);
     std::ostringstream o;
     o << "kind=" << kind << "\n";
-    if (kind == "hexwave") {
+    if (kind == "mono") {
+        o << paramLines(MonoParams::Params(), [&](int i) { return eng.mono[ch].Get(i); });
+    } else if (kind == "hexwave") {
         o << paramLines(HexParams::Params(), [&](int i) { return eng.hex[ch].Get(i); });
     } else if (kind == "wavetable") {
         o << "a=" << eng.wt[ch].table[0] << "\nb=" << eng.wt[ch].table[1] << "\n";
@@ -194,7 +198,7 @@ bool SaveInstrumentPreset(int ch, const std::string& path, std::string& error)
         for (uint8_t b : d.voice) { std::snprintf(hx, sizeof hx, "%02x", b); o << hx; }
         o << "\n" << paramLines(DexedParams::Params(), [&](int i) { return d.Get(i); });
     } else {
-        error = "only HexWave, FM and wavetable channels have presets";
+        error = "only HexWave, FM, wavetable and Mono channels have presets";
         return false;
     }
     return writeFile(path, o.str(), error);
@@ -206,7 +210,11 @@ bool LoadInstrumentPreset(int ch, const std::string& path, std::string& error)
     if (!readFile(path, v, error)) return false;
     Engine& eng = Audio();
     const std::string kind = v["kind"];
-    if (kind == "hexwave") {
+    if (kind == "mono") {
+        MonoParams& m = eng.mono[ch];
+        m.Reset();
+        applyParams(MonoParams::Params(), v, [&](int i, float x) { m.Set(i, x); });
+    } else if (kind == "hexwave") {
         HexParams& h = eng.hex[ch];
         h.Reset();
         applyParams(HexParams::Params(), v, [&](int i, float x) { if (i != HexParams::kWave) h.Set(i, x); });
@@ -240,7 +248,16 @@ void RandomizeInstrument(int ch)
 {
     Engine& eng = Audio();
     const std::string kind = InstrumentKind(ch);
-    if (kind == "hexwave") {
+    if (kind == "mono") { // a bass that stays a bass: no wild pitch, the sub and filter in useful ranges
+        MonoParams& m = eng.mono[ch];
+        const auto& ps = MonoParams::Params();
+        for (int i = 0; i < MonoParams::kCount; ++i)
+            if (i != MonoParams::kPitch && i != MonoParams::kGain && !keepOnRandom(ps[size_t(i)])) m.Set(i, randomValue(ps[size_t(i)]));
+        m.Set(MonoParams::kLfoPitch, rnd() < .8f ? 0.f : rnd(0, 15));
+        m.Set(MonoParams::kCutoff, ParamFromNorm(ps[MonoParams::kCutoff], rnd(.2f, .7f)));
+        m.Set(MonoParams::kAttack, ParamFromNorm(ps[MonoParams::kAttack], rnd(0, .3f)));
+        m.Set(MonoParams::kDrive, rnd() < .5f ? 0.f : rnd(0, 60));
+    } else if (kind == "hexwave") {
         HexParams& h = eng.hex[ch];
         const auto& ps = HexParams::Params();
         for (int i = 0; i < HexParams::kCount; ++i)
@@ -278,7 +295,8 @@ void ResetInstrument(int ch)
 {
     Engine& eng = Audio();
     const std::string kind = InstrumentKind(ch);
-    if (kind == "hexwave") eng.hex[ch].Reset();
+    if (kind == "mono") eng.mono[ch].Reset();
+    else if (kind == "hexwave") eng.hex[ch].Reset();
     else if (kind == "wavetable") { eng.wt[ch].Reset(); MakeWavetableSynth(ch); }
     else if (kind == "fm") { eng.dexed[ch].Reset(); eng.SendDexedVoice(ch); }
     State().touch();

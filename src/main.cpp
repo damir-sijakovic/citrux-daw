@@ -29,6 +29,7 @@
 #include "ui/InstrumentPanel.h"
 #include "ui/QuantizePanel.h"
 #include "ui/SampleView.h"
+#include "ui/SlicerView.h"
 #include "ui/IconView.h"
 #include "ui/KeyboardView.h"
 #include "ui/MixerView.h"
@@ -189,7 +190,7 @@ void setupCallbacks(GLFWwindow* w)
             std::string p = paths[i], ext = std::filesystem::path(p).extension().string();
             for (char& c : ext) c = char(std::tolower(static_cast<unsigned char>(c)));
             if (ext == ".sf2") { daw::State().pendingSf = p; break; }
-            if (ext == ".wav") { daw::UseChannel(daw::State().channel); daw::AssignSample(daw::State().channel, p); break; }
+            if (ext == ".wav" || ext == ".flac") { daw::UseChannel(daw::State().channel); daw::AssignSample(daw::State().channel, p); break; }
         }
     });
     glfwSetWindowCloseCallback(w, [](GLFWwindow* win) { // ask first ("save changes?")
@@ -305,6 +306,7 @@ int main(int argc, char** argv)
     Rml::ElementInstancerGeneric<daw::AnalyzerView> analyzerInstancer;
     Rml::ElementInstancerGeneric<daw::ScopeView> scopeInstancer;
     Rml::ElementInstancerGeneric<daw::SampleView> sampleInstancer;
+    Rml::ElementInstancerGeneric<daw::SlicerView> slicerInstancer;
     Rml::ElementInstancerGeneric<daw::StereoView> stereoInstancer;
     Rml::ElementInstancerGeneric<daw::BandsView> bandsInstancer;
     Rml::ElementInstancerGeneric<daw::GeqView> geqInstancer;
@@ -321,6 +323,7 @@ int main(int argc, char** argv)
     Rml::Factory::RegisterElementInstancer("fxanalyzer", &analyzerInstancer);
     Rml::Factory::RegisterElementInstancer("fxscope", &scopeInstancer);
     Rml::Factory::RegisterElementInstancer("samplewave", &sampleInstancer);
+    Rml::Factory::RegisterElementInstancer("slicerview", &slicerInstancer);
     Rml::Factory::RegisterElementInstancer("fxstereo", &stereoInstancer);
     Rml::Factory::RegisterElementInstancer("fxbands", &bandsInstancer);
     Rml::Factory::RegisterElementInstancer("fxgeq", &geqInstancer);

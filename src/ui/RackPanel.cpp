@@ -30,7 +30,7 @@ bool isWav(const std::filesystem::path& p)
 {
     std::string e = p.extension().string();
     for (char& c : e) c = char(std::tolower(static_cast<unsigned char>(c)));
-    return e == ".wav";
+    return e == ".wav" || e == ".flac";
 }
 } // namespace
 
@@ -97,6 +97,8 @@ void RackPanel::Update(double dt)
         else if (eng.IsDexed(c)) std::snprintf(b, sizeof b, "FM");
         else if (eng.IsHexSynth(c)) std::snprintf(b, sizeof b, "HEXWAVE");
         else if (eng.IsWavetable(c)) std::snprintf(b, sizeof b, "WAVETBL");
+        else if (eng.IsMono(c)) std::snprintf(b, sizeof b, "MONO");
+        else if (eng.IsSlicer(c)) std::snprintf(b, sizeof b, "SLICER");
         else std::snprintf(b, sizeof b, "%03d:%03d", bank, prog);
         if (r.bp_ != b) { r.bp_ = b; r.bp->SetInnerRML(b); }
         const float db = GainToDb(eng.strip[c].gain.load());
@@ -135,7 +137,7 @@ void RackPanel::StepProgram(int ch, int delta)
 {
     Engine& eng = Audio();
     if (eng.IsSampler(ch)) { StepSample(ch, delta); return; }
-    if (eng.IsHexSynth(ch) || eng.IsWavetable(ch) || eng.IsDexed(ch)) return;
+    if (eng.IsSynth(ch)) return;
     const auto& ps = eng.Presets(ch);
     if (ps.empty()) return;
     const int bank = eng.ChannelBank(ch), prog = eng.ChannelProgram(ch);
@@ -152,9 +154,10 @@ void RackPanel::ProcessEvent(Rml::Event& e)
     if (e.GetId() == Rml::EventId::Change) {
         if (t->GetId() == "rack-add") {
             const std::string v = e.GetParameter<Rml::String>("value", "");
-            if (v == "sf" || v == "sample" || v == "hexwave" || v == "fm" || v == "wavetable") {
+            if (v == "sf" || v == "sample" || v == "hexwave" || v == "fm" || v == "wavetable" || v == "mono" || v == "slicer") {
                 AddInstrument(v == "sample" ? Instrument::Sample : v == "hexwave" ? Instrument::HexWave : v == "fm" ? Instrument::Dexed
-                              : v == "wavetable" ? Instrument::Wavetable : Instrument::SoundFont);
+                              : v == "wavetable" ? Instrument::Wavetable : v == "mono" ? Instrument::Mono
+                              : v == "slicer" ? Instrument::Slicer : Instrument::SoundFont);
                 resetAdd_ = true; // back to the "Add instrument..." label next frame (not from inside its own change event)
             }
         }

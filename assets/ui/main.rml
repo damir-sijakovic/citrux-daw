@@ -171,6 +171,8 @@
 						<option value="sample">Sample</option>
 						<option value="hexwave">HexWave</option>
 						<option value="wavetable">Wavetable</option>
+						<option value="mono">Mono (bass synth)</option>
+						<option value="slicer">Slicer (beat slicer)</option>
 						<option value="fm">FM (Dexed)</option>
 					</select>
 				</div>
@@ -256,7 +258,8 @@
 					<div id="sf-params" class="hexbody"></div>
 				</div>
 				<div id="inst-dexed" class="instbody hexbody">
-					<div class="irow2"><span class="label">DX7</span><select id="dexed-bank"></select><select id="dexed-voice"></select></div>
+					<div class="irow2"><span class="label">DX7</span><select id="dexed-bank"></select><select id="dexed-voice"></select>
+						<div class="btn" act="dxrandom" title="A random DX7 voice (usable ranges; your engine, volume and bend range stay)">Random</div></div>
 					<div class="screen dexedinfo" id="dexed-info"></div>
 					<div class="irow2" id="dexed-ops"></div>
 					<div id="dexed-params"></div>
@@ -272,6 +275,25 @@
 					<div id="wt-mod"></div>
 					<div class="fmhead">Filter and amp</div>
 					<div id="wt-amp"></div>
+				</div>
+				<div id="inst-slicer" class="instbody hexbody">
+					<div class="irow2"><span class="label">Loop</span><div class="screen ival" id="slc-name">-</div><div class="btn" act="inst:choose" title="Choose a WAV loop (or click one in the browser's Samples tab)">Choose...</div></div>
+					<slicerview id="slc-view"/>
+					<div class="irow2"><div class="btn" id="slc-rev" act="slc:rev" title="Play the selected slice backwards">Reverse slice</div><div class="grow"/>
+						<div class="btn" act="slc:dump" title="Write the slices into the channel's pattern at their places in the loop">Dump to piano roll</div></div>
+					<div id="slicer-params"></div>
+				</div>
+				<div id="inst-mono" class="instbody hexbody">
+					<div class="fmhead">Oscillator</div>
+					<div id="mono-osc"></div>
+					<div class="fmhead">Porta</div>
+					<div id="mono-porta"></div>
+					<div class="fmhead">Amp</div>
+					<div id="mono-amp"></div>
+					<div class="fmhead">Filter</div>
+					<div id="mono-flt"></div>
+					<div class="fmhead">FX</div>
+					<div id="mono-fx"></div>
 				</div>
 				<div id="inst-hex" class="instbody hexbody">
 					<hexwaveview id="inst-hexwave"/>

@@ -14,7 +14,7 @@ class Effect;
 struct Song;
 
 std::string PresetRoot();                         // <root>/resources/presets
-std::string InstrumentKind(int ch);               // "hexwave", "fm", "wavetable", or "" (no synth)
+std::string InstrumentKind(int ch);               // "hexwave", "fm", "wavetable", "mono", or "" (no synth)
 std::string InstrumentPresetDir(const std::string& kind);
 std::string EffectPresetDir(const Effect& fx);
 

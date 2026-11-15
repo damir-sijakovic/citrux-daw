@@ -24,6 +24,8 @@ private:
     void refreshHex(bool sliders); // HexWave rows of the selected channel
     void refreshWt(bool sliders);  // wavetable synth rows of the selected channel
     void refreshDexed(bool sliders);
+    void refreshMono(bool sliders);
+    void refreshSlicer(bool sliders);
     void fillDexedVoices(int bank);
     void syncRow(const ParamInfo& p, const std::string& prefix, int i, float v, std::string& shown, bool sliders);
 
@@ -45,6 +47,9 @@ private:
     std::vector<std::string> dexedShown_;
     std::string dexedInfoShown_, dexedVoiceShown_ = "\x01";
     int dexedChannel_ = -1, dexedBank_ = 0;
+    std::vector<std::string> monoShown_, slicerShown_;
+    int slicerChannel_ = -1;
+    int monoChannel_ = -1;
 };
 
 } // namespace daw

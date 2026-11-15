@@ -132,6 +132,27 @@ void InstrumentPanel::Attach(Rml::ElementDocument* doc)
     if (Rml::Element* box = doc->GetElementById("dexed-params")) box->SetInnerRML(dr);
     dexedShown_.assign(DexedParams::Params().size(), std::string("\x01"));
 
+    // Mono: rows by section
+    {
+        const auto& mps = MonoParams::Params();
+        std::string ms[5];
+        for (int i = 0; i < MonoParams::kCount; ++i)
+            ms[i < MonoParams::kFirstPorta ? 0 : i < MonoParams::kFirstAmp ? 1 : i < MonoParams::kFirstFilter ? 2 : i < MonoParams::kFirstFx ? 3 : 4] +=
+                paramRow(mps[size_t(i)], "mnp", i);
+        const char* mbox[5] = {"mono-osc", "mono-porta", "mono-amp", "mono-flt", "mono-fx"};
+        for (int k = 0; k < 5; ++k)
+            if (Rml::Element* e = doc->GetElementById(mbox[k])) e->SetInnerRML(ms[k]);
+        monoShown_.assign(size_t(MonoParams::kCount), std::string("\x01"));
+    }
+
+    // Slicer rows
+    {
+        std::string sr;
+        for (int i = 0; i < SlicerParams::kCount; ++i) sr += paramRow(SlicerParams::Params()[size_t(i)], "slp", i);
+        if (Rml::Element* e = doc->GetElementById("slicer-params")) e->SetInnerRML(sr);
+        slicerShown_.assign(size_t(SlicerParams::kCount), std::string("\x01"));
+    }
+
     // SoundFont: the file drop-down (resources/soundfonts, then "Choose...") and the envelope rows
     std::error_code ec;
     for (auto it = std::filesystem::recursive_directory_iterator(std::filesystem::path(State().root) / "resources" / "soundfonts", ec);
@@ -264,6 +285,41 @@ void InstrumentPanel::syncRow(const ParamInfo& p, const std::string& prefix, int
         }
 }
 
+void InstrumentPanel::refreshMono(bool sliders)
+{
+    const MonoParams& m = Audio().mono[State().channel];
+    syncing_ = true;
+    const auto& ps = MonoParams::Params();
+    for (int i = 0; i < MonoParams::kCount; ++i) {
+        syncRow(ps[size_t(i)], "mnp", i, m.Get(i), monoShown_[size_t(i)], sliders);
+        if (ps[size_t(i)].disabledBy >= 0) // free-running LFO rate: greyed while synced to the tempo
+            if (Rml::Element* e = doc_->GetElementById("mnps" + std::to_string(i)))
+                if (Rml::Element* row = e->GetParentNode()) row->SetClass("dis", m.Get(ps[size_t(i)].disabledBy) != 0);
+    }
+    syncing_ = false;
+}
+
+void InstrumentPanel::refreshSlicer(bool sliders)
+{
+    Engine& eng = Audio();
+    const int ch = State().channel;
+    syncing_ = true;
+    const auto& ps = SlicerParams::Params();
+    for (int i = 0; i < SlicerParams::kCount; ++i) {
+        syncRow(ps[size_t(i)], "slp", i, eng.slicer[ch].Get(i), slicerShown_[size_t(i)], sliders);
+        if (i == SlicerParams::kSensitivity) // only for transient slicing
+            if (Rml::Element* e = doc_->GetElementById("slps" + std::to_string(i)))
+                if (Rml::Element* row = e->GetParentNode()) row->SetClass("dis", eng.slicer[ch].Get(SlicerParams::kSliceMode) != 0);
+    }
+    auto set = eng.Slices(ch);
+    const std::string name = set && set->sample ? set->sample->name + "   " + std::to_string(set->starts.size()) + " slices" : std::string("no loop");
+    if (Rml::Element* e = doc_->GetElementById("slc-name"))
+        if (e->GetInnerRML() != name) e->SetInnerRML(name);
+    const bool rev = set && State().slicerSel >= 0 && State().slicerSel < int(set->reverse.size()) && set->reverse[size_t(State().slicerSel)];
+    if (Rml::Element* b = doc_->GetElementById("slc-rev")) b->SetClass("on", rev);
+    syncing_ = false;
+}
+
 void InstrumentPanel::refreshWt(bool sliders)
 {
     const WtParams& w = Audio().wt[State().channel];
@@ -361,7 +417,7 @@ void InstrumentPanel::Update()
             if (Rml::Element* m = doc_->GetElementById("instmenu")) m->SetClass("open", false);
         }
     }
-    const bool sfOn = eng.HasSoundFont(ch) && !eng.IsSampler(ch) && !eng.IsHexSynth(ch) && !eng.IsWavetable(ch) && !eng.IsDexed(ch);
+    const bool sfOn = eng.HasSoundFont(ch) && !eng.IsSampler(ch) && !eng.IsSynth(ch);
     { // the preset list is the channel's SoundFont's
         const std::string key = std::to_string(ch) + "|" + eng.ChannelSoundFont(ch) + "|" + std::to_string(st.sfRevision);
         if (key != presetsFor_) { presetsFor_ = key; fillPresets(ch); }
@@ -370,7 +426,12 @@ void InstrumentPanel::Update()
     sfChannel_ = sfOn ? ch : -1;
     lastSfRev_ = st.sfRevision;
 
-    const bool smp = eng.IsSampler(ch), hx = eng.IsHexSynth(ch), wtOn = eng.IsWavetable(ch), dxOn = eng.IsDexed(ch);
+    const bool smp = eng.IsSampler(ch), hx = eng.IsHexSynth(ch), wtOn = eng.IsWavetable(ch), dxOn = eng.IsDexed(ch), mnOn = eng.IsMono(ch);
+    if (mnOn) refreshMono(ch != monoChannel_);
+    monoChannel_ = mnOn ? ch : -1;
+    const bool slOn = eng.IsSlicer(ch);
+    if (slOn) refreshSlicer(ch != slicerChannel_);
+    slicerChannel_ = slOn ? ch : -1;
     if (dxOn) refreshDexed(ch != dexedChannel_);
     dexedChannel_ = dxOn ? ch : -1;
     if (wtOn) refreshWt(ch != wtChannel_);
@@ -394,6 +455,8 @@ void InstrumentPanel::Update()
         show("inst-wt", wtOn);
         show("inst-smp", smp);
         show("inst-hex", hx);
+        show("inst-mono", mnOn);
+        show("inst-slicer", eng.IsSlicer(ch));
         if (sample) {
             std::snprintf(b, sizeof b, "%s   %.2f s  %s  %d kHz", sample->name.c_str(), sample->Seconds(), sample->channels == 2 ? "stereo" : "mono",
                           (sample->rate + 500) / 1000);
@@ -447,7 +510,7 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
         }
         return;
     }
-    const bool sfOn = eng.HasSoundFont(ch) && !eng.IsSampler(ch) && !eng.IsHexSynth(ch) && !eng.IsWavetable(ch) && !eng.IsDexed(ch);
+    const bool sfOn = eng.HasSoundFont(ch) && !eng.IsSampler(ch) && !eng.IsSynth(ch);
     if (sfOn && e.GetId() == Rml::EventId::Change && t->HasAttribute("sfp")) {
         if (syncing_) return;
         const int i = t->GetAttribute<int>("sfp", -1);
@@ -547,6 +610,107 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
         refreshDexed(true);
         e.StopPropagation();
         return;
+    }
+    if (eng.IsSlicer(ch)) { // Slicer rows
+        auto reslices = [](int i) { return i == SlicerParams::kSliceMode || i == SlicerParams::kSensitivity || i == SlicerParams::kBeats; };
+        if (e.GetId() == Rml::EventId::Change && t->HasAttribute("slp")) {
+            if (syncing_) return;
+            const int i = t->GetAttribute<int>("slp", -1);
+            if (i < 0 || i >= SlicerParams::kCount) return;
+            const ParamInfo& p = SlicerParams::Params()[size_t(i)];
+            const float raw = float(std::atof(e.GetParameter<Rml::String>("value", "0").c_str()));
+            eng.slicer[ch].Set(i, p.kind == ParamInfo::Kind::Choice ? raw : ParamFromNorm(p, raw));
+            if (reslices(i)) Reslice(ch);
+            refreshSlicer(false);
+            return;
+        }
+        if (e.GetId() == Rml::EventId::Dblclick) {
+            Rml::Element* d = t;
+            while (d && !d->HasAttribute("slpdef")) d = d->GetParentNode();
+            if (d) {
+                const int i = d->GetAttribute<int>("slpdef", -1);
+                if (i >= 0 && i < SlicerParams::kCount) { eng.slicer[ch].Set(i, SlicerParams::Params()[size_t(i)].def); if (reslices(i)) Reslice(ch); }
+                refreshSlicer(true);
+                return;
+            }
+        }
+        if (e.GetId() == Rml::EventId::Mousescroll) {
+            Rml::Element* s = t;
+            while (s && !s->HasAttribute("slp")) s = s->GetParentNode();
+            if (s) {
+                const int i = s->GetAttribute<int>("slp", -1);
+                if (i < 0 || i >= SlicerParams::kCount) return;
+                const ParamInfo& p = SlicerParams::Params()[size_t(i)];
+                const int dir = e.GetParameter<float>("wheel_delta_y", 0.f) < 0 ? 1 : -1;
+                if (p.kind == ParamInfo::Kind::Choice) eng.slicer[ch].Set(i, eng.slicer[ch].Get(i) + float(dir));
+                else eng.slicer[ch].Set(i, ParamFromNorm(p, ParamToNorm(p, eng.slicer[ch].Get(i)) + dir * (e.GetParameter<int>("shift_key", 0) ? .002f : .01f)));
+                if (reslices(i)) Reslice(ch);
+                refreshSlicer(true);
+                e.StopPropagation();
+                return;
+            }
+        }
+        if (e.GetId() == Rml::EventId::Click) {
+            if (Rml::Element* g = [&] { Rml::Element* x = t; while (x && !x->HasAttribute("slptog")) x = x->GetParentNode(); return x; }()) {
+                const int i = g->GetAttribute<int>("slptog", -1);
+                if (i >= 0 && i < SlicerParams::kCount) eng.slicer[ch].Set(i, eng.slicer[ch].Get(i) >= .5f ? 0.f : 1.f);
+                refreshSlicer(true);
+                return;
+            }
+            Rml::Element* a = t;
+            while (a && !a->HasAttribute("act")) a = a->GetParentNode();
+            const std::string act = a ? a->GetAttribute<Rml::String>("act", "") : "";
+            if (act == "slc:rev") { ToggleSliceReverse(ch, st.slicerSel); refreshSlicer(false); return; }
+            if (act == "slc:dump") {
+                const int n = DumpSlices(ch);
+                if (n) { st.notify("DUMPED " + std::to_string(n) + " SLICES"); st.openPianoRoll = true; }
+                return;
+            }
+        }
+    }
+    if (eng.IsMono(ch)) { // Mono rows
+        if (e.GetId() == Rml::EventId::Change && t->HasAttribute("mnp")) {
+            if (syncing_) return;
+            const int i = t->GetAttribute<int>("mnp", -1);
+            if (i < 0 || i >= MonoParams::kCount) return;
+            const ParamInfo& p = MonoParams::Params()[size_t(i)];
+            const float raw = float(std::atof(e.GetParameter<Rml::String>("value", "0").c_str()));
+            eng.mono[ch].Set(i, p.kind == ParamInfo::Kind::Choice ? raw : ParamFromNorm(p, raw));
+            refreshMono(false);
+            return;
+        }
+        if (e.GetId() == Rml::EventId::Dblclick) {
+            Rml::Element* d = t;
+            while (d && !d->HasAttribute("mnpdef")) d = d->GetParentNode();
+            if (d) {
+                const int i = d->GetAttribute<int>("mnpdef", -1);
+                if (i >= 0 && i < MonoParams::kCount) eng.mono[ch].Set(i, MonoParams::Params()[size_t(i)].def);
+                refreshMono(true);
+                return;
+            }
+        }
+        if (e.GetId() == Rml::EventId::Mousescroll) {
+            Rml::Element* s = t;
+            while (s && !s->HasAttribute("mnp")) s = s->GetParentNode();
+            if (s) {
+                const int i = s->GetAttribute<int>("mnp", -1);
+                if (i < 0 || i >= MonoParams::kCount) return;
+                const ParamInfo& p = MonoParams::Params()[size_t(i)];
+                const int dir = e.GetParameter<float>("wheel_delta_y", 0.f) < 0 ? 1 : -1;
+                if (p.kind == ParamInfo::Kind::Choice) eng.mono[ch].Set(i, eng.mono[ch].Get(i) + float(dir));
+                else eng.mono[ch].Set(i, ParamFromNorm(p, ParamToNorm(p, eng.mono[ch].Get(i)) + dir * (e.GetParameter<int>("shift_key", 0) ? .002f : .01f)));
+                refreshMono(true);
+                e.StopPropagation();
+                return;
+            }
+        }
+        if (e.GetId() == Rml::EventId::Click)
+            if (Rml::Element* g = [&] { Rml::Element* x = t; while (x && !x->HasAttribute("mnptog")) x = x->GetParentNode(); return x; }()) {
+                const int i = g->GetAttribute<int>("mnptog", -1);
+                if (i >= 0 && i < MonoParams::kCount) eng.mono[ch].Set(i, eng.mono[ch].Get(i) >= .5f ? 0.f : 1.f);
+                refreshMono(true);
+                return;
+            }
     }
     if (e.GetId() == Rml::EventId::Change && (t->GetId() == "wt-table-a" || t->GetId() == "wt-table-b")) {
         if (syncing_ || !eng.IsWavetable(ch)) return;
@@ -671,6 +835,13 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
     const std::string act = a->GetAttribute<Rml::String>("act", "");
     const size_t colon = act.find(':');
     const std::string verb = act.substr(0, colon), rest = colon == std::string::npos ? "" : act.substr(colon + 1);
+    if (verb == "dxrandom") { // a random DX7 voice (same as the presets menu's Randomize)
+        if (!eng.IsDexed(ch)) return;
+        RandomizeInstrument(ch);
+        dexedChannel_ = -1; // rows and the voice info from the new values
+        dexedVoiceShown_ = "\x01";
+        return;
+    }
     if (verb == "dxop") { // operator on / off (bit 5 - k = operator k+1)
         if (!eng.IsDexed(ch)) return;
         const int op = std::clamp(std::atoi(rest.c_str()), 0, 5);

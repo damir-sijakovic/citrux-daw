@@ -505,7 +505,7 @@ void WindowManager::Update(double dt)
         st.chooseSample = false;
         std::string start = State().root + "/resources/samples/";
         if (auto s = eng.ChannelSample(st.channel)) start = s->path;
-        fileDialog("sample", "--title='Choose a sample' --file-filter='WAV (*.wav) | *.wav *.WAV' --file-filter='All files | *' --filename=" + shq(start));
+        fileDialog("sample", "--title='Choose a sample' --file-filter='Audio (*.wav, *.flac) | *.wav *.WAV *.flac *.FLAC' --file-filter='All files | *' --filename=" + shq(start));
     }
     syncSelects();
 

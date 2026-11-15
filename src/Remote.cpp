@@ -351,7 +351,7 @@ std::string channelJson(int c)
 {
     Engine& eng = Audio();
     std::string name = eng.ChannelName(c); // a SoundFont program change is applied by the audio thread: name the requested one
-    if (const Preset* p = eng.FindPreset(c, eng.RequestedBank(c), eng.RequestedProgram(c)); p && !eng.IsSampler(c) && !eng.IsHexSynth(c) && !eng.IsWavetable(c) && !eng.IsDexed(c))
+    if (const Preset* p = eng.FindPreset(c, eng.RequestedBank(c), eng.RequestedProgram(c)); p && !eng.IsSampler(c) && !eng.IsSynth(c))
         name = p->name;
     std::string o = "{\"channel\":" + std::to_string(c + 1) + ",\"name\":" + q(name);
     if (eng.IsDexed(c)) {
@@ -368,6 +368,18 @@ std::string channelJson(int c)
         o += ",\"type\":\"wavetable\",\"a\":" + q(tname(w.table[0])) + ",\"b\":" + q(tname(w.table[1])) + ",\"params\":{";
         const auto& ps = WtParams::Params();
         for (size_t k = 0; k < ps.size(); ++k) o += std::string(k ? "," : "") + q(squash(ps[k].name)) + ":" + q(FormatParam(ps[k], w.Get(int(k))));
+        o += "}";
+    } else if (eng.IsSlicer(c)) {
+        auto sl = eng.Slices(c);
+        o += ",\"type\":\"slicer\",\"loop\":" + q(sl && sl->sample ? sl->sample->path : std::string()) + ",\"slices\":" +
+             std::to_string(sl ? sl->starts.size() : 0) + ",\"loop_bpm\":" + num(sl ? std::round(sl->Bpm() * 10) / 10 : 0) + ",\"params\":{";
+        const auto& ps = SlicerParams::Params();
+        for (size_t k = 0; k < ps.size(); ++k) o += std::string(k ? "," : "") + q(squash(ps[k].name)) + ":" + q(FormatParam(ps[k], eng.slicer[c].Get(int(k))));
+        o += "}";
+    } else if (eng.IsMono(c)) {
+        o += ",\"type\":\"mono\",\"params\":{";
+        const auto& ps = MonoParams::Params();
+        for (size_t k = 0; k < ps.size(); ++k) o += std::string(k ? "," : "") + q(squash(ps[k].name)) + ":" + q(FormatParam(ps[k], eng.mono[c].Get(int(k))));
         o += "}";
     } else if (eng.IsHexSynth(c)) {
         o += ",\"type\":\"hexwave\",\"params\":{";
@@ -551,7 +563,8 @@ std::string RemoteServer::handle(const std::string& line)
             std::error_code ec;
             const fs::path dir = fs::path(st.root) / "resources" / "samples";
             for (auto it = fs::recursive_directory_iterator(dir, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec))
-                if (it->is_regular_file(ec) && lower(it->path().extension().string()) == ".wav") files.push_back(it->path().string());
+                if (it->is_regular_file(ec) && (lower(it->path().extension().string()) == ".wav" || lower(it->path().extension().string()) == ".flac"))
+                    files.push_back(it->path().string());
             std::sort(files.begin(), files.end());
             std::string o = "{\"ok\":true,\"samples\":[";
             for (size_t i = 0; i < files.size(); ++i) o += (i ? "," : "") + q(files[i]);
@@ -598,9 +611,9 @@ std::string RemoteServer::handle(const std::string& line)
         }
         if (cmd == "channel_add") { // channel_add soundfont|sample|hexwave -> the new channel
             const std::string kind = lower(arg(t, 1, "soundfont, sample or hexwave"));
-            if (kind != "soundfont" && kind != "sample" && kind != "hexwave" && kind != "fm" && kind != "wavetable" && kind != "dexed")
-                fail("channel_add takes soundfont, sample, hexwave, fm (Dexed) or wavetable");
-            const int c = AddInstrument(kind == "sample" ? Instrument::Sample : kind == "hexwave" ? Instrument::HexWave
+            if (kind != "soundfont" && kind != "sample" && kind != "hexwave" && kind != "fm" && kind != "wavetable" && kind != "dexed" && kind != "mono" && kind != "slicer")
+                fail("channel_add takes soundfont, sample, hexwave, fm (Dexed), wavetable, mono or slicer");
+            const int c = AddInstrument(kind == "sample" ? Instrument::Sample : kind == "hexwave" ? Instrument::HexWave : kind == "mono" ? Instrument::Mono : kind == "slicer" ? Instrument::Slicer
                                         : kind == "wavetable" ? Instrument::Wavetable : kind == "dexed" || kind == "fm" ? Instrument::Dexed
                                         : Instrument::SoundFont);
             if (c < 0) fail("all " + std::to_string(kChannels) + " channels are in use");
@@ -739,6 +752,83 @@ std::string RemoteServer::handle(const std::string& line)
                     if (!AssignWavetable(c, o, ids[o], err)) fail(err);
                 }
             for (const auto& [i, v] : sets) eng.wt[c].Set(i, v);
+            st.touch();
+            return "{\"ok\":true," + channelJson(c).substr(1) + "}";
+        }
+        if (cmd == "slicer") { // slicer <ch> [path] [param=value ...]: the beat slicer (path: absolute or in resources/samples)
+            const int c = channelArg(arg(t, 1, "channel"), false);
+            if (!eng.IsSlicer(c)) { eng.slicer[c].Reset(); eng.SetSlicer(c); eng.SetSlices(c, nullptr); }
+            size_t from = 2;
+            if (t.size() > 2 && t[2].find('=') == std::string::npos) {
+                std::string path = t[2];
+                if (!std::filesystem::path(path).is_absolute()) {
+                    const std::string inSamples = st.root + "/resources/samples/" + path;
+                    path = std::filesystem::exists(inSamples) ? inSamples : st.root + "/" + path;
+                }
+                st.noticeTime = 0;
+                if (!LoadSlicerSample(c, path)) fail(st.notice.empty() ? "cannot load " + path : st.notice);
+                from = 3;
+            }
+            const auto& ps = SlicerParams::Params();
+            bool reslice = false;
+            for (const auto& [key, val] : options(t, from)) {
+                int idx = -1;
+                for (size_t k = 0; k < ps.size(); ++k)
+                    if (squash(ps[k].name) == key) idx = int(k);
+                if (idx < 0) {
+                    std::string names;
+                    for (const auto& p : ps) names += std::string(names.empty() ? "" : ", ") + squash(p.name);
+                    fail("Slicer has no parameter '" + key + "' (has: " + names + ")");
+                }
+                const ParamInfo& p = ps[size_t(idx)];
+                float v;
+                if (p.kind == ParamInfo::Kind::Choice) {
+                    v = -1;
+                    for (size_t k = 0; k < p.choices.size(); ++k)
+                        if (squash(p.choices[k]) == squash(val)) v = float(k);
+                    if (v < 0) v = float(toInt(val, p.name));
+                } else if (p.kind == ParamInfo::Kind::Toggle) v = toBool(val) ? 1.f : 0.f;
+                else v = float(toNum(val, p.name));
+                if (v < p.min || v > p.max) fail(std::string(p.name) + " must be " + num(p.min) + ".." + num(p.max));
+                eng.slicer[c].Set(idx, v);
+                reslice |= idx == SlicerParams::kSliceMode || idx == SlicerParams::kSensitivity || idx == SlicerParams::kBeats;
+            }
+            if (reslice) Reslice(c);
+            st.touch();
+            return "{\"ok\":true," + channelJson(c).substr(1) + "}";
+        }
+        if (cmd == "slicer_dump") { // slicer_dump <ch>: the slices into the channel's pattern
+            const int c = channelArg(arg(t, 1, "channel"), false);
+            if (!eng.IsSlicer(c)) fail("channel " + std::to_string(c + 1) + " is not a Slicer");
+            const int n = DumpSlices(c);
+            if (!n) fail("the Slicer has no loop");
+            return "{\"ok\":true,\"notes\":" + std::to_string(n) + ",\"pattern\":" + std::to_string(st.currentPattern) + "}";
+        }
+        if (cmd == "mono") { // mono <ch> [param=value ...]: the Mono bass synth
+            const int c = channelArg(arg(t, 1, "channel"), false);
+            if (!eng.IsMono(c)) { eng.mono[c].Reset(); eng.SetMonoSynth(c); }
+            const auto& ps = MonoParams::Params();
+            for (const auto& [key, val] : options(t, 2)) {
+                int idx = -1;
+                for (size_t k = 0; k < ps.size(); ++k)
+                    if (squash(ps[k].name) == key) idx = int(k);
+                if (idx < 0) {
+                    std::string names;
+                    for (const auto& p : ps) names += std::string(names.empty() ? "" : ", ") + squash(p.name);
+                    fail("Mono has no parameter '" + key + "' (has: " + names + ")");
+                }
+                const ParamInfo& p = ps[size_t(idx)];
+                float v;
+                if (p.kind == ParamInfo::Kind::Choice) {
+                    v = -1;
+                    for (size_t k = 0; k < p.choices.size(); ++k)
+                        if (squash(p.choices[k]) == squash(val)) v = float(k);
+                    if (v < 0) v = float(toInt(val, p.name));
+                } else if (p.kind == ParamInfo::Kind::Toggle) v = toBool(val) ? 1.f : 0.f;
+                else v = float(toNum(val, p.name));
+                if (v < p.min || v > p.max) fail(std::string(p.name) + " must be " + num(p.min) + ".." + num(p.max));
+                eng.mono[c].Set(idx, v);
+            }
             st.touch();
             return "{\"ok\":true," + channelJson(c).substr(1) + "}";
         }

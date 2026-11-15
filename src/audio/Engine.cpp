@@ -50,6 +50,8 @@ Engine::Engine()
     for (int c = 0; c < kChannels; ++c) {
         samplers_[c].SetParams(&sampler[c]);
         hexSynths_[c].SetParams(&hex[c]);
+        monoSynths_[c].SetParams(&mono[c]);
+        slicerSynths_[c].SetParams(&slicer[c]);
         wtSynths_[c].SetParams(&wt[c]);
         sfBase_[c] = sfLogical_[c] = -1;
     }
@@ -225,6 +227,10 @@ bool Engine::LoadSample(int ch, const std::string& path, std::string& error)
         samplers_[ch].SetSample(s);
         hexSynths_[ch].Kill();
         hexMode_[ch] = false;
+        monoSynths_[ch].Kill();
+        monoMode_[ch] = false;
+        slicerSynths_[ch].Kill();
+        slicerMode_[ch] = false;
         wtSynths_[ch].Kill();
         wtMode_[ch] = false;
         if (dexedSynths_[ch]) dexedSynths_[ch]->Kill();
@@ -258,6 +264,10 @@ void Engine::SetEmptySampler(int ch)
         samplerMode_[ch] = true;
         hexSynths_[ch].Kill();
         hexMode_[ch] = false;
+        monoSynths_[ch].Kill();
+        monoMode_[ch] = false;
+        slicerSynths_[ch].Kill();
+        slicerMode_[ch] = false;
         wtSynths_[ch].Kill();
         wtMode_[ch] = false;
         if (dexedSynths_[ch]) dexedSynths_[ch]->Kill();
@@ -284,6 +294,10 @@ void Engine::SetDexed(int ch)
     samplerMode_[ch] = false;
     hexSynths_[ch].Kill();
     hexMode_[ch] = false;
+    monoSynths_[ch].Kill();
+    monoMode_[ch] = false;
+    slicerSynths_[ch].Kill();
+    slicerMode_[ch] = false;
     wtSynths_[ch].Kill();
     wtMode_[ch] = false;
     dexedSynths_[ch]->Kill();
@@ -308,6 +322,10 @@ void Engine::SetWavetableSynth(int ch)
     samplerMode_[ch] = false;
     hexSynths_[ch].Kill();
     hexMode_[ch] = false;
+    monoSynths_[ch].Kill();
+    monoMode_[ch] = false;
+    slicerSynths_[ch].Kill();
+    slicerMode_[ch] = false;
     if (dexedSynths_[ch]) dexedSynths_[ch]->Kill();
     dexedMode_[ch] = false;
     wtSynths_[ch].Kill();
@@ -327,6 +345,64 @@ void Engine::SetWavetable(int ch, int osc, std::shared_ptr<const Wavetable> t)
     // t (the previous table) is released here, on the UI thread
 }
 
+void Engine::SetSlicer(int ch)
+{
+    if (!validCh(ch)) return;
+    {
+        std::lock_guard<std::mutex> lock(synthMutex_);
+        if (synth_[ch]) tsf_channel_sounds_off_all(synth_[ch], ch);
+        samplers_[ch].SetSample(nullptr);
+        samplerMode_[ch] = false;
+        hexSynths_[ch].Kill();
+        hexMode_[ch] = false;
+        wtSynths_[ch].Kill();
+        wtMode_[ch] = false;
+        if (dexedSynths_[ch]) dexedSynths_[ch]->Kill();
+        dexedMode_[ch] = false;
+        monoSynths_[ch].Kill();
+        monoMode_[ch] = false;
+        slicerSynths_[ch].Kill();
+        slicerMode_[ch] = true;
+        std::fill(std::begin(keys_[ch]), std::end(keys_[ch]), 0);
+    }
+    uiSample_[ch].reset();
+}
+
+void Engine::SetSlices(int ch, std::shared_ptr<const SliceSet> set)
+{
+    if (!validCh(ch)) return;
+    std::shared_ptr<const SliceSet> old;
+    {
+        std::lock_guard<std::mutex> lock(synthMutex_);
+        old = slicerSynths_[ch].SetSlices(set);
+    }
+    uiSlices_[ch] = std::move(set); // the old set (and maybe its sample) is freed here, on the UI thread
+}
+
+void Engine::SetMonoSynth(int ch)
+{
+    if (!validCh(ch)) return;
+    monoSynths_[ch].Prepare(sampleRate_); // allocates, before the lock (the audio thread does not use it while off)
+    {
+        std::lock_guard<std::mutex> lock(synthMutex_);
+        if (synth_[ch]) tsf_channel_sounds_off_all(synth_[ch], ch);
+        samplers_[ch].SetSample(nullptr);
+        samplerMode_[ch] = false;
+        hexSynths_[ch].Kill();
+        hexMode_[ch] = false;
+        wtSynths_[ch].Kill();
+        wtMode_[ch] = false;
+        if (dexedSynths_[ch]) dexedSynths_[ch]->Kill();
+        dexedMode_[ch] = false;
+        slicerSynths_[ch].Kill();
+        slicerMode_[ch] = false;
+        monoSynths_[ch].Kill();
+        monoMode_[ch] = true;
+        std::fill(std::begin(keys_[ch]), std::end(keys_[ch]), 0);
+    }
+    uiSample_[ch].reset();
+}
+
 void Engine::SetHexSynth(int ch)
 {
     if (!validCh(ch)) return;
@@ -337,6 +413,10 @@ void Engine::SetHexSynth(int ch)
         samplerMode_[ch] = false;
         hexSynths_[ch].Kill();
         hexMode_[ch] = true;
+        monoSynths_[ch].Kill();
+        monoMode_[ch] = false;
+        slicerSynths_[ch].Kill();
+        slicerMode_[ch] = false;
         wtSynths_[ch].Kill();
         wtMode_[ch] = false;
         if (dexedSynths_[ch]) dexedSynths_[ch]->Kill();
@@ -475,6 +555,8 @@ std::string Engine::ChannelName(int ch) const
         else n = std::filesystem::path(n).stem().string();
         return "Wavetable " + n;
     }
+    if (IsMono(ch)) return "Mono";
+    if (IsSlicer(ch)) return uiSlices_[ch] && uiSlices_[ch]->sample ? "Slicer " + uiSlices_[ch]->sample->name : std::string("Slicer (empty)");
     if (IsHexSynth(ch)) {
         const auto& w = HexParams::Params()[HexParams::kWave].choices;
         return std::string("HexWave ") + w[size_t(std::clamp(int(hex[ch].Get(HexParams::kWave)), 0, int(w.size()) - 1))];
@@ -501,6 +583,8 @@ void Engine::chNoteOff(int ch, int key)
 void Engine::instNoteOn(int ch, int key, int vel, int from, float glideMs)
 {
     if (hexMode_[ch].load(std::memory_order_relaxed)) { hexSynths_[ch].NoteOn(key, vel / 127.f, from, glideMs / 1000.f); return; }
+    if (monoMode_[ch].load(std::memory_order_relaxed)) { monoSynths_[ch].NoteOn(key, vel / 127.f, from, glideMs / 1000.f); return; }
+    if (slicerMode_[ch].load(std::memory_order_relaxed)) { slicerSynths_[ch].NoteOn(key, vel / 127.f); return; } // no glide (a slice is a key)
     if (wtMode_[ch].load(std::memory_order_relaxed)) { wtSynths_[ch].NoteOn(key, vel / 127.f, from, glideMs / 1000.f); return; }
     if (dexedMode_[ch].load(std::memory_order_relaxed)) { dexedSynths_[ch]->NoteOn(key, vel); return; } // no glide (as FM)
     if (samplers_[ch].Loaded()) { samplers_[ch].NoteOn(key, vel / 127.f, sampleRate_, from, glideMs / 1000.f); return; }
@@ -529,6 +613,8 @@ void Engine::instNoteOn(int ch, int key, int vel, int from, float glideMs)
 void Engine::instNoteOff(int ch, int key)
 {
     if (hexMode_[ch].load(std::memory_order_relaxed)) { hexSynths_[ch].NoteOff(key); return; }
+    if (monoMode_[ch].load(std::memory_order_relaxed)) { monoSynths_[ch].NoteOff(key); return; }
+    if (slicerMode_[ch].load(std::memory_order_relaxed)) { slicerSynths_[ch].NoteOff(key); return; }
     if (wtMode_[ch].load(std::memory_order_relaxed)) { wtSynths_[ch].NoteOff(key); return; }
     if (dexedMode_[ch].load(std::memory_order_relaxed)) { dexedSynths_[ch]->NoteOff(key); return; }
     if (samplers_[ch].Loaded()) { samplers_[ch].NoteOff(key, sampleRate_); return; }
@@ -573,6 +659,8 @@ void Engine::runNoteFx(int frames, const FxContext& ctx)
             if (synth_[c]) tsf_channel_sounds_off_all(synth_[c], c);
             samplers_[c].ReleaseAll(sampleRate_);
             hexSynths_[c].ReleaseAll();
+            monoSynths_[c].ReleaseAll();
+            slicerSynths_[c].ReleaseAll();
             wtSynths_[c].ReleaseAll();
             if (dexedSynths_[c]) dexedSynths_[c]->ReleaseAll();
             sfBase_[c] = sfLogical_[c] = -1;
@@ -754,10 +842,14 @@ void Engine::Panic()
 void Engine::SetProgram(int ch, int bank, int program)
 {
     if (!validCh(ch)) return;
-    if (hexMode_[ch].load() || wtMode_[ch].load() || dexedMode_[ch].load()) { // a SoundFont preset replaces the synth
+    if (hexMode_[ch].load() || wtMode_[ch].load() || dexedMode_[ch].load() || monoMode_[ch].load() || slicerMode_[ch].load()) { // a SoundFont preset replaces the synth
         std::lock_guard<std::mutex> lock(synthMutex_);
         hexSynths_[ch].Kill();
         hexMode_[ch] = false;
+        monoSynths_[ch].Kill();
+        monoMode_[ch] = false;
+        slicerSynths_[ch].Kill();
+        slicerMode_[ch] = false;
         wtSynths_[ch].Kill();
         wtMode_[ch] = false;
         if (dexedSynths_[ch]) dexedSynths_[ch]->Kill();
@@ -791,8 +883,8 @@ void Engine::apply(const Event& e)
             if (t) tsf_channel_sounds_off_all(t, ch);
             sfBase_[ch] = sfLogical_[ch] = -1;
         }
-        if (e.a == 120) { samplers_[ch].Kill(); hexSynths_[ch].Kill(); wtSynths_[ch].Kill(); if (dexedSynths_[ch]) dexedSynths_[ch]->Kill(); } // all sound off
-        if (e.a == 123) { samplers_[ch].ReleaseAll(sampleRate_); hexSynths_[ch].ReleaseAll(); wtSynths_[ch].ReleaseAll(); if (dexedSynths_[ch]) dexedSynths_[ch]->ReleaseAll(); } // all notes off
+        if (e.a == 120) { samplers_[ch].Kill(); hexSynths_[ch].Kill(); monoSynths_[ch].Kill(); slicerSynths_[ch].Kill(); wtSynths_[ch].Kill(); if (dexedSynths_[ch]) dexedSynths_[ch]->Kill(); } // all sound off
+        if (e.a == 123) { samplers_[ch].ReleaseAll(sampleRate_); hexSynths_[ch].ReleaseAll(); monoSynths_[ch].ReleaseAll(); slicerSynths_[ch].ReleaseAll(); wtSynths_[ch].ReleaseAll(); if (dexedSynths_[ch]) dexedSynths_[ch]->ReleaseAll(); } // all notes off
         if (e.a == 64 && dexedSynths_[ch]) dexedSynths_[ch]->Sustain(e.b >= 64);
         if (e.a == 1 && dexedSynths_[ch]) dexedSynths_[ch]->ModWheel(e.b);
         if (e.a == 120 || e.a == 123) std::fill(std::begin(keys_[ch]), std::end(keys_[ch]), 0);
@@ -801,6 +893,7 @@ void Engine::apply(const Event& e)
         userBend_[ch] = (e.a - 8192) / 8192.f * 2.f; // +-2 semitones within the +-24 wheel range
         sfWheel(ch);
         hexSynths_[ch].SetBend((e.a - 8192) / 8192.f * 2.f); // +-2 semitones
+        monoSynths_[ch].SetBend((e.a - 8192) / 8192.f * 2.f);
         wtSynths_[ch].SetBend((e.a - 8192) / 8192.f * 2.f);
         if (dexedSynths_[ch]) dexedSynths_[ch]->PitchBend(e.a); // Dexed: its bend range
         break;
@@ -813,6 +906,8 @@ void Engine::apply(const Event& e)
             if (synth_[c]) { tsf_channel_sounds_off_all(synth_[c], c); tsf_channel_set_sustain(synth_[c], c, 0); }
             samplers_[c].Kill();
             hexSynths_[c].Kill();
+            monoSynths_[c].Kill();
+            slicerSynths_[c].Kill();
             wtSynths_[c].Kill();
             if (dexedSynths_[c]) dexedSynths_[c]->Kill();
             for (const auto& fx : fx_[c])
@@ -867,16 +962,22 @@ void Engine::render(float* out, int frames)
         float pkL = 0, pkR = 0;
         HexSynth& hx = hexSynths_[c];
         const bool hexOn = hexMode_[c].load(std::memory_order_relaxed);
+        MonoSynth& mn = monoSynths_[c];
+        const bool monoOn = monoMode_[c].load(std::memory_order_relaxed);
+        SlicerSynth& slc = slicerSynths_[c];
+        const bool slicerOn = slicerMode_[c].load(std::memory_order_relaxed);
         WtSynth& wts = wtSynths_[c];
         const bool wtOn = wtMode_[c].load(std::memory_order_relaxed);
         DexedSynth* dx = dexedMode_[c].load(std::memory_order_relaxed) ? dexedSynths_[c].get() : nullptr;
-        const int nv = hexOn ? hx.Active() : wtOn ? wts.Active() : dx ? dx->Active() : sp.Loaded() ? sp.Active() : t ? tsf_active_voice_count(t) : 0;
+        const int nv = hexOn ? hx.Active() : monoOn ? mn.Active() : slicerOn ? slc.Active() : wtOn ? wts.Active() : dx ? dx->Active() : sp.Loaded() ? sp.Active() : t ? tsf_active_voice_count(t) : 0;
         const auto& chain = fx_[c];
         if (nv > 0 || !chain.empty()) { // effects keep running for their tails (echo repeats)
             voices += nv;
-            if (nv == 0 || sp.Loaded() || hexOn || wtOn || dx) std::fill(chBuf_.begin(), chBuf_.begin() + size_t(frames) * 2, 0.f);
+            if (nv == 0 || sp.Loaded() || hexOn || monoOn || slicerOn || wtOn || dx) std::fill(chBuf_.begin(), chBuf_.begin() + size_t(frames) * 2, 0.f);
             if (nv > 0) {
                 if (hexOn) hx.Render(chBuf_.data(), frames, sampleRate_);
+                else if (monoOn) mn.Render(chBuf_.data(), frames, sampleRate_, fxCtx.bpm);
+                else if (slicerOn) slc.Render(chBuf_.data(), frames, sampleRate_, fxCtx.bpm);
                 else if (wtOn) wts.Render(chBuf_.data(), frames, sampleRate_);
                 else if (dx) dx->Render(chBuf_.data(), frames);
                 else if (sp.Loaded()) sp.Render(chBuf_.data(), frames);

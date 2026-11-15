@@ -10,6 +10,8 @@
 #include <array>
 #include "audio/Effects.h"
 #include "audio/HexSynth.h"
+#include "audio/MonoSynth.h"
+#include "audio/Slicer.h"
 #include "audio/WtSynth.h"
 #include "audio/DexedSynth.h"
 #include "audio/Sampler.h"
@@ -126,6 +128,19 @@ public:
     void SetHexSynth(int ch);
     bool IsHexSynth(int ch) const { return ch >= 0 && ch < kChannels && hexMode_[ch].load(std::memory_order_relaxed); }
     HexParams hex[kChannels];
+    // Mono synth channel (settings in mono[ch]); like HexWave, presets and samples switch it off.
+    void SetMonoSynth(int ch);
+    bool IsMono(int ch) const { return ch >= 0 && ch < kChannels && monoMode_[ch].load(std::memory_order_relaxed); }
+    MonoParams mono[kChannels];
+    // any of the built-in synths (HexWave, wavetable, FM, Mono): not a SoundFont / sample channel
+    // Slicer channel (settings in slicer[ch], the sliced loop via SetSlices); like the synths,
+    // presets and samples switch it off.
+    void SetSlicer(int ch);
+    bool IsSlicer(int ch) const { return ch >= 0 && ch < kChannels && slicerMode_[ch].load(std::memory_order_relaxed); }
+    SlicerParams slicer[kChannels];
+    void SetSlices(int ch, std::shared_ptr<const SliceSet> set); // UI thread; the audio side gets it under the lock
+    std::shared_ptr<const SliceSet> Slices(int ch) const { return ch >= 0 && ch < kChannels ? uiSlices_[ch] : nullptr; }
+    bool IsSynth(int ch) const { return IsHexSynth(ch) || IsWavetable(ch) || IsDexed(ch) || IsMono(ch) || IsSlicer(ch); }
     // Wavetable synth channel (settings in wt[ch]); the tables are loaded by the caller (WavetableGet).
     void SetWavetableSynth(int ch);
     void SetWavetable(int ch, int osc, std::shared_ptr<const Wavetable> t); // osc 0 = A, 1 = B
@@ -245,6 +260,11 @@ private:
     std::atomic<bool> samplerMode_[kChannels] = {};             // sampler channel (with or without a sample)
     std::atomic<bool> hexMode_[kChannels] = {};                 // HexWave synth channel
     HexSynth hexSynths_[kChannels];                             // audio side, guarded by synthMutex_
+    std::atomic<bool> monoMode_[kChannels] = {};                // Mono synth channel
+    MonoSynth monoSynths_[kChannels];                           // audio side, guarded by synthMutex_
+    std::atomic<bool> slicerMode_[kChannels] = {};              // Slicer channel
+    SlicerSynth slicerSynths_[kChannels];                       // audio side, guarded by synthMutex_
+    std::shared_ptr<const SliceSet> uiSlices_[kChannels];       // UI side copy
     std::atomic<bool> wtMode_[kChannels] = {};                  // wavetable synth channel
     WtSynth wtSynths_[kChannels];                               // audio side, guarded by synthMutex_
     std::atomic<bool> dexedMode_[kChannels] = {};               // Dexed channel

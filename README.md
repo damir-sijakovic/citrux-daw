@@ -79,9 +79,31 @@ It is built with plain `make`, with no CMake.
     sampler options below
   - previous / next preset or WAV: the ▲▼ on the rack row, or ←/→
   - presets can also be picked in the browser's *Presets* tab, samples in its *Samples* tab
-* **Sampler channels.** Any channel can play a WAV file instead of a SoundFont preset. Load one
-  from the *Samples* browser tab (`resources/samples`), or drop a `.wav` file on the window; it goes
-  to the selected channel. The Instrument window shows the sampler settings:
+* **Slicer** (Add instrument… > Slicer): a beat slicer. **Choose…** a WAV loop (or click one in
+  the browser's Samples tab with a Slicer channel selected): it is cut at its transients
+  (**Slice by** Transients with **Sensitivity**, or an even 1/4, 1/8 or 1/16 grid), the loop's
+  **Beats** (and so its tempo) are guessed and can be changed. Slice 1 plays on C4, slice 2 on C#4
+  and so on. Click a slice in the waveform to select and hear it; **Reverse slice** plays it
+  backwards. **Dump to piano roll** writes the slices into the channel's pattern at their places,
+  so the pattern plays the loop; move the notes around for new grooves. **Pitch**, **Fit to
+  tempo** (the play speed follows the song tempo against the loop's, like tape), **Attack** /
+  **Decay**, **Declick** (short fades at the slice edges), **Play to end** (run on past the slice
+  while the key is held), **Gate** (stop on key release; off = the whole slice), **Volume**.
+* **Mono** (Add instrument… > Mono): a monophonic bass / lead synth, last-note priority, PolyBLEP
+  oscillators (clean low notes).
+  - **Oscillator**: Pitch, Wave (saw -> pulse), Width (pulse width), an oscillator LFO (synced
+    1/32-4 bars or free) with amounts to pitch / wave / width, Sub osc (square, one octave down).
+  - **Porta**: Legato (overlapping notes glide, no new attack; a separate note jumps) and Porta time.
+  - **Amp**: Gain, Velocity, Attack / Decay / Sustain / Release.
+  - **Filter**: 24 dB/oct ladder low-pass with Cutoff, Resonance (self-oscillates at the top),
+    Drive, Key track, Velocity, Envelope (the ADSR, -100..+100 %) and its own LFO (synced or free).
+  - **FX**: Mod (stereo chorus turning into a flanger: Depth, Color) and output Drive.
+  - Presets in `presets/instrument/mono` (deep-sub, acid-line, reese, pluck-bass, funky-square,
+    wobble, pwm-bass, slide-lead, distorted-bass, flanged-bass); ☰ menu: load / save / randomize / reset.
+* **Sampler channels.** Any channel can play a WAV or FLAC file instead of a SoundFont preset. Load
+  one from the *Samples* browser tab (`resources/samples`), or drop a `.wav` / `.flac` file on the
+  window; it goes to the selected channel. (FLAC is decoded by our own reader, `src/audio/Flac.cpp`:
+  every standard FLAC, 4-32 bit, mono / stereo.) The Instrument window shows the sampler settings:
   - **Root**: the key that plays the sample at its own pitch (default C4); other keys repitch it
   - **1-Shot**: on = play to the end (drums), off = stop on key release
   - **Rev** (reverse), **Att** / **Rel** (attack / release), **Start** / **End** (trim, Shift+wheel = fine)

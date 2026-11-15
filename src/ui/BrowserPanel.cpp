@@ -51,7 +51,7 @@ void BrowserPanel::Attach(Rml::ElementDocument* doc)
     doc->AddEventListener(Rml::EventId::Mousemove, this); // dragging a preset out of the browser
     doc->AddEventListener(Rml::EventId::Mouseup, this);
     std::error_code ec;
-    for (const char* d : {"instrument/hexwave", "instrument/fm", "instrument/wavetable", "effect", "midi"})
+    for (const char* d : {"instrument/hexwave", "instrument/fm", "instrument/wavetable", "instrument/mono", "effect", "midi"})
         fs::create_directories(fs::path(PresetRoot()) / d, ec);
     for (const char* d : {"instrument", "effect", "midi"}) openPresetDirs_.insert(d);
     RescanFiles();
@@ -97,7 +97,8 @@ void BrowserPanel::RescanFiles()
     std::error_code ec;
     const fs::path sdir = fs::path(State().root) / "resources" / "samples";
     for (auto it = fs::recursive_directory_iterator(sdir, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
-        if (!it->is_regular_file(ec) || lower(it->path().extension().string()) != ".wav") continue;
+        const std::string ext = lower(it->path().extension().string());
+        if (!it->is_regular_file(ec) || (ext != ".wav" && ext != ".flac")) continue;
         std::string dir = fs::relative(it->path().parent_path(), sdir, ec).generic_string();
         if (dir.empty() || dir == ".") dir = "/";
         samples_.push_back({it->path().string(), dir, it->path().filename().string()});

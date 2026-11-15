@@ -284,6 +284,7 @@ select selectbox option:hover, select selectbox option:checked { background-colo
 wavetableview { display: block; height: 120dp; flex-shrink: 0; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }
 .wttable { flex: 1; width: auto; }
 #wt-osc-a, #wt-osc-b, #wt-mod, #wt-amp { display: block; }
+#mono-osc, #mono-porta, #mono-amp, #mono-flt, #mono-fx { display: block; }
 .fmhead { font-size: 9dp; text-transform: uppercase; color: #8d9ca1; padding: 6dp 0 2dp 0; border-bottom: 1dp #2a3338; }
 .btn.sq.fmopb { width: 22dp; }
 .btn.fmopb.off { color: #8d9ca1; decorator: linear-gradient(180deg, #343f44, #2a3338); } /* FM (Dexed): operator off */
@@ -292,6 +293,8 @@ hexwaveview { display: block; height: 90dp; flex-shrink: 0; border-width: 1dp; b
 .hexbody { overflow-y: auto; }
 .hexbody > * { flex-shrink: 0; } /* scroll, never squash the rows */
 #hex-params { display: block; }
+slicerview { display: block; height: 170dp; flex-shrink: 0; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }
+#slicer-params { display: block; }
 samplewave { display: block; flex: 1 1 0; min-height: 80dp; drag: drag; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }
 #rack-add { width: 160dp; }
 .crow .btn.cdel { width: 18dp; color: #9ba4ae; }

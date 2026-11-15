@@ -169,6 +169,12 @@ def t_instrument(a):
     if a.get("fm") or a.get("dexed") or voice or params: # FM (Dexed)
         words = ["voice=%s" % value(voice)] if voice else []
         return daw("fm", ch, *(words + ["%s=%s" % (k, value(v)) for k, v in (params or {}).items()]))
+    if a.get("slicer") or a.get("slicer_params") or a.get("slicer_dump"): # beat slicer
+        words = [a["slicer"]] if isinstance(a.get("slicer"), str) else []
+        r = daw("slicer", ch, *(words + ["%s=%s" % (k, value(v)) for k, v in (a.get("slicer_params") or {}).items()]))
+        return daw("slicer_dump", ch) if a.get("slicer_dump") else r
+    if a.get("mono") or a.get("mono_params"): # Mono bass synth
+        return daw("mono", ch, *["%s=%s" % (k, value(v)) for k, v in (a.get("mono_params") or {}).items()])
     if a.get("wavetable") or a.get("wavetable_params"):
         return daw("wavetable", ch, *["%s=%s" % (k, value(v)) for k, v in (a.get("wavetable_params") or {}).items()])
     if a.get("hexwave") or a.get("hexwave_params"):
@@ -346,6 +352,15 @@ TOOLS = [
          {"bpm": {"type": "number"}}),
     tool("daw_set_tempo", t_tempo, "Set the tempo.", {"bpm": {"type": "number", "minimum": 20, "maximum": 400}}, ["bpm"]),
     tool("daw_set_instrument", t_instrument,
+         "Or the Slicer (slicer=\"drum-loops/amen.wav\", a WAV loop in resources/samples): it cuts the loop at its "
+         "transients, slice 1 on key 60 (C4), slice 2 on 61...; slicer_dump=true writes the slices into the channel's "
+         "pattern (the loop plays back; rearrange the notes for new grooves); slicer_params: sliceby transients|1/4grid|"
+         "1/8grid|1/16grid, sensitivity %, beats 1..64, pitch st, fittotempo, attack / decay ms, declick, playtoend, gate, volume dB. "
+         "Or the Mono bass synth (mono=true, mono_params): pitch st, wave % (saw -> pulse), width %, lfotopitch / lfotowave / "
+         "lfotowidth %, osclfospeed Free|1/32|1/16|1/8 T|1/8|1/4 T|1/4|1/2|1 bar|2 bars|4 bars, osclforate Hz, subosc %, legato, "
+         "portatime ms, gain dB, ampvelocity %, attack / decay / release ms, sustain %, cutoff Hz, resonance %, filterdrive %, "
+         "keytrack %, filtervelocity %, envelope -100..100 %, filterlfo %, filterlfospeed, filterlforate Hz, moddepth %, "
+         "modcolor % (chorus -> flanger), drive %. e.g. {\"cutoff\": 250, \"resonance\": 80, \"envelope\": 80, \"subosc\": 50}. "
          "Give a channel a SoundFont preset (bank/program; channel 10 drums use bank 128; each channel has its own "
          ".sf2: soundfont=, and an optional ADSR: soundfont_envelope), a WAV sample (sampler) or "
          "the HexWave synth (hexwave=true, hexwave_params e.g. {\"wave\": \"saw\", \"cutoff\": 1200, \"resonance\": 40, "
@@ -373,7 +388,9 @@ TOOLS = [
           "release_ms": {"type": "number"}, "start_percent": {"type": "number"}, "end_percent": {"type": "number"},
           "hexwave": {"type": "boolean"}, "hexwave_params": {"type": "object"},
           "fm": {"type": "boolean"}, "fm_voice": {"type": "string"}, "fm_params": {"type": "object"},
-          "wavetable": {"type": "boolean"}, "wavetable_params": {"type": "object"}},
+          "wavetable": {"type": "boolean"}, "wavetable_params": {"type": "object"},
+          "mono": {"type": "boolean"}, "mono_params": {"type": "object"},
+          "slicer": {"type": "string"}, "slicer_params": {"type": "object"}, "slicer_dump": {"type": "boolean"}},
          ["channel"]),
     tool("daw_write_pattern", t_write_pattern,
          "Create a pattern (give channel, length_beats, name) or edit one (pattern_id), and write its notes. "
@@ -453,8 +470,8 @@ daw_write_pattern (one per part) -> daw_arrange (clips on tracks) -> daw_effect/
 -> daw_save_song(name) to keep it in resources/songs.
 Times: beats (quarter notes), 4 beats = 1 bar, pattern note starts are relative to the pattern.
 Besides SoundFont presets a channel can be a WAV sampler, the HexWave synth, FM (Dexed), an exact
-Yamaha DX7 playing DX7 voices (daw_set_instrument fm=true, fm_voice), or a wavetable synth
-(daw_set_instrument wavetable=true, wavetable_params).
+Yamaha DX7 playing DX7 voices (daw_set_instrument fm=true, fm_voice), a wavetable synth
+(daw_set_instrument wavetable=true, wavetable_params), or the Mono bass synth (mono=true, mono_params).
 Channel 10 is GM drums (bank 128): 36 kick, 38 snare, 37 side stick, 39 clap, 42 closed hat, 44 pedal hat,
 46 open hat, 41/43/45/47/48/50 toms, 49 crash, 51 ride, 54 tambourine, 56 cowbell.
 The rack shows only the channels in use; a new song has none. Any channel 1-32 you

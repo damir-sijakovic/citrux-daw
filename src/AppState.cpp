@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <algorithm>
+#include <cmath>
 #include <fstream>
 #include <map>
 #include <functional>
@@ -44,9 +45,89 @@ void AppState::notify(const std::string& msg)
     std::fprintf(stderr, "%s\n", msg.c_str());
 }
 
+bool LoadSlicerSample(int ch, const std::string& path)
+{
+    Engine& eng = Audio();
+    std::string err;
+    auto s = LoadWav(path, err);
+    if (!s) { State().notify(err); return false; }
+    if (!eng.IsSlicer(ch)) { eng.slicer[ch].Reset(); eng.SetSlicer(ch); }
+    const int beats = GuessBeats(*s);
+    for (int k = 0; k < 7; ++k)
+        if (SlicerParams::BeatsOf(k) == beats) eng.slicer[ch].Set(SlicerParams::kBeats, float(k));
+    auto set = std::make_shared<SliceSet>();
+    set->sample = std::move(s);
+    set->beats = beats;
+    const SlicerParams& p = eng.slicer[ch];
+    set->starts = FindSlices(*set->sample, int(p.Get(SlicerParams::kSliceMode)), p.Get(SlicerParams::kSensitivity), beats);
+    set->reverse.assign(set->starts.size(), 0);
+    eng.SetSlices(ch, std::move(set));
+    State().touch();
+    return true;
+}
+
+void Reslice(int ch)
+{
+    Engine& eng = Audio();
+    auto old = eng.Slices(ch);
+    if (!old || !old->sample) return;
+    const SlicerParams& p = eng.slicer[ch];
+    auto set = std::make_shared<SliceSet>();
+    set->sample = old->sample;
+    set->beats = SlicerParams::BeatsOf(int(p.Get(SlicerParams::kBeats)));
+    set->starts = FindSlices(*set->sample, int(p.Get(SlicerParams::kSliceMode)), p.Get(SlicerParams::kSensitivity), set->beats);
+    set->reverse.assign(set->starts.size(), 0);
+    if (old->starts == set->starts) set->reverse = old->reverse; // same slices: keep the reversed ones
+    eng.SetSlices(ch, std::move(set));
+    State().touch();
+}
+
+void ToggleSliceReverse(int ch, int slice)
+{
+    Engine& eng = Audio();
+    auto old = eng.Slices(ch);
+    if (!old || slice < 0 || slice >= int(old->starts.size())) return;
+    auto set = std::make_shared<SliceSet>(*old);
+    set->reverse[size_t(slice)] ^= 1;
+    eng.SetSlices(ch, std::move(set));
+    State().touch();
+}
+
+int DumpSlices(int ch)
+{
+    AppState& st = State();
+    auto set = Audio().Slices(ch);
+    if (!set || !set->sample || set->starts.empty()) { st.notify("LOAD A LOOP FIRST"); return 0; }
+    // the current pattern when it is this channel's, else the channel's first, else a new one
+    Pattern* p = st.song.findPattern(st.currentPattern);
+    if (!p || p->channel != ch) {
+        p = nullptr;
+        for (Pattern& x : st.song.patterns)
+            if (x.channel == ch) { p = &x; break; }
+        if (!p) p = &st.song.addPattern(ch);
+    }
+    const double frames = double(set->sample->frames), beats = set->beats;
+    p->notes.clear();
+    for (size_t i = 0; i < set->starts.size() && SlicerSynth::kFirstKey + int(i) <= 127; ++i) {
+        Note n;
+        n.id = st.song.newId();
+        n.key = SlicerSynth::kFirstKey + int(i);
+        n.start = double(set->starts[i]) / frames * beats;
+        n.length = std::max(1.0 / 64, double(set->End(i) - set->starts[i]) / frames * beats);
+        n.velocity = 100;
+        p->notes.push_back(n);
+    }
+    p->length = std::max(4.0, std::ceil(beats / 4 - 1e-9) * 4);
+    if (p->name.rfind("Pattern", 0) == 0) p->name = set->sample->name;
+    st.selectPattern(p->id);
+    st.touch();
+    return int(p->notes.size());
+}
+
 bool AssignSample(int ch, const std::string& path)
 {
     Engine& eng = Audio();
+    if (eng.IsSlicer(ch)) return LoadSlicerSample(ch, path);
     const bool wasSampler = eng.IsSampler(ch);
     std::string err;
     if (!eng.LoadSample(ch, path, err)) { State().notify(err); return false; }
@@ -94,7 +175,7 @@ bool AssignSoundFont(int ch, const std::string& path)
     std::string err;
     if (!eng.SetChannelSoundFont(ch, path, err)) { State().notify(err); return false; }
     eng.ClearSample(ch);
-    if (eng.IsHexSynth(ch) || eng.IsWavetable(ch) || eng.IsDexed(ch)) eng.SetProgram(ch, eng.RequestedBank(ch), eng.RequestedProgram(ch)); // switches the synth off
+    if (eng.IsSynth(ch)) eng.SetProgram(ch, eng.RequestedBank(ch), eng.RequestedProgram(ch)); // switches the synth off
     if (!eng.FindPreset(ch, eng.RequestedBank(ch), eng.RequestedProgram(ch)) && !eng.Presets(ch).empty()) // keep the program if the file has it
         eng.SetProgram(ch, eng.Presets(ch).front().bank, eng.Presets(ch).front().program);
     ++State().sfRevision;
@@ -127,6 +208,18 @@ size_t StateHash()
         for (int k = 0; k < SfParams::kCount; ++k) o << ',' << eng.sf[c].Get(k);
         if (eng.IsHexSynth(c))
             for (int k = 0; k < HexParams::kCount; ++k) o << ',' << eng.hex[c].Get(k);
+        if (eng.IsSlicer(c)) {
+            o << "slicer";
+            for (int k = 0; k < SlicerParams::kCount; ++k) o << ',' << eng.slicer[c].Get(k);
+            if (auto sl = eng.Slices(c)) {
+                o << (sl->sample ? sl->sample->path : std::string()) << '|';
+                for (uint8_t r : sl->reverse) o << int(r);
+            }
+        }
+        if (eng.IsMono(c)) {
+            o << "mono";
+            for (int k = 0; k < MonoParams::kCount; ++k) o << ',' << eng.mono[c].Get(k);
+        }
         if (eng.IsDexed(c)) {
             o << eng.dexed[c].name << '|';
             for (uint8_t b : eng.dexed[c].voice) o << int(b) << '.';
@@ -181,6 +274,8 @@ int AddInstrument(Instrument kind)
     s.gain = 1.f; s.pan = 0.f; s.mute = false; s.solo = false;
     if (kind == Instrument::Sample) eng.SetEmptySampler(ch);
     else if (kind == Instrument::HexWave) { eng.hex[ch].Reset(); eng.SetHexSynth(ch); }
+    else if (kind == Instrument::Mono) { eng.mono[ch].Reset(); eng.SetMonoSynth(ch); }
+    else if (kind == Instrument::Slicer) { eng.slicer[ch].Reset(); eng.SetSlicer(ch); eng.SetSlices(ch, nullptr); }
     else if (kind == Instrument::Wavetable) { eng.wt[ch].Reset(); MakeWavetableSynth(ch); }
     else if (kind == Instrument::Dexed) { eng.dexed[ch].Reset(); eng.SetDexed(ch); }
     else AssignPreset(ch, 0, 0); // piano; the Instrument window picks another
@@ -226,8 +321,9 @@ bool RemoveChannel(int ch)
     cl.erase(std::remove_if(cl.begin(), cl.end(), [&](const Clip& c) { return std::find(gone.begin(), gone.end(), c.patternId) != gone.end(); }), cl.end());
     eng.AllNotesOff();
     eng.ClearSample(ch);
-    if (eng.IsHexSynth(ch) || eng.IsWavetable(ch) || eng.IsDexed(ch)) eng.SetProgram(ch, 0, 0); // switches the synth off
+    if (eng.IsSynth(ch)) eng.SetProgram(ch, 0, 0); // switches the synth off
     eng.ClearChannelSoundFont(ch);
+    eng.SetSlices(ch, nullptr);
     ++st.sfRevision;
     eng.ClearFx(ch);
     eng.sampler[ch].Reset();
@@ -252,7 +348,7 @@ void DeriveUsedChannels()
     st.used.fill(false);
     for (const Pattern& p : st.song.patterns) UseChannel(p.channel);
     for (int c = 0; c < kChannels; ++c)
-        if (eng.IsSampler(c) || eng.IsHexSynth(c) || eng.IsWavetable(c) || eng.IsDexed(c) || eng.FxCount(c) > 0) UseChannel(c);
+        if (eng.IsSampler(c) || eng.IsSynth(c) || eng.FxCount(c) > 0) UseChannel(c);
     if (UsedChannels().empty()) UseChannel(0);
 }
 
@@ -268,7 +364,8 @@ void NewSong(bool quiet)
     st.songMode = true;
     for (int c = 0; c < kChannels; ++c) {
         eng.ClearSample(c);
-        if (eng.IsHexSynth(c) || eng.IsWavetable(c) || eng.IsDexed(c) || eng.IsSampler(c)) eng.SetEmptySampler(c);
+        if (eng.IsSynth(c) || eng.IsSampler(c)) eng.SetEmptySampler(c);
+        eng.SetSlices(c, nullptr); // a Slicer's loop goes
         eng.ClearSample(c);
         eng.SetProgram(c, c == kDrumChannel ? 128 : 0, 0);
         eng.ClearChannelSoundFont(c); // no instrument: "Add instrument..." gives one
@@ -438,6 +535,44 @@ void applyRack(const Values& v)
                 if (auto tb = v.find(std::string(o ? "wtb" : "wta") + n); tb != v.end() && !tb->second.empty()) eng.wt[c].table[o] = tb->second;
             MakeWavetableSynth(c);
         }
+        if (auto sv = v.find("slicer" + n); sv != v.end()) { // slicerN=loop, slicerpN=parameters, slicerrevN=reversed slices
+            eng.slicer[c].Reset();
+            eng.SetSlicer(c);
+            eng.SetSlices(c, nullptr);
+            if (!sv->second.empty()) {
+                std::string err;
+                if (auto s = LoadWav(loadPath(sv->second), err)) {
+                    if (auto pv = v.find("slicerp" + n); pv != v.end()) {
+                        std::stringstream ps(pv->second);
+                        int k = 0;
+                        for (std::string x; std::getline(ps, x, ',') && k < SlicerParams::kCount; ++k) eng.slicer[c].Set(k, float(std::atof(x.c_str())));
+                    } else {
+                        const int beats = GuessBeats(*s);
+                        for (int k = 0; k < 7; ++k)
+                            if (SlicerParams::BeatsOf(k) == beats) eng.slicer[c].Set(SlicerParams::kBeats, float(k));
+                    }
+                    auto set = std::make_shared<SliceSet>();
+                    set->sample = std::move(s);
+                    const SlicerParams& sp = eng.slicer[c];
+                    set->beats = SlicerParams::BeatsOf(int(sp.Get(SlicerParams::kBeats)));
+                    set->starts = FindSlices(*set->sample, int(sp.Get(SlicerParams::kSliceMode)), sp.Get(SlicerParams::kSensitivity), set->beats);
+                    set->reverse.assign(set->starts.size(), 0);
+                    if (auto rv = v.find("slicerrev" + n); rv != v.end()) {
+                        std::stringstream rs(rv->second);
+                        for (std::string x; std::getline(rs, x, ',');)
+                            if (!x.empty() && size_t(std::atoi(x.c_str())) < set->reverse.size()) set->reverse[size_t(std::atoi(x.c_str()))] = 1;
+                    }
+                    eng.SetSlices(c, std::move(set));
+                } else State().notify(err);
+            }
+        }
+        if (auto mv = v.find("mono" + n); mv != v.end()) { // monoN=parameters (after the program line)
+            eng.mono[c].Reset();
+            std::stringstream ps(mv->second);
+            int k = 0;
+            for (std::string pv; std::getline(ps, pv, ',') && k < MonoParams::kCount; ++k) eng.mono[c].Set(k, float(std::atof(pv.c_str())));
+            eng.SetMonoSynth(c);
+        }
         if (auto hx = v.find("hex" + n); hx != v.end()) { // after the program line: a preset would switch the synth off
             eng.hex[c].Reset();
             std::stringstream ps(hx->second);
@@ -516,7 +651,7 @@ void applyRack(const Values& v)
         const std::string n = std::to_string(c + 1);
         std::string path;
         if (auto sfv = v.find("sf" + n); sfv != v.end()) path = loadPath(sfv->second);
-        else if (!legacySf_.empty() && ChannelUsed(c) && !eng.IsSampler(c) && !eng.IsHexSynth(c) && !eng.IsWavetable(c) && !eng.IsDexed(c))
+        else if (!legacySf_.empty() && ChannelUsed(c) && !eng.IsSampler(c) && !eng.IsSynth(c))
             path = legacySf_;
         if (path.empty()) continue;
         if (!fs::exists(path)) { // a song from another machine: the same file name here, else the default
@@ -566,6 +701,22 @@ void writeRack(std::ostream& out)
         if (eng.IsWavetable(c)) { // wtN=all synth parameters, wtaN / wtbN=the two tables
             out << "wta" << c + 1 << "=" << eng.wt[c].table[0] << "\nwtb" << c + 1 << "=" << eng.wt[c].table[1] << "\nwt" << c + 1 << "=";
             for (int k = 0; k < WtParams::kCount; ++k) out << (k ? "," : "") << eng.wt[c].Get(k);
+            out << "\n";
+        }
+        if (eng.IsSlicer(c)) { // slicerN=the loop, slicerpN=parameters, slicerrevN=reversed slices
+            auto sl = eng.Slices(c);
+            out << "slicer" << c + 1 << "=" << (sl && sl->sample ? storePath(sl->sample->path) : std::string()) << "\nslicerp" << c + 1 << "=";
+            for (int k = 0; k < SlicerParams::kCount; ++k) out << (k ? "," : "") << eng.slicer[c].Get(k);
+            out << "\nslicerrev" << c + 1 << "=";
+            bool first = true;
+            if (sl)
+                for (size_t i = 0; i < sl->reverse.size(); ++i)
+                    if (sl->reverse[i]) { out << (first ? "" : ",") << i; first = false; }
+            out << "\n";
+        }
+        if (eng.IsMono(c)) { // monoN=all synth parameters
+            out << "mono" << c + 1 << "=";
+            for (int k = 0; k < MonoParams::kCount; ++k) out << (k ? "," : "") << eng.mono[c].Get(k);
             out << "\n";
         }
         if (eng.IsHexSynth(c)) { // hexN=all synth parameters

@@ -1,4 +1,5 @@
 #include "audio/Sampler.h"
+#include "audio/Flac.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -19,6 +20,13 @@ std::shared_ptr<SampleData> LoadWav(const std::string& path, std::string& error)
     std::ifstream in(path, std::ios::binary);
     if (!in) { error = "cannot open " + path; return nullptr; }
     std::vector<uint8_t> f((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    if (IsFlac(f)) { // FLAC (audio/Flac.cpp)
+        auto s = DecodeFlac(f, error);
+        if (!s) { error += ": " + path; return nullptr; }
+        s->path = path;
+        s->name = std::filesystem::path(path).stem().string();
+        return s;
+    }
     if (f.size() < 12 || std::memcmp(f.data(), "RIFF", 4) != 0 || std::memcmp(f.data() + 8, "WAVE", 4) != 0) {
         error = "not a WAV file: " + path;
         return nullptr;
