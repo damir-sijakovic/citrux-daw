@@ -260,6 +260,35 @@ void UseChannel(int ch)
     if (ch >= 0 && ch < kChannels) State().used[size_t(ch)] = true;
 }
 
+// a fresh instrument of that kind on the channel (the default settings)
+static void setInstrument(int ch, Instrument kind)
+{
+    Engine& eng = Audio();
+    eng.AllNotesOff();
+    eng.sampler[ch].Reset();
+    if (kind != Instrument::Slicer) eng.SetSlices(ch, nullptr);     // a Slicer's loop goes
+    if (kind != Instrument::SoundFont) eng.ClearChannelSoundFont(ch); // and a SoundFont file
+    if (kind == Instrument::Sample) { eng.ClearSample(ch); eng.SetEmptySampler(ch); }
+    else if (kind == Instrument::HexWave) { eng.hex[ch].Reset(); eng.SetHexSynth(ch); }
+    else if (kind == Instrument::Mono) { eng.mono[ch].Reset(); eng.SetMonoSynth(ch); }
+    else if (kind == Instrument::Slicer) { eng.slicer[ch].Reset(); eng.SetSlicer(ch); eng.SetSlices(ch, nullptr); }
+    else if (kind == Instrument::Wavetable) { eng.wt[ch].Reset(); MakeWavetableSynth(ch); }
+    else if (kind == Instrument::Dexed) { eng.dexed[ch].Reset(); eng.SetDexed(ch); }
+    else { eng.ClearSample(ch); AssignPreset(ch, ch == kDrumChannel ? 128 : 0, 0); } // piano (drums on 10); the Instrument window picks another
+    ++State().sfRevision;
+}
+
+void ReplaceInstrument(int ch, Instrument kind)
+{
+    AppState& st = State();
+    if (ch < 0 || ch >= kChannels) return;
+    setInstrument(ch, kind); // the patterns, mixer strip and effects stay
+    st.used[size_t(ch)] = true;
+    st.selectChannel(ch);
+    st.openInstrument = true;
+    st.touch();
+}
+
 int AddInstrument(Instrument kind)
 {
     AppState& st = State();
@@ -269,16 +298,9 @@ int AddInstrument(Instrument kind)
         if (!st.used[size_t(c)]) ch = c;
     if (ch < 0) { st.notify("ALL 32 CHANNELS IN USE"); return -1; }
     eng.ClearFx(ch);
-    eng.sampler[ch].Reset();
     Strip& s = eng.strip[ch];
     s.gain = 1.f; s.pan = 0.f; s.mute = false; s.solo = false;
-    if (kind == Instrument::Sample) eng.SetEmptySampler(ch);
-    else if (kind == Instrument::HexWave) { eng.hex[ch].Reset(); eng.SetHexSynth(ch); }
-    else if (kind == Instrument::Mono) { eng.mono[ch].Reset(); eng.SetMonoSynth(ch); }
-    else if (kind == Instrument::Slicer) { eng.slicer[ch].Reset(); eng.SetSlicer(ch); eng.SetSlices(ch, nullptr); }
-    else if (kind == Instrument::Wavetable) { eng.wt[ch].Reset(); MakeWavetableSynth(ch); }
-    else if (kind == Instrument::Dexed) { eng.dexed[ch].Reset(); eng.SetDexed(ch); }
-    else AssignPreset(ch, 0, 0); // piano; the Instrument window picks another
+    setInstrument(ch, kind);
     st.used[size_t(ch)] = true;
     st.selectChannel(ch);
     st.openInstrument = true;

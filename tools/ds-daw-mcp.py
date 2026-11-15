@@ -428,7 +428,7 @@ TOOLS = [
          "(e.g. binaural) take params {\"preset\": \"Studio, near field\"}; other params in the same call apply on top.",
          {"channel": CH0, "bus": {"type": "integer", "minimum": 1, "maximum": 4},
           "action": {"type": "string", "enum": ["add", "set", "remove", "clear", "up", "down"]},
-          "type": {"type": "string", "enum": ["echo", "filter", "reverb", "compressor", "distortion", "chorus", "flanger", "vibrato", "stereo", "analyzer", "oscilloscope", "sidechain", "stereoscope", "squash", "binaural", "geq", "arp", "glide"]},
+          "type": {"type": "string", "enum": ["echo", "filter", "reverb", "compressor", "distortion", "chorus", "flanger", "vibrato", "stereo", "analyzer", "oscilloscope", "sidechain", "stereoscope", "squash", "binaural", "geq", "arp", "glide", "curvegate", "guitardelay", "wowflutter"]},
           "index": {"type": "integer"}, "params": {"type": "object", "description": "e.g. {\"sync\": \"1/8 D\", \"feedback\": 40}"},
           "bypass": {"type": "boolean"}},
          ["action"]),

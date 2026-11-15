@@ -163,6 +163,16 @@
 
 		<div class="win" id="win-channels">
 			<div class="wt" act="move:channels"><span class="wtitle">Channel rack</span><div class="btn" act="close:channels">×</div></div>
+			<div id="rackmenu" class="menu metal">
+				<div class="mhead" id="rackmenu-title">Replace instrument</div>
+				<div class="mitem" act="rackrep:sf">SoundFont</div>
+				<div class="mitem" act="rackrep:sample">Sample</div>
+				<div class="mitem" act="rackrep:hexwave">HexWave</div>
+				<div class="mitem" act="rackrep:wavetable">Wavetable</div>
+				<div class="mitem" act="rackrep:fm">FM (Dexed)</div>
+				<div class="mitem" act="rackrep:mono">Mono (bass synth)</div>
+				<div class="mitem" act="rackrep:slicer">Slicer (beat slicer)</div>
+			</div>
 			<div class="wb">
 				<div class="vtool metal">
 					<select id="rack-add" title="Add a channel with a new instrument">

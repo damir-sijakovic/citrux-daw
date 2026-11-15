@@ -87,6 +87,7 @@ std::vector<int> UsedChannels();
 void UseChannel(int ch);         // show a slot in the rack (e.g. when something gives it an instrument)
 enum class Instrument { SoundFont, Sample, HexWave, Wavetable, Dexed, Mono, Slicer }; // Dexed = "FM (Dexed)"
 int AddInstrument(Instrument kind); // lowest free slot: SoundFont piano, empty sampler or HexWave synth; -1 if full
+void ReplaceInstrument(int ch, Instrument kind); // a new instrument on the channel; its patterns, mixer and effects stay
 bool RemoveChannel(int ch);      // also deletes its patterns and clips (the last channel too: an empty rack)
 bool AssignSoundFont(int ch, const std::string& path);
 bool AddSendBus();    // a new send bus (mixer menu), selected

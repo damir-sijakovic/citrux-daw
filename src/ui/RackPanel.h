@@ -14,6 +14,7 @@ public:
     void Attach(Rml::ElementDocument* doc);
     void Update(double dt);
     void ProcessEvent(Rml::Event& event) override;
+    void CloseMenu();
 
     static void StepProgram(int ch, int delta); // next/previous preset (sampler: next/previous WAV in the folder)
     static void StepSample(int ch, int delta);
@@ -31,6 +32,7 @@ private:
     Rml::ElementDocument* doc_ = nullptr;
     Row rows_[kChannels];
     bool resetAdd_ = false; // show the "Add instrument..." label again
+    int menuCh_ = -1;       // the right-click menu's channel
 };
 
 } // namespace daw

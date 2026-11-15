@@ -621,6 +621,8 @@ void WindowManager::ProcessEvent(Rml::Event& e)
         if (verb != "menu" && verb != "newsong") ShowMenu(false); // any other click closes the menu
         if (verb != "instmenu")
             if (Rml::Element* m = doc_->GetElementById("instmenu")) m->SetClass("open", false);
+        if (verb != "rackrep")
+            if (Rml::Element* m = doc_->GetElementById("rackmenu")) m->SetClass("open", false); // the rack's right-click menu
         for (const char* id : {"prmenu", "mxmenu"}) // piano roll / mixer menus (empty for now): the button toggles, any other click closes
             if (Rml::Element* m = doc_->GetElementById(id)) m->SetClass("open", verb == id && !m->IsClassSet("open"));
         if (verb == "songopen") OpenSongDialog();

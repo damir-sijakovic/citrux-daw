@@ -30,6 +30,7 @@
 #include "ui/QuantizePanel.h"
 #include "ui/SampleView.h"
 #include "ui/SlicerView.h"
+#include "ui/CurveGateView.h"
 #include "ui/IconView.h"
 #include "ui/KeyboardView.h"
 #include "ui/MixerView.h"
@@ -310,6 +311,7 @@ int main(int argc, char** argv)
     Rml::ElementInstancerGeneric<daw::StereoView> stereoInstancer;
     Rml::ElementInstancerGeneric<daw::BandsView> bandsInstancer;
     Rml::ElementInstancerGeneric<daw::GeqView> geqInstancer;
+    Rml::ElementInstancerGeneric<daw::CurveGateView> curveGateInstancer;
     Rml::ElementInstancerGeneric<daw::SpectralView> spectralInstancer;
     Rml::ElementInstancerGeneric<daw::HexWaveView> hexWaveInstancer;
     Rml::ElementInstancerGeneric<daw::WavetableView> wavetableInstancer;
@@ -327,6 +329,7 @@ int main(int argc, char** argv)
     Rml::Factory::RegisterElementInstancer("fxstereo", &stereoInstancer);
     Rml::Factory::RegisterElementInstancer("fxbands", &bandsInstancer);
     Rml::Factory::RegisterElementInstancer("fxgeq", &geqInstancer);
+    Rml::Factory::RegisterElementInstancer("fxcurvegate", &curveGateInstancer);
     Rml::Factory::RegisterElementInstancer("fxspectral", &spectralInstancer);
     Rml::Factory::RegisterElementInstancer("hexwaveview", &hexWaveInstancer);
     Rml::Factory::RegisterElementInstancer("wavetableview", &wavetableInstancer);

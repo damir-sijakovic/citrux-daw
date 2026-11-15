@@ -69,7 +69,13 @@ void RackPanel::Attach(Rml::ElementDocument* doc)
         r.del = doc->GetElementById("cdel" + i);
     }
     Rml::Element* win = doc->GetElementById("win-channels");
-    for (auto id : {Rml::EventId::Click, Rml::EventId::Change, Rml::EventId::Dblclick}) win->AddEventListener(id, this);
+    for (auto id : {Rml::EventId::Click, Rml::EventId::Change, Rml::EventId::Dblclick, Rml::EventId::Mousedown}) win->AddEventListener(id, this);
+}
+
+void RackPanel::CloseMenu()
+{
+    if (Rml::Element* m = doc_ ? doc_->GetElementById("rackmenu") : nullptr) m->SetClass("open", false);
+    menuCh_ = -1;
 }
 
 void RackPanel::Update(double dt)
@@ -165,10 +171,48 @@ void RackPanel::ProcessEvent(Rml::Event& e)
     }
     Rml::Element* a = t;
     while (a && !a->HasAttribute("act")) a = a->GetParentNode();
-    if (!a) return;
+    if (e.GetId() == Rml::EventId::Mousedown) {
+        // right-click a channel's row: the "Replace instrument" menu at the mouse
+        if (e.GetParameter<int>("button", 0) != 1) return;
+        Rml::Element* row = t;
+        while (row && row->GetId().rfind("crow", 0) != 0) row = row->GetParentNode();
+        Rml::Element* menu = doc_->GetElementById("rackmenu");
+        Rml::Element* win = doc_->GetElementById("win-channels");
+        if (!row || !menu || !win) return;
+        menuCh_ = std::atoi(row->GetId().c_str() + 4);
+        if (!ChannelUsed(menuCh_)) { menuCh_ = -1; return; }
+        char title[96];
+        std::snprintf(title, sizeof title, "Replace %02d %s", menuCh_ + 1, Audio().ChannelName(menuCh_).c_str());
+        if (Rml::Element* h = doc_->GetElementById("rackmenu-title")) h->SetInnerRML(title);
+        const Rml::Vector2f o = win->GetAbsoluteOffset(Rml::BoxArea::Border);
+        const float mx = e.GetParameter<float>("mouse_x", 0.f) - o.x, my = e.GetParameter<float>("mouse_y", 0.f) - o.y;
+        menu->SetProperty("left", std::to_string(int(mx)) + "px");
+        menu->SetProperty("top", std::to_string(int(my)) + "px");
+        menu->SetClass("open", true);
+        e.StopPropagation();
+        return;
+    }
+    if (!a) { CloseMenu(); return; }
     const std::string act = a->GetAttribute<Rml::String>("act", "");
     const size_t colon = act.find(':');
     const std::string verb = act.substr(0, colon);
+    if (verb == "rackrep" && e.GetId() == Rml::EventId::Click) { // a menu choice: ask first
+        const int ch = menuCh_;
+        CloseMenu();
+        if (ch < 0 || !ChannelUsed(ch)) return;
+        const std::string v = act.substr(colon + 1);
+        const Instrument kind = v == "sample" ? Instrument::Sample : v == "hexwave" ? Instrument::HexWave : v == "fm" ? Instrument::Dexed
+                                : v == "wavetable" ? Instrument::Wavetable : v == "mono" ? Instrument::Mono
+                                : v == "slicer" ? Instrument::Slicer : Instrument::SoundFont;
+        const std::string newName = a->GetInnerRML();
+        char text[256];
+        std::snprintf(text, sizeof text, "Do you want to replace the instrument of channel %02d (%s) with %s?\nIts patterns, mixer settings and effects stay.",
+                      ch + 1, Audio().ChannelName(ch).c_str(), newName.c_str());
+        Dialog().Ask("Replace instrument", text,
+                     {{"Replace", [ch, kind] { ReplaceInstrument(ch, kind); }, DialogButton::Danger, true}, {"Cancel", nullptr, DialogButton::Cancel}});
+        return;
+    }
+    CloseMenu();
     const int ch = colon == std::string::npos ? -1 : std::atoi(act.c_str() + colon + 1);
     Engine& eng = Audio();
     AppState& st = State();

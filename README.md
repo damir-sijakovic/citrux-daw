@@ -24,6 +24,9 @@ It is built with plain `make`, with no CMake.
   Instrument window (pick the WAV there with *Choose…*, or click one in the browser's Samples tab). The
   × on a rack row removes the channel together with its patterns (asks first).
   Slot numbers stay fixed (CH 01, 02, 10…), so MIDI channels and saved songs keep matching.
+  Right-click a channel's row for **Replace instrument**: pick SoundFont, Sample, HexWave,
+  Wavetable, FM, Mono or Slicer; after a confirmation the channel gets that instrument (fresh
+  settings) and keeps its patterns, mixer settings and effects.
   Channel 10 is the usual home of GM drums (bank 128). Songs saved before this list existed get
   their channels from their patterns, samples and effects.
 * **HexWave synth.** *Add instrument… → HexWave* adds a polyphonic synth built on
@@ -214,6 +217,14 @@ It is built with plain `make`, with no CMake.
     morphing from Vowel 1 to Vowel 2: talking "ya-ya" / "wow"), **Tempo** (auto-wah around Manual
     at a note Rate of the song tempo, on the beat while playing) and **Pedal** (Manual is the
     treadle: automate it). Mix, Level (about bypass loudness per mode at 0 dB). Presets.
+  - **Curve Gate**: the volume follows a curve you draw, looping in time with the song: trance
+    gates, stutters, sidechain-style pumping without a sidechain. In its view drag a point (snaps
+    to 1/32 of the cycle; Shift: free), click empty space to add one (up to 32), right-click to
+    delete, wheel over a segment to bend it, double-click a point to straighten its segment; a dot
+    shows where the curve is. **Speed** 1/16 .. 4 bars (or Free with **Rate**), **Depth**,
+    **Smooth** (no clicks at hard steps), **Offset** (shift in time), **Mix**. Shapes in the Preset
+    menu: pumps (1/4, 1/8, hard, soft), gates 1/8 and 1/16, three trance gates, stutter, ramps,
+    triangle, slow swell. While the song plays the curve follows the song position.
   - **Guitar Delay**: a pedal-style stereo delay built from the DSP of QDelay (tilr, GPL-3).
     **Mode** Normal / Ping-pong (mono in, the repeats bounce between the sides) / Reverse (each
     stretch of **Time** played backwards, then repeated). **Time** 20 ms-2 s or **Sync** to the

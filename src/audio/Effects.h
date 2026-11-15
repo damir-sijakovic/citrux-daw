@@ -77,7 +77,7 @@ struct FxPreset {
 
 class Effect {
 public:
-    static constexpr int kMaxParams = 16;
+    static constexpr int kMaxParams = 128; // Curve Gate: 32 points x 3 values
     virtual ~Effect() = default;
 
     virtual const char* TypeId() const = 0; // stable id, used in the session file

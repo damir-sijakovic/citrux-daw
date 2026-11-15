@@ -425,8 +425,12 @@ std::string fxListJson(int c)
              ",\"name\":" + q(fx->DisplayName()) +
              ",\"bypass\":" + (fx->bypass ? "true" : "false") + ",\"params\":{";
         const auto& ps = fx->Params();
-        for (size_t k = 0; k < ps.size(); ++k)
-            o += std::string(k ? "," : "") + q(ps[k].name) + ":" + q(FormatParam(ps[k], fx->Get(int(k))));
+        bool firstP = true;
+        for (size_t k = 0; k < ps.size(); ++k) {
+            if (ps[k].inView && ps[k].kind != ParamInfo::Kind::Choice && fx->ViewTag() && std::string(fx->TypeId()) == "curvegate") continue; // the curve's points
+            o += std::string(firstP ? "" : ",") + q(ps[k].name) + ":" + q(FormatParam(ps[k], fx->Get(int(k))));
+            firstP = false;
+        }
         o += "}}";
     }
     return o + "]";
@@ -608,6 +612,16 @@ std::string RemoteServer::handle(const std::string& line)
             if (t.size() > 1) song.bpm = std::clamp(toNum(t[1], "bpm"), 20.0, 400.0);
             st.touch();
             return "{\"ok\":true,\"pattern\":" + std::to_string(st.currentPattern) + "}";
+        }
+        if (cmd == "channel_replace") { // channel_replace <ch> soundfont|sample|hexwave|fm|wavetable|mono|slicer: patterns, mixer, effects stay
+            const int c = channelArg(arg(t, 1, "channel"), false, false);
+            const std::string kind = lower(arg(t, 2, "instrument kind"));
+            if (kind != "soundfont" && kind != "sample" && kind != "hexwave" && kind != "fm" && kind != "dexed" && kind != "wavetable" && kind != "mono" && kind != "slicer")
+                fail("channel_replace takes soundfont, sample, hexwave, fm, wavetable, mono or slicer");
+            ReplaceInstrument(c, kind == "sample" ? Instrument::Sample : kind == "hexwave" ? Instrument::HexWave : kind == "mono" ? Instrument::Mono
+                                 : kind == "slicer" ? Instrument::Slicer : kind == "wavetable" ? Instrument::Wavetable
+                                 : kind == "fm" || kind == "dexed" ? Instrument::Dexed : Instrument::SoundFont);
+            return "{\"ok\":true," + channelJson(c).substr(1) + "}";
         }
         if (cmd == "channel_add") { // channel_add soundfont|sample|hexwave -> the new channel
             const std::string kind = lower(arg(t, 1, "soundfont, sample or hexwave"));
