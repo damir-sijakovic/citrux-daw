@@ -619,6 +619,7 @@ void LoadSession()
     st.velocity = std::clamp(geti("velocity", 100), 1, 127);
     Midi().route = geti("midi_route", 0) ? MidiIn::Route::Multi : MidiIn::Route::Follow;
     st.songMode = geti("song_mode", 1) != 0;
+    Audio().SetMetronome(geti("metronome", 0) != 0);
 }
 
 void SaveSession()
@@ -633,6 +634,7 @@ void SaveSession()
     out << "soundfont=" << Audio().DefaultSoundFont() << "\n"; // the default for new SoundFont channels
     out << "octave=" << st.octave << "\nvelocity=" << st.velocity << "\n";
     out << "song_mode=" << (st.songMode ? 1 : 0) << "\n";
+    out << "metronome=" << (Audio().Metronome() ? 1 : 0) << "\n";
     out << "midi_route=" << (Midi().route == MidiIn::Route::Multi ? 1 : 0) << "\n";
 }
 

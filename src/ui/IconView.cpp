@@ -82,6 +82,12 @@ void IconView::Draw(NVGcontext* vg, float w, float h)
     } else if (kind == "erase") {
         nvgBeginPath(vg); nvgMoveTo(vg, 5, 13); nvgLineTo(vg, 2, 10); nvgLineTo(vg, 9, 3); nvgLineTo(vg, 13, 7);
         nvgLineTo(vg, 7, 13); nvgClosePath(vg); fill();
+    } else if (kind == "metro") { // metronome: a tapering body with a swinging pendulum
+        nvgBeginPath(vg); nvgMoveTo(vg, 6, 2.5f); nvgLineTo(vg, 10, 2.5f); nvgLineTo(vg, 13, 13.5f); nvgLineTo(vg, 3, 13.5f); nvgClosePath(vg);
+        nvgStrokeColor(vg, outline); nvgStroke(vg);
+        nvgBeginPath(vg); rect(3, 11, 10, 2.5f); fill();
+        nvgBeginPath(vg); nvgMoveTo(vg, 8, 11); nvgLineTo(vg, 11.5f, 3.5f); nvgStrokeColor(vg, fg); nvgStrokeWidth(vg, 1.4f); nvgStroke(vg);
+        nvgBeginPath(vg); nvgCircle(vg, 10.2f, 6.3f, 1.3f); fill();
     } else if (kind == "mute") {
         nvgBeginPath(vg); nvgMoveTo(vg, 2, 6); nvgLineTo(vg, 5, 6); nvgLineTo(vg, 8.5f, 2.5f); nvgLineTo(vg, 8.5f, 13.5f);
         nvgLineTo(vg, 5, 10); nvgLineTo(vg, 2, 10); nvgClosePath(vg); fill();

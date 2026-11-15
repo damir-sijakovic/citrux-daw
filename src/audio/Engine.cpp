@@ -695,6 +695,19 @@ void Engine::sequence(int frames)
     const double loopEnd = std::max(0.25, seq_->loopEnd);
     if (pos >= loopEnd) pos = std::fmod(pos, loopEnd);
     const double dt = frames * bpm_.load(std::memory_order_relaxed) / 60.0 / sampleRate_;
+    if (metronome_.load(std::memory_order_relaxed)) { // whole beats in [pos, pos + dt): the frame each falls on
+        auto beats = [&](double a, double b, double framesBefore) {
+            for (double k = std::ceil(a); k < b && nClicks_ < 16; k += 1) {
+                const int off = std::clamp(int(framesBefore + (k - a) / dt * frames), 0, frames - 1);
+                clicks_[nClicks_++] = {off, std::fmod(k, 4.0) == 0};
+            }
+        };
+        if (pos + dt < loopEnd) beats(pos, pos + dt, 0);
+        else {
+            beats(pos, loopEnd, 0);
+            beats(0, pos + dt - loopEnd, (loopEnd - pos) / dt * frames); // the loop starts again: beat 1
+        }
+    }
 
     // note-offs that fall in this block
     for (size_t i = 0; i < active_.size();) {
@@ -924,13 +937,30 @@ void Engine::render(float* out, int frames)
     const float mg = master.gain.load(std::memory_order_relaxed);
     const bool mMute = master.mute.load(std::memory_order_relaxed);
     float pkL = 0, pkR = 0;
+    const float clickDecay = std::exp(-1.f / (.012f * sampleRate_)); // ~12 ms
+    int nextClick = 0;
     for (int i = 0; i < frames * 2; i += 2) {
         float l = mMute ? 0.f : out[i] * mg, r = mMute ? 0.f : out[i + 1] * mg;
         pkL = std::max(pkL, std::fabs(l));
         pkR = std::max(pkR, std::fabs(r));
+        while (nextClick < nClicks_ && clicks_[nextClick].offset <= i / 2) { // metronome (not in the meter, not muted)
+            const bool acc = clicks_[nextClick++].accent;
+            clickInc_ = 2 * 3.14159265f * (acc ? 1760.f : 1175.f) / sampleRate_;
+            clickAmp_ = acc ? .45f : .28f;
+            clickPhase_ = 0;
+            clickEnv_ = 1;
+        }
+        if (clickEnv_ > 1e-4f) {
+            const float c = std::sin(clickPhase_) * clickEnv_ * clickAmp_;
+            clickPhase_ += clickInc_;
+            clickEnv_ *= clickDecay;
+            l += c;
+            r += c;
+        }
         out[i] = std::clamp(l, -1.f, 1.f);
         out[i + 1] = std::clamp(r, -1.f, 1.f);
     }
+    nClicks_ = 0;
     master.peakL.store(std::max(pkL, master.peakL.load(std::memory_order_relaxed) * decay), std::memory_order_relaxed);
     master.peakR.store(std::max(pkR, master.peakR.load(std::memory_order_relaxed) * decay), std::memory_order_relaxed);
     voices_.store(voices, std::memory_order_relaxed);

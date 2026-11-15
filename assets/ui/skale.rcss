@@ -177,6 +177,15 @@ scope { display: block; height: 64dp; }
 .wt .btn.tri div { height: 2dp; background-color: #d9d9d9; }
 .wt .btn.tri.off { display: none; }
 #instmenu, #prmenu, #mxmenu { left: 4dp; top: 20dp; }
+.mitem.msub { position: relative; }
+.mcaret { float: right; margin-left: 12dp; color: #9ba4ae; }
+.menu.submenu { left: 100%; top: -3dp; margin-left: 2dp; }
+.mitem.msub:hover > .submenu { display: block; }
+#qz-params { display: block; }
+.qzfoot { padding: 0 4dp; flex-shrink: 0; }
+.qzinfo { font-size: 9dp; text-transform: uppercase; color: #9ba4ae; white-space: nowrap; }
+.btn.dis { opacity: 0.4; }
+.btn.qzapply { color: #5cff3c; }
 .wb { flex: 1 1 0; display: flex; flex-direction: column; margin: 2dp; gap: 2dp; }
 .vtool { height: 24dp; display: flex; align-items: center; gap: 4dp; padding: 0 4dp; }
 .vtool .btn.sq { font-size: 12dp; }

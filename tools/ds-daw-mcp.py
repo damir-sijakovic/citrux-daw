@@ -267,6 +267,13 @@ def t_effect(a):
     raise DawError("action must be add, set, remove or clear")
 
 
+def t_quantize(a):
+    keys = {"grid": "grid", "start": "start", "strength_percent": "strength", "sensitivity_percent": "sensitivity",
+            "end": "end", "end_strength_percent": "endstrength", "swing_percent": "swing", "scale": "scale", "root": "root",
+            "direction": "dir"}
+    return daw("quantize", a["pattern_id"], *opts(a, keys))
+
+
 def t_transport(a):
     act = a["action"]
     if act == "play":
@@ -408,6 +415,19 @@ TOOLS = [
           "index": {"type": "integer"}, "params": {"type": "object", "description": "e.g. {\"sync\": \"1/8 D\", \"feedback\": 40}"},
           "bypass": {"type": "boolean"}},
          ["action"]),
+    tool("daw_quantize", t_quantize,
+         "Quantize all notes of a pattern: grid like 1/16, 1/12 (triplet) or 1/8d (dotted); start on/off with "
+         "strength_percent (100 = exact) and sensitivity_percent (only notes this close to the grid move); end "
+         "keep|snap|grid (length = one step) with end_strength_percent; swing_percent (100 = triplet shuffle); scale "
+         "(major, naturalminor, harmonicminor, melodicminor, dorian, phrygian, lydian, mixolydian, locrian, "
+         "majorpentatonic, minorpentatonic, blues, phrygiandominant, wholetone) with root (C..B) and direction "
+         "nearest|up|down.",
+         {"pattern_id": {"type": "integer"}, "grid": {"type": "string"}, "start": {"type": "boolean"},
+          "strength_percent": {"type": "number"}, "sensitivity_percent": {"type": "number"},
+          "end": {"type": "string", "enum": ["keep", "snap", "grid"]}, "end_strength_percent": {"type": "number"},
+          "swing_percent": {"type": "number"}, "scale": {"type": "string"}, "root": {"type": "string"},
+          "direction": {"type": "string", "enum": ["nearest", "up", "down"]}},
+         ["pattern_id"]),
     tool("daw_transport", t_transport, "Play (song = playlist, pattern = loop the current pattern), pause or stop.",
          {"action": {"type": "string", "enum": ["play", "pause", "stop"]}, "mode": {"type": "string", "enum": ["song", "pattern"]},
           "from_bar": {"type": "number"}}, ["action"]),

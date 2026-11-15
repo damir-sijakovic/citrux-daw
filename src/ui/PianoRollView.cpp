@@ -137,6 +137,47 @@ void PianoRollView::Quantize()
     State().touch();
 }
 
+int PianoRollView::TargetCount() const
+{
+    Pattern* p = pattern();
+    if (!p) return 0;
+    if (sel_.empty()) return int(p->notes.size());
+    int n = 0;
+    for (const Note& x : p->notes) n += selected(x.id);
+    return n;
+}
+
+int PianoRollView::Quantize(const QuantizeSettings& q)
+{
+    Pattern* p = pattern();
+    if (!p || q.grid <= 0) return 0;
+    undoNotes_ = p->notes; // one step of undo for the window
+    undoPattern_ = p->id;
+    undoLength_ = p->length;
+    int changed = 0;
+    for (Note& n : p->notes) {
+        if (!sel_.empty() && !selected(n.id)) continue;
+        const Note before = n;
+        QuantizeNote(n, q);
+        changed += std::fabs(before.start - n.start) > 1e-9 || std::fabs(before.length - n.length) > 1e-9 || before.key != n.key;
+    }
+    State().touch();
+    MarkDirty();
+    return changed;
+}
+
+bool PianoRollView::UndoQuantize()
+{
+    Pattern* p = State().song.findPattern(undoPattern_);
+    if (!p || undoNotes_.empty()) return false;
+    p->notes = std::move(undoNotes_);
+    p->length = undoLength_;
+    undoNotes_.clear();
+    State().touch();
+    MarkDirty();
+    return true;
+}
+
 void PianoRollView::Transpose(int semis)
 {
     Pattern* p = pattern();

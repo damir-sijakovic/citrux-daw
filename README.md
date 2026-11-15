@@ -284,7 +284,18 @@ It is built with plain `make`, with no CMake.
     loops inside a longer clip.
   - The piano roll is polyphonic and has a velocity lane. Its toolbar has pattern clone and delete,
     a channel picker, snap (straight and triplet), pattern length in bars, and quantize.
+  - **Quantize window** (piano roll ☰ menu > Tools > Quantize…): **Grid** (1/1-1/64, triplets
+    1/6-1/48, dotted 1/8 and 1/16, or the piano roll's snap); **Start** on / off with **Start
+    strength** (100 % = exact, less keeps some human feel) and **Sensitivity** (only notes this close
+    to a grid line move); **End**: keep the length, snap the end to the grid, or length = one grid
+    step, with **End strength**; **Swing** (every second grid position later, 100 % = triplet
+    shuffle); **Scale** quantization (14 scales, root, nearest / up / down). **Apply** works on the
+    selected notes, or on all notes of the pattern; **Undo** puts back the notes from before the
+    last Apply. The toolbar's Quant button (Ctrl+Q) still snaps to the piano roll's snap at once.
   - **Pat** loops the current pattern. **Song** plays the playlist.
+  - **Metronome** (toolbar, next to Record): a click on every beat while playing, higher on the
+    first beat of each 4/4 bar (and where a pattern loop starts again). It is added after the
+    master fader and effects, so it never goes through them; remembered between runs.
   - The sequencer runs in the audio thread. You can edit while it plays without cutting notes.
   - **Record** (Ctrl+R) writes what you play (MIDI keyboard, PC keys or on-screen keys) into the
     current pattern while the transport runs. Playback overdubs as it loops.

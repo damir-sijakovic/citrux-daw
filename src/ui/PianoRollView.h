@@ -1,4 +1,5 @@
 #pragma once
+#include "Quantize.h"
 #include "Song.h"
 #include "ui/NvgView.h"
 #include <array>
@@ -20,6 +21,10 @@ public:
     void DeleteSelected();
     void SelectAll();
     void Quantize();         // snap starts (and ends) of the selection, or of all notes
+    int Quantize(const QuantizeSettings& q); // the Quantize window: returns the notes changed
+    bool UndoQuantize();     // the notes before the last Quantize(settings)
+    bool CanUndoQuantize() const { return !undoNotes_.empty(); }
+    int TargetCount() const; // notes Quantize works on (the selection, else the pattern)
     void Transpose(int semis);
     bool HasSelection() const { return !sel_.empty(); }
 
@@ -80,6 +85,9 @@ private:
     std::vector<Orig> orig_;
     int anchorId_ = 0, anchorKey_ = -1;
     float scroll0_ = 0, laneH0_ = 0;
+    std::vector<Note> undoNotes_; // Quantize window undo
+    int undoPattern_ = -1;
+    double undoLength_ = 0;
 };
 
 } // namespace daw

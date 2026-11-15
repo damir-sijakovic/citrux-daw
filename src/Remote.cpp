@@ -1,6 +1,7 @@
 #include "Remote.h"
 #include "AppState.h"
 #include "Presets.h"
+#include "Quantize.h"
 #include "audio/Dx7.h"
 #include "audio/Engine.h"
 #include <algorithm>
@@ -771,6 +772,61 @@ std::string RemoteServer::handle(const std::string& line)
             for (const auto& [k, v] : opts)
                 if (k != "wave") apply(k, v);
             return "{\"ok\":true," + channelJson(c).substr(1) + "}";
+        }
+        if (cmd == "quantize") { // quantize <pattern> [grid=1/16|1/12|1/8d] [start=on] [strength=%] [sensitivity=%] [end=keep|snap|grid] [endstrength=%] [swing=%] [scale=name] [root=C] [dir=nearest|up|down]
+            Pattern& p = patternArg(arg(t, 1, "pattern id"));
+            QuantizeSettings q;
+            for (const auto& [k, v] : options(t, 2)) {
+                if (k == "grid") {
+                    std::string g = lower(v);
+                    const bool dotted = !g.empty() && g.back() == 'd';
+                    if (dotted) g.pop_back();
+                    const size_t sl = g.find('/');
+                    const double den = sl == std::string::npos ? 0 : std::atof(g.c_str() + sl + 1), num = sl == std::string::npos ? 0 : std::atof(g.substr(0, sl).c_str());
+                    if (den <= 0 || num <= 0) fail("grid must be like 1/16, 1/12 (triplet) or 1/8d (dotted)");
+                    q.grid = 4.0 * num / den * (dotted ? 1.5 : 1.0);
+                } else if (k == "start") q.start = toBool(v);
+                else if (k == "strength") q.startStrength = float(std::clamp(toNum(v, "strength"), 0.0, 100.0) / 100);
+                else if (k == "sensitivity") q.sensitivity = float(std::clamp(toNum(v, "sensitivity"), 0.0, 100.0) / 100);
+                else if (k == "end") {
+                    const std::string e = lower(v);
+                    if (e == "keep") q.end = QuantizeSettings::KeepLength;
+                    else if (e == "snap") q.end = QuantizeSettings::SnapEnd;
+                    else if (e == "grid") q.end = QuantizeSettings::GridLength;
+                    else fail("end must be keep, snap or grid");
+                } else if (k == "endstrength") q.endStrength = float(std::clamp(toNum(v, "endstrength"), 0.0, 100.0) / 100);
+                else if (k == "swing") q.swing = float(std::clamp(toNum(v, "swing"), 0.0, 100.0) / 100);
+                else if (k == "scale") {
+                    q.scale = -1;
+                    for (size_t i = 0; i < QuantizeScales().size(); ++i)
+                        if (squash(QuantizeScales()[i].first) == squash(v)) q.scale = int(i);
+                    if (q.scale < 0) {
+                        std::string names;
+                        for (const auto& sc : QuantizeScales()) names += std::string(names.empty() ? "" : ", ") + squash(sc.first);
+                        fail("unknown scale '" + v + "' (" + names + ")");
+                    }
+                } else if (k == "root") {
+                    static const char* kRoots[] = {"c", "c#", "d", "d#", "e", "f", "f#", "g", "g#", "a", "a#", "b"};
+                    q.root = -1;
+                    for (int i = 0; i < 12; ++i) if (lower(v) == kRoots[i]) q.root = i;
+                    if (q.root < 0) fail("root must be C, C#, D ... B");
+                } else if (k == "dir") {
+                    const std::string d = lower(v);
+                    q.dir = d == "up" ? QuantizeSettings::Up : d == "down" ? QuantizeSettings::Down : QuantizeSettings::Nearest;
+                } else fail("unknown quantize option '" + k + "' (grid, start, strength, sensitivity, end, endstrength, swing, scale, root, dir)");
+            }
+            int changed = 0;
+            for (Note& n : p.notes) {
+                const Note b = n;
+                QuantizeNote(n, q);
+                changed += std::fabs(b.start - n.start) > 1e-9 || std::fabs(b.length - n.length) > 1e-9 || b.key != n.key;
+            }
+            st.touch();
+            return "{\"ok\":true,\"changed\":" + std::to_string(changed) + "}";
+        }
+        if (cmd == "metronome") { // metronome [on|off]
+            if (t.size() > 1) eng.SetMetronome(toBool(t[1]));
+            return std::string("{\"ok\":true,\"metronome\":") + (eng.Metronome() ? "true" : "false") + "}";
         }
         if (cmd == "bus_add") {
             if (!AddSendBus()) fail("all " + std::to_string(kMaxBuses) + " send buses exist");

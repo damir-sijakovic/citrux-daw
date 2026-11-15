@@ -71,7 +71,7 @@ void WindowManager::Attach(Rml::ElementDocument* doc)
         doc->AddEventListener(id, this);
 
     const struct { const char* id; float minW, minH; } defs[] = {
-        {"playlist", 420, 200}, {"pianoroll", 520, 240}, {"channels", 400, 220}, {"keyboard", 420, 140}, {"mixer", 480, 300}, {"effects", 560, 220}, {"instrument", 460, 300}};
+        {"playlist", 420, 200}, {"pianoroll", 520, 240}, {"channels", 400, 220}, {"keyboard", 420, 140}, {"mixer", 480, 300}, {"effects", 560, 220}, {"instrument", 460, 300}, {"quantize", 300, 260}};
     for (const auto& d : defs) {
         Win w;
         w.el = doc->GetElementById(std::string("win-") + d.id);
@@ -116,7 +116,7 @@ void WindowManager::ShowWindow(const std::string& id, bool show)
         const struct { const char* id; float x, y, w, h; } P[] = {
             {"playlist", .01f, .01f, .60f, .45f}, {"channels", .62f, .01f, .37f, .45f}, {"pianoroll", .01f, .47f, .98f, .52f},
             {"mixer", .12f, .08f, .80f, .62f}, {"keyboard", .01f, .70f, .98f, .29f},
-            {"effects", .20f, .12f, .60f, .45f}, {"instrument", .30f, .08f, .45f, .60f}};
+            {"effects", .20f, .12f, .60f, .45f}, {"instrument", .30f, .08f, .45f, .60f}, {"quantize", .60f, .06f, .28f, .62f}};
         for (const auto& p : P)
             if (id == p.id) {
                 w.w = std::min(std::max(w.minW, p.w * W), W); w.h = std::min(std::max(w.minH, p.h * H), H);
@@ -521,6 +521,7 @@ void WindowManager::Update(double dt)
         }
     }
     if (auto* b = doc_->GetElementById("btn-rec")) b->SetClass("on", eng.Recording());
+    if (auto* b = doc_->GetElementById("btn-metro")) b->SetClass("on", eng.Metronome());
     if (auto* b = doc_->GetElementById("btn-pat")) b->SetClass("on", !st.songMode);
     if (auto* b = doc_->GetElementById("btn-song")) b->SetClass("on", st.songMode);
 
@@ -635,6 +636,8 @@ void WindowManager::ProcessEvent(Rml::Event& e)
                              (Unsaved() ? "\nThe current song has unsaved changes." : ""),
                          {{"New song", [] { NewSong(); }, DialogButton::Danger, true}, {"Cancel", nullptr, DialogButton::Cancel}});
         } else if (verb == "sidebar") ToggleSidebar();
+        else if (verb == "qzopen") ShowWindow("quantize", true);
+        else if (verb == "metro") Audio().SetMetronome(!Audio().Metronome());
         else if (verb == "addbus") AddSendBus();
         else if (verb == "delbus") {
             if (Audio().Buses() > 0)

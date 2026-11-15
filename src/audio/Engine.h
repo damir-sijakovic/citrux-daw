@@ -188,6 +188,10 @@ public:
     double Bpm() const { return bpm_.load(); }
     // Live notes are captured with their song position while recording and playing.
     void SetRecording(bool on) { recording_ = on; }
+    // Metronome: a click on every beat while playing (higher on the first beat of each 4/4 bar),
+    // added after the master fader and effects.
+    void SetMetronome(bool on) { metronome_ = on; }
+    bool Metronome() const { return metronome_.load(); }
     bool Recording() const { return recording_.load(); }
     void TakeRecorded(std::vector<RecEvent>& out);
 
@@ -247,6 +251,11 @@ private:
     std::unique_ptr<DexedSynth> dexedSynths_[kChannels];        // created on first use; guarded by synthMutex_
     std::vector<std::unique_ptr<Effect>> fx_[kFxChains];         // + master + buses; changed under synthMutex_
     std::atomic<int> buses_{0};
+    std::atomic<bool> metronome_{false};
+    struct Click { int offset; bool accent; };
+    Click clicks_[16];   // this block's beats (sequence -> render)
+    int nClicks_ = 0;
+    float clickPhase_ = 0, clickInc_ = 0, clickEnv_ = 0, clickAmp_ = 0;
     std::vector<float> busBuf_[kMaxBuses];
     int fxRev_ = 0;
     int nextSidechainId_ = 1;     // IDs are not reused while a song is open

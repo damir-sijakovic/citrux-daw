@@ -12,6 +12,7 @@
 	<div class="tbtn" id="btn-play" act="play" title="Play / pause (Space)"><icon kind="play"/></div>
 	<div class="tbtn" id="btn-stop" act="stop" title="Stop"><icon kind="stop"/></div>
 	<div class="tbtn" id="btn-rec" act="rec" title="Record into the current pattern (Ctrl+R)"><icon kind="rec"/></div>
+	<div class="tbtn" id="btn-metro" act="metro" title="Metronome: a click on every beat while playing"><icon kind="metro"/></div>
 	<div class="led" id="beat-led"/>
 	<div class="screen tdisp" id="time">001:01:000</div>
 	<div class="screen tdisp" id="tempo" act="tempo"><span id="bpm">120</span> BPM</div>
@@ -119,7 +120,13 @@
 
 		<div class="win" id="win-pianoroll">
 			<div class="wt" act="move:pianoroll"><div class="btn tri" act="prmenu" title="Piano roll menu"><div/><div/><div/></div><span class="wtitle" id="pr-title">Piano roll</span><div class="btn" act="close:pianoroll">×</div></div>
-			<div id="prmenu" class="menu metal"></div>
+			<div id="prmenu" class="menu metal">
+				<div class="mitem msub">Tools<span class="mcaret">▸</span>
+					<div class="menu submenu metal">
+						<div class="mitem" act="qzopen" title="Grid, strength, swing, scale">Quantize...</div>
+					</div>
+				</div>
+			</div>
 			<div class="wb">
 				<div class="vtool metal">
 					<div class="btn sq on" act="prtool:draw" title="Draw"><icon kind="draw"/></div>
@@ -220,6 +227,19 @@
 			<div class="rs" act="resize:effects"/>
 		</div>
 
+		<div class="win" id="win-quantize">
+			<div class="wt" act="move:quantize"><span class="wtitle">Quantize</span><div class="btn" act="close:quantize">×</div></div>
+			<div class="wb">
+				<div id="qz-params" class="instbody hexbody"></div>
+				<div class="irow2 qzfoot">
+					<span class="qzinfo" id="qz-info">-</span><div class="grow"/>
+					<div class="btn" act="qz:reset" title="All settings to their defaults">Reset</div>
+					<div class="btn" id="qz-undo" act="qz:undo" title="Put back the notes from before the last Apply">Undo</div>
+					<div class="btn qzapply" act="qz:apply" title="Quantize the selected notes (or all notes of the pattern)">Apply</div>
+				</div>
+			</div>
+			<div class="rs" act="resize:quantize"/>
+		</div>
 		<div class="win" id="win-instrument">
 			<div class="wt" act="move:instrument"><div class="btn tri" id="inst-menu-btn" act="instmenu" title="Presets: load, save, randomize, reset"><div/><div/><div/></div><span class="wtitle" id="inst-title">Instrument</span><div class="btn" act="close:instrument">×</div></div>
 			<div id="instmenu" class="menu metal">

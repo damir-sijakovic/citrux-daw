@@ -27,6 +27,7 @@
 #include "ui/Dialog.h"
 #include "ui/EffectsPanel.h"
 #include "ui/InstrumentPanel.h"
+#include "ui/QuantizePanel.h"
 #include "ui/SampleView.h"
 #include "ui/IconView.h"
 #include "ui/KeyboardView.h"
@@ -103,6 +104,7 @@ struct App {
     daw::RackPanel rack;
     daw::EffectsPanel effects;
     daw::InstrumentPanel instrument;
+    daw::QuantizePanel quantize;
     int glfwMods = 0;
     std::map<int, std::pair<int, int>> heldKeys; // glfw key -> (channel, note)
 } app;
@@ -343,6 +345,7 @@ int main(int argc, char** argv)
     app.rack.Attach(doc);
     app.effects.Attach(doc);
     app.instrument.Attach(doc);
+    app.quantize.Attach(doc);
     daw::Dialog().Attach(doc);
     setupCallbacks(app.window);
 
@@ -390,6 +393,7 @@ int main(int argc, char** argv)
         app.rack.Update(dt);
         app.effects.Update();
         app.instrument.Update();
+        app.quantize.Update();
         app.browser.Update();
         app.context->Update();
         daw::NvgView::RenderAll(vg, dt);
