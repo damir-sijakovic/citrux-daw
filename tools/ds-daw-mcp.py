@@ -235,12 +235,22 @@ def t_delete_clip(a):
     return daw("clip_delete", a["clip_id"])
 
 
+def target(a):  # a send bus ("bus2") or a channel (0 = master)
+    return "bus%d" % a["bus"] if a.get("bus") else a.get("channel", 0)
+
+
 def t_mixer(a):
-    return daw("mixer", a["channel"], *opts(a, {"volume_db": "volume", "pan": "pan", "mute": "mute", "solo": "solo"}))
+    if a.get("add_bus"):
+        r = daw("bus_add")
+        if not any(k in a for k in ("volume_db", "pan", "mute")):
+            return r
+        a = dict(a, bus=r["bus"])
+    sends = ["send%s=%s" % (b, value(v)) for b, v in (a.get("sends") or {}).items()]
+    return daw("mixer", target(a), *(opts(a, {"volume_db": "volume", "pan": "pan", "mute": "mute", "solo": "solo"}) + sends))
 
 
 def t_effect(a):
-    act, ch = a["action"], a["channel"]
+    act, ch = a["action"], target(a)
     params = ["%s=%s" % (k, value(v)) for k, v in (a.get("params") or {}).items()]
     if a.get("bypass") is not None:
         params.append("bypass=%s" % value(a["bypass"]))
@@ -379,19 +389,25 @@ TOOLS = [
           "track_names": {"type": "array", "items": {"type": "object", "properties": {
               "track": {"type": "integer"}, "name": {"type": "string"}}, "required": ["track", "name"]}}}),
     tool("daw_delete_clip", t_delete_clip, "Remove one clip from the playlist.", {"clip_id": {"type": "integer"}}, ["clip_id"]),
-    tool("daw_mixer", t_mixer, "Set a channel's (or the master's, channel 0) volume in dB (0 = unity, max +6), pan -1..1, mute, solo.",
-         {"channel": CH0, "volume_db": {"type": "number"}, "pan": {"type": "number"}, "mute": {"type": "boolean"}, "solo": {"type": "boolean"}},
-         ["channel"]),
+    tool("daw_mixer", t_mixer,
+         "Set a channel's (or the master's, channel 0, or a send bus's: bus=N) volume in dB (0 = unity, max +6), pan -1..1, "
+         "mute, solo. Send buses (up to 4, next to the master; add_bus=true makes one) take the channels' post-fader sends: "
+         "a channel's sends={\"1\": percent, \"2\": percent} (0 = off; one send per bus). Put reverb / delay on a bus with "
+         "daw_effect bus=N and send several channels to it.",
+         {"channel": CH0, "bus": {"type": "integer", "minimum": 1, "maximum": 4}, "add_bus": {"type": "boolean"},
+          "volume_db": {"type": "number"}, "pan": {"type": "number"}, "mute": {"type": "boolean"}, "solo": {"type": "boolean"},
+          "sends": {"type": "object", "description": "send level per bus, e.g. {\"1\": 40, \"2\": 15} (percent)"}}),
     tool("daw_effect", t_effect,
-         "Insert effects on a channel or the master (channel 0): add (type + params), set (index + params/bypass), remove, clear, "
+         "Insert effects on a channel, the master (channel 0) or a send bus (bus=N): add (type + params), set (index + params/bypass), remove, clear, "
          "up / down (move effect `index`; note effects stay above audio effects). "
          "Indexes are 1-based in chain order. See daw_list_effects for types and parameter names. Effects with presets "
          "(e.g. binaural) take params {\"preset\": \"Studio, near field\"}; other params in the same call apply on top.",
-         {"channel": CH0, "action": {"type": "string", "enum": ["add", "set", "remove", "clear", "up", "down"]},
+         {"channel": CH0, "bus": {"type": "integer", "minimum": 1, "maximum": 4},
+          "action": {"type": "string", "enum": ["add", "set", "remove", "clear", "up", "down"]},
           "type": {"type": "string", "enum": ["echo", "filter", "reverb", "compressor", "distortion", "chorus", "flanger", "vibrato", "stereo", "analyzer", "oscilloscope", "sidechain", "stereoscope", "squash", "binaural", "geq", "arp", "glide"]},
           "index": {"type": "integer"}, "params": {"type": "object", "description": "e.g. {\"sync\": \"1/8 D\", \"feedback\": 40}"},
           "bypass": {"type": "boolean"}},
-         ["channel", "action"]),
+         ["action"]),
     tool("daw_transport", t_transport, "Play (song = playlist, pattern = loop the current pattern), pause or stop.",
          {"action": {"type": "string", "enum": ["play", "pause", "stop"]}, "mode": {"type": "string", "enum": ["song", "pattern"]},
           "from_bar": {"type": "number"}}, ["action"]),

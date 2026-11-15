@@ -28,7 +28,7 @@ private:
     int& sel(); // selected index in the current channel's chain
 
     Rml::ElementDocument* doc_ = nullptr;
-    int sel_[kChannels + 1]; // + master
+    int sel_[kFxChains]; // channels, master, send buses
     std::string sig_, status_;
     std::vector<std::string> shownVals_; // value text cache per parameter
     std::vector<int> shownDis_;

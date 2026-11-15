@@ -87,10 +87,11 @@ void EffectsPanel::Update()
 
     char title[160];
     if (ch == kMasterFx) std::snprintf(title, sizeof title, "Effects - 00 MASTER");
+    else if (ch >= kBusFx) std::snprintf(title, sizeof title, "Effects - SEND BUS %d", ch - kBusFx + 1);
     else std::snprintf(title, sizeof title, "Effects - CH %02d %s", ch + 1, eng.ChannelName(ch).c_str());
     std::string sig = std::to_string(ch) + "|" + std::to_string(eng.FxRevision()) + "|" + std::to_string(s) + "|" + title;
     for (const auto& sc : eng.Sidechains()) // the Sidechain dropdowns list them (with their channel names)
-        sig += "|" + std::to_string(sc.id) + "@" + std::to_string(sc.chain) + (sc.chain == kMasterFx ? "" : eng.ChannelName(sc.chain));
+        sig += "|" + std::to_string(sc.id) + "@" + std::to_string(sc.chain) + (sc.chain >= kMasterFx ? "" : eng.ChannelName(sc.chain));
     if (sig != sig_) {
         sig_ = sig;
         if (Rml::Element* t = doc_->GetElementById("fx-title")) t->SetInnerRML(esc(title));
@@ -114,10 +115,10 @@ void EffectsPanel::renderAvailable()
 {
     Rml::Element* list = doc_->GetElementById("fx-avail");
     if (!list) return;
-    const bool master = State().fxTarget() == kMasterFx;
+    const bool master = State().fxTarget() >= kMasterFx; // the master or a send bus
     std::string rml;
     for (int note = 1; note >= 0; --note) { // note effects first (they come before the instrument)
-        if (note && master) continue;      // the master bus has no notes
+        if (note && master) continue;      // the master and the send buses have no notes
         rml += std::string("<div class=\"row cat\"><span class=\"tw\"/><span class=\"nm\">") + (note ? "Note FX" : "Audio FX") + "</span></div>";
         for (const EffectType& t : EffectTypes()) {
             if (t.make()->IsNoteFx() != bool(note)) continue;
@@ -186,6 +187,7 @@ void EffectsPanel::renderOptions()
             for (const auto& sc : eng.Sidechains()) {
                 char b[96];
                 if (sc.chain == kMasterFx) std::snprintf(b, sizeof b, "#%d · Master", sc.id);
+                else if (sc.chain >= kBusFx) std::snprintf(b, sizeof b, "#%d · Bus %d", sc.id, sc.chain - kBusFx + 1);
                 else std::snprintf(b, sizeof b, "#%d · CH%02d %s", sc.id, sc.chain + 1, eng.ChannelName(sc.chain).c_str());
                 rml += "<option value=\"" + std::to_string(sc.id) + "\">" + esc(b) + "</option>";
                 found |= sc.id == cur;

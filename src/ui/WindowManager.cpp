@@ -620,6 +620,8 @@ void WindowManager::ProcessEvent(Rml::Event& e)
         if (verb != "menu" && verb != "newsong") ShowMenu(false); // any other click closes the menu
         if (verb != "instmenu")
             if (Rml::Element* m = doc_->GetElementById("instmenu")) m->SetClass("open", false);
+        for (const char* id : {"prmenu", "mxmenu"}) // piano roll / mixer menus (empty for now): the button toggles, any other click closes
+            if (Rml::Element* m = doc_->GetElementById(id)) m->SetClass("open", verb == id && !m->IsClassSet("open"));
         if (verb == "songopen") OpenSongDialog();
         else if (verb == "songsave") SaveSong();
         else if (verb == "songsaveas") SaveSongDialog();
@@ -633,6 +635,12 @@ void WindowManager::ProcessEvent(Rml::Event& e)
                              (Unsaved() ? "\nThe current song has unsaved changes." : ""),
                          {{"New song", [] { NewSong(); }, DialogButton::Danger, true}, {"Cancel", nullptr, DialogButton::Cancel}});
         } else if (verb == "sidebar") ToggleSidebar();
+        else if (verb == "addbus") AddSendBus();
+        else if (verb == "delbus") {
+            if (Audio().Buses() > 0)
+                Dialog().Ask("Remove send bus", "Remove BUS " + std::to_string(Audio().Buses()) + " and its effects? Sends to it are switched off.",
+                             {{"Remove", [] { RemoveSendBus(); }, DialogButton::Danger, true}, {"Cancel", nullptr, DialogButton::Cancel}});
+        }
         else if (verb == "win") ToggleWindow(arg);
         else if (verb == "close") ShowWindow(arg, false);
         else if (verb == "play") TogglePlay();

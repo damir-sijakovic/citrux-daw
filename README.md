@@ -255,6 +255,12 @@ It is built with plain `make`, with no CMake.
 * **Mixer out per channel.** Each channel renders on its own TinySoundFont instance (they share
   the sample data) and goes through its own strip: fader, pan, mute, solo and a stereo post-fader
   meter. The strips feed the master bus, which goes to ALSA.
+* **Send buses.** The ☰ menu of the Mixer: **Create Send Bus** (up to 4) / **Remove Send Bus**
+  (the last one). A bus strip sits on the right next to the master, with pan, mute, fader and its
+  own effect chain (click its name to select it, double-click for the Effects window): e.g. one
+  reverb for several channels. Every channel strip has a **SEND** row per bus, stacked in bus
+  order (number on the right): the green bar is the post-fader send level to that bus (drag,
+  wheel, double-click = 0).
 
 * **Playlist + piano roll (MIDI sequencer).**
   - A pattern is MIDI for one rack channel. Clips of patterns go on the playlist tracks; a pattern

@@ -19,13 +19,20 @@ AppState& State()
     return s;
 }
 
-int AppState::fxTarget() const { return master ? kMasterFx : channel; }
+int AppState::fxTarget() const { return master ? kMasterFx : bus >= 0 ? kBusFx + bus : channel; }
 
-void AppState::selectMaster() { master = true; }
+void AppState::selectMaster() { master = true; bus = -1; }
+
+void AppState::selectBus(int b)
+{
+    master = false;
+    bus = b >= 0 && b < Audio().Buses() ? b : -1;
+}
 
 void AppState::selectChannel(int ch)
 {
     master = false;
+    bus = -1;
     channel = std::clamp(ch, 0, kChannels - 1);
     Midi().selectedChannel = channel;
 }
@@ -62,6 +69,25 @@ void AssignPreset(int ch, int bank, int program)
     }
 }
 
+bool AddSendBus()
+{
+    AppState& st = State();
+    if (!Audio().AddBus()) { st.notify("ALL " + std::to_string(kMaxBuses) + " SEND BUSES EXIST"); return false; }
+    st.selectBus(Audio().Buses() - 1);
+    st.touch();
+    return true;
+}
+
+void RemoveSendBus()
+{
+    AppState& st = State();
+    Engine& eng = Audio();
+    if (eng.Buses() <= 0) return;
+    if (st.bus == eng.Buses() - 1) st.selectChannel(st.channel);
+    eng.RemoveLastBus();
+    st.touch();
+}
+
 bool AssignSoundFont(int ch, const std::string& path)
 {
     Engine& eng = Audio();
@@ -82,7 +108,11 @@ size_t StateHash()
     Engine& eng = Audio();
     std::ostringstream o;
     st.song.save(o);
-    auto strip = [&](const Strip& s) { o << s.gain.load() << ',' << s.pan.load() << ',' << s.mute.load() << ',' << s.solo.load() << ';'; };
+    auto strip = [&](const Strip& s) {
+        o << s.gain.load() << ',' << s.pan.load() << ',' << s.mute.load() << ',' << s.solo.load();
+        for (const auto& x : s.send) o << ',' << x.load();
+        o << ';';
+    };
     auto fx = [&](int c) {
         for (int i = 0; i < eng.FxCount(c); ++i) {
             const Effect* e = eng.Fx(c, i);
@@ -114,6 +144,8 @@ size_t StateHash()
     }
     strip(eng.master);
     fx(kMasterFx);
+    o << "buses" << eng.Buses();
+    for (int b = 0; b < eng.Buses(); ++b) { strip(eng.bus[b]); fx(kBusFx + b); }
     return std::hash<std::string>{}(o.str());
 }
 
@@ -247,8 +279,10 @@ void NewSong(bool quiet)
         s.pan = 0.f;
         s.mute = false;
         s.solo = false;
+        for (auto& x : s.send) x = 0.f;
     }
     eng.ClearFx(kMasterFx);
+    eng.SetBuses(0);
     eng.ResetSidechainIds();
     eng.master.gain = 0.8f;
     eng.master.mute = false;
@@ -351,6 +385,13 @@ std::string loadPath(const std::string& path)
 }
 
 // Instruments, samples, effects and mixer (what a song needs besides its notes).
+std::string fxKey(int chain) // fx0 = master, fxN = channel N, fxbN = send bus N
+{
+    if (chain == kMasterFx) return "fx0";
+    if (chain >= kBusFx) return "fxb" + std::to_string(chain - kBusFx + 1);
+    return "fx" + std::to_string(chain + 1);
+}
+
 std::string legacySf_; // a pre-per-channel song's one SoundFont (LoadSongFile -> applyRack)
 
 void applyRack(const Values& v)
@@ -428,9 +469,18 @@ void applyRack(const Values& v)
             } else State().notify(err);
         }
     }
-    // effects: fxN=type:bypass:p0,p1,...;type:bypass:...   (fx0 = master bus)
-    for (int c = 0; c <= kMasterFx; ++c) {
-        auto it = v.find("fx" + std::to_string(c == kMasterFx ? 0 : c + 1));
+    // send buses: buses=N, busN=strip; sends: sendN=bus,level
+    if (auto bv = v.find("buses"); bv != v.end()) eng.SetBuses(std::atoi(bv->second.c_str()));
+    for (int b = 0; b < eng.Buses(); ++b) strip("bus" + std::to_string(b + 1), eng.bus[b]);
+    for (int c = 0; c < kChannels; ++c)
+        if (auto sv = v.find("send" + std::to_string(c + 1)); sv != v.end()) { // sendN=level to bus 1,level to bus 2,...
+            std::stringstream ls(sv->second);
+            int b = 0;
+            for (std::string x; std::getline(ls, x, ',') && b < eng.Buses(); ++b) eng.strip[c].send[b] = std::clamp(float(std::atof(x.c_str())), 0.f, 1.f);
+        }
+    // effects: fxN=type:bypass:p0,p1,...;type:bypass:...   (fx0 = master bus, fxbN = send bus N)
+    for (int c = 0; c < kBusFx + eng.Buses(); ++c) {
+        auto it = v.find(fxKey(c));
         if (it == v.end()) continue;
         std::stringstream chain(it->second);
         for (std::string item; std::getline(chain, item, ';');) {
@@ -532,9 +582,17 @@ void writeRack(std::ostream& out)
             out << "sample" << c + 1 << "=" << storePath(s->path) << "\nsampler" << c + 1 << "=" << b << "\n";
         }
     }
-    for (int c = 0; c <= kMasterFx; ++c) {
+    out << "buses=" << eng.Buses() << "\n";
+    for (int b = 0; b < eng.Buses(); ++b) out << "bus" << b + 1 << "=" << strip(eng.bus[b]) << "\n";
+    for (int c = 0; c < kChannels; ++c)
+        if (std::any_of(std::begin(eng.strip[c].send), std::begin(eng.strip[c].send) + eng.Buses(), [](const auto& x) { return x.load() > 0; })) {
+            out << "send" << c + 1 << "=";
+            for (int b = 0; b < eng.Buses(); ++b) out << (b ? "," : "") << eng.strip[c].send[b].load();
+            out << "\n";
+        }
+    for (int c = 0; c < kBusFx + eng.Buses(); ++c) {
         if (!eng.FxCount(c)) continue;
-        out << "fx" << (c == kMasterFx ? 0 : c + 1) << "=";
+        out << fxKey(c) << "=";
         for (int i = 0; i < eng.FxCount(c); ++i) {
             const Effect* fx = eng.Fx(c, i);
             out << (i ? ";" : "") << fx->TypeId() << ":" << (fx->bypass ? 1 : 0) << ":";

@@ -22,7 +22,7 @@ constexpr float kFaderExp = 3.1063f; // 2 * 0.8^k == 1  ->  0 dB at 80 %
 constexpr int kDefaultProgram[kChannels] = {0, 33, 48, 25, 81, 89, 61, 73, 4, 0, 11, 19, 56, 40, 29, 95,
                                             1, 5, 16, 24, 27, 32, 38, 42, 50, 52, 57, 65, 71, 80, 88, 98};
 bool validCh(int ch) { return ch >= 0 && ch < kChannels; }
-bool validFx(int ch) { return ch >= 0 && ch <= kMasterFx; }
+bool validFx(int ch) { return ch >= 0 && ch < kFxChains; }
 } // namespace
 
 int DefaultProgram(int ch) { return validCh(ch) ? kDefaultProgram[ch] : 0; }
@@ -361,7 +361,7 @@ Effect* Engine::AddFx(int ch, const std::string& type, int at)
         sc->Set(Sidechain::kId, float(id));
         nextSidechainId_ = id + 1;
     }
-    if (fx->IsNoteFx() && ch == kMasterFx) return nullptr; // the master has no notes
+    if (fx->IsNoteFx() && ch >= kMasterFx) return nullptr; // the master and the buses have no notes
     Effect* raw = fx.get();
     auto& chain = fx_[ch];
     const int nNote = NoteFxCount(ch);
@@ -417,10 +417,49 @@ void Engine::ClearFx(int ch)
     ++fxRev_;
 }
 
+bool Engine::AddBus()
+{
+    const int n = buses_.load();
+    if (n >= kMaxBuses) return false;
+    Strip& s = bus[n];
+    s.gain = 1.f;
+    s.pan = 0.f;
+    s.mute = false;
+    s.solo = false;
+    {
+        std::lock_guard<std::mutex> lock(synthMutex_);
+        busBuf_[n].assign(kBlock * 2, 0.f); // allocated here, not on the audio thread
+        buses_ = n + 1;
+    }
+    ++fxRev_;
+    return true;
+}
+
+void Engine::RemoveLastBus()
+{
+    const int n = buses_.load();
+    if (n <= 0) return;
+    {
+        std::lock_guard<std::mutex> lock(synthMutex_);
+        buses_ = n - 1;
+    }
+    ClearFx(kBusFx + n - 1);
+    for (Strip& s : strip)
+        s.send[n - 1] = 0.f;
+    ++fxRev_;
+}
+
+void Engine::SetBuses(int n)
+{
+    n = std::clamp(n, 0, kMaxBuses);
+    while (buses_.load() > n) RemoveLastBus();
+    while (buses_.load() < n) AddBus();
+}
+
 std::vector<Engine::SidechainInfo> Engine::Sidechains() const
 {
     std::vector<SidechainInfo> out;
-    for (int c = 0; c <= kMasterFx; ++c)
+    for (int c = 0; c < kFxChains; ++c)
         for (int i = 0; i < FxCount(c); ++i)
             if (const auto* sc = dynamic_cast<const Sidechain*>(Fx(c, i))) out.push_back({sc->Id(), c, i});
     std::sort(out.begin(), out.end(), [](const SidechainInfo& a, const SidechainInfo& b) { return a.id < b.id; });
@@ -787,6 +826,11 @@ void Engine::render(float* out, int frames)
 
     bool anySolo = false;
     for (const Strip& s : strip) anySolo |= s.solo.load(std::memory_order_relaxed);
+    const int nBus = buses_.load(std::memory_order_relaxed);
+    for (int b = 0; b < nBus; ++b) {
+        if (busBuf_[b].size() < size_t(frames) * 2) busBuf_[b].resize(size_t(frames) * 2);
+        std::fill(busBuf_[b].begin(), busBuf_[b].begin() + size_t(frames) * 2, 0.f);
+    }
 
     const float decay = std::exp(-3.0f * frames / float(sampleRate_)); // ~ -26 dB/s meter fall
     int voices = 0;
@@ -828,8 +872,37 @@ void Engine::render(float* out, int frames)
                 pkR = std::max(pkR, std::fabs(r));
                 if (audible) { out[2 * i] += l; out[2 * i + 1] += r; }
             }
+            for (int b = 0; audible && b < nBus; ++b) { // post-fader sends
+                const float sl = s.send[b].load(std::memory_order_relaxed);
+                if (sl <= 0) continue;
+                const float gsl = gl * sl, gsr = gr * sl;
+                float* d = busBuf_[b].data();
+                for (int i = 0; i < frames; ++i) { d[2 * i] += chBuf_[2 * i] * gsl; d[2 * i + 1] += chBuf_[2 * i + 1] * gsr; }
+            }
             if (!audible) pkL = pkR = 0; // a muted strip shows no output
         }
+        s.peakL.store(std::max(pkL, s.peakL.load(std::memory_order_relaxed) * decay), std::memory_order_relaxed);
+        s.peakR.store(std::max(pkR, s.peakR.load(std::memory_order_relaxed) * decay), std::memory_order_relaxed);
+    }
+
+    for (int b = 0; b < nBus; ++b) { // send buses: effects, fader, pan, mute, into the master
+        float* buf = busBuf_[b].data();
+        for (const auto& fx : fx_[kBusFx + b])
+            if (!fx->bypass.load(std::memory_order_relaxed)) fx->Process(buf, frames, fxCtx);
+        Strip& s = bus[b];
+        const bool on = !s.mute.load(std::memory_order_relaxed);
+        const float g = s.gain.load(std::memory_order_relaxed), p = s.pan.load(std::memory_order_relaxed);
+        const float gl = g * std::min(1.f, 1.f - p) * (p < 0 ? 1.f + .41f * -p : 1.f);
+        const float gr = g * std::min(1.f, 1.f + p) * (p > 0 ? 1.f + .41f * p : 1.f);
+        float pkL = 0, pkR = 0;
+        if (on)
+            for (int i = 0; i < frames; ++i) {
+                const float l = buf[2 * i] * gl, r = buf[2 * i + 1] * gr;
+                pkL = std::max(pkL, std::fabs(l));
+                pkR = std::max(pkR, std::fabs(r));
+                out[2 * i] += l;
+                out[2 * i + 1] += r;
+            }
         s.peakL.store(std::max(pkL, s.peakL.load(std::memory_order_relaxed) * decay), std::memory_order_relaxed);
         s.peakR.store(std::max(pkR, s.peakR.load(std::memory_order_relaxed) * decay), std::memory_order_relaxed);
     }

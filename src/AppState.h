@@ -12,6 +12,7 @@ enum class EditTool { Draw, Erase, Mute };
 // UI-side state shared by panels and views (UI thread only).
 struct AppState {
     int channel = 0;       // selected rack channel (0..kChannels-1): keyboard + browser target
+    int bus = -1;          // a send bus selected (effects window), -1 = none
     bool master = false;   // "channel 00" selected: the master bus (effects window); notes still play `channel`
     int fxTarget() const;  // effect chain shown in the effects window: channel or kMasterFx
     int octave = 4;        // computer keyboard base octave (Z = C<octave>)
@@ -56,6 +57,7 @@ struct AppState {
     void selectPattern(int id); // also selects the pattern's channel
     void selectChannel(int ch); // also leaves the master selection
     void selectMaster();
+    void selectBus(int b);
 };
 
 AppState& State();
@@ -79,7 +81,9 @@ void UseChannel(int ch);         // show a slot in the rack (e.g. when something
 enum class Instrument { SoundFont, Sample, HexWave, Wavetable, Dexed }; // Dexed = "FM (Dexed)"
 int AddInstrument(Instrument kind); // lowest free slot: SoundFont piano, empty sampler or HexWave synth; -1 if full
 bool RemoveChannel(int ch);      // also deletes its patterns and clips (the last channel too: an empty rack)
-bool AssignSoundFont(int ch, const std::string& path); // the channel's own .sf2 (makes it a SoundFont channel)
+bool AssignSoundFont(int ch, const std::string& path);
+bool AddSendBus();    // a new send bus (mixer menu), selected
+void RemoveSendBus(); // the last one // the channel's own .sf2 (makes it a SoundFont channel)
 // Wavetable synth: load a table (built-in id or file) into oscillator 0 (A) / 1 (B) of a channel.
 bool AssignWavetable(int ch, int osc, const std::string& id, std::string& error);
 void MakeWavetableSynth(int ch); // switch the channel to the wavetable synth, tables from wt[ch].table

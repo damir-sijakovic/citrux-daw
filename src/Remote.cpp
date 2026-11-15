@@ -297,6 +297,11 @@ const std::string& arg(const std::vector<std::string>& t, size_t i, const char* 
 int channelArg(const std::string& s, bool allowMaster, bool use = true) // 1-based (0 = master) -> engine index
 {
     if (allowMaster && lower(s) == "master") return kMasterFx;
+    if (allowMaster && lower(s).rfind("bus", 0) == 0) { // send bus: bus1..bus4
+        const int b = toInt(s.substr(3), "bus");
+        if (b < 1 || b > Audio().Buses()) fail("there is no send bus " + s.substr(3) + " (" + std::to_string(Audio().Buses()) + " exist; see bus_add)");
+        return kBusFx + b - 1;
+    }
     const int c = toInt(s, "channel");
     if (c == 0 && allowMaster) return kMasterFx;
     if (c < 1 || c > kChannels) fail("channel must be 1-" + std::to_string(kChannels) + (allowMaster ? " (or 0 = master)" : ""));
@@ -387,7 +392,13 @@ std::string channelJson(int c)
 std::string stripJson(const Strip& s)
 {
     return ",\"volume_db\":" + num(std::round(GainToDb(s.gain.load()) * 10) / 10) + ",\"pan\":" + num(s.pan.load()) +
-           ",\"mute\":" + (s.mute ? "true" : "false") + ",\"solo\":" + (s.solo ? "true" : "false");
+           ",\"mute\":" + (s.mute ? "true" : "false") + ",\"solo\":" + (s.solo ? "true" : "false") +
+           [&] { // the channel's sends: {"1": percent, ...} (buses it sends to)
+               std::string o;
+               for (int b = 0; b < Audio().Buses(); ++b)
+                   if (s.send[b].load() > 0) o += std::string(o.empty() ? "" : ",") + "\"" + std::to_string(b + 1) + "\":" + num(std::round(s.send[b].load() * 1000) / 10);
+               return o.empty() ? std::string() : ",\"sends\":{" + o + "}";
+           }();
 }
 
 std::string fxListJson(int c)
@@ -492,6 +503,10 @@ std::string RemoteServer::handle(const std::string& line)
                 o += "}";
             }
             o += "],\"master\":{\"channel\":0" + stripJson(eng.master) + ",\"effects\":" + fxListJson(kMasterFx) + "}";
+            o += ",\"buses\":[";
+            for (int b = 0; b < eng.Buses(); ++b)
+                o += std::string(b ? "," : "") + "{\"bus\":" + std::to_string(b + 1) + stripJson(eng.bus[b]) + ",\"effects\":" + fxListJson(kBusFx + b) + "}";
+            o += "]";
             o += ",\"patterns\":[";
             for (size_t i = 0; i < song.patterns.size(); ++i) {
                 const Pattern& p = song.patterns[i];
@@ -757,6 +772,15 @@ std::string RemoteServer::handle(const std::string& line)
                 if (k != "wave") apply(k, v);
             return "{\"ok\":true," + channelJson(c).substr(1) + "}";
         }
+        if (cmd == "bus_add") {
+            if (!AddSendBus()) fail("all " + std::to_string(kMaxBuses) + " send buses exist");
+            return "{\"ok\":true,\"bus\":" + std::to_string(eng.Buses()) + "}";
+        }
+        if (cmd == "bus_remove") { // the last send bus
+            if (eng.Buses() == 0) fail("there is no send bus");
+            RemoveSendBus();
+            return OK;
+        }
         if (cmd == "preset_file") { // preset_file instload|instsave|fxload|fxsave|midi <path>: as a browser drop / file dialog
             const std::string kind = lower(arg(t, 1, "kind"));
             if (kind != "instload" && kind != "instsave" && kind != "fxload" && kind != "fxsave" && kind != "midi")
@@ -963,13 +987,19 @@ std::string RemoteServer::handle(const std::string& line)
         }
         if (cmd == "mixer") {
             const int c = channelArg(arg(t, 1, "channel"), true);
-            Strip& s = c == kMasterFx ? eng.master : eng.strip[c];
+            Strip& s = c == kMasterFx ? eng.master : c >= kBusFx ? eng.bus[c - kBusFx] : eng.strip[c];
             for (const auto& [k, v] : options(t, 2)) {
+                if (c < kChannels && k.size() == 5 && k.rfind("send", 0) == 0 && k[4] >= '1' && k[4] <= '4') { // sendN=percent to bus N
+                    const int b = k[4] - '1';
+                    if (b >= eng.Buses()) fail("there is no send bus " + std::to_string(b + 1));
+                    s.send[b] = std::clamp(float(toNum(v, k.c_str()) / 100), 0.f, 1.f);
+                    continue;
+                }
                 if (k == "volume") s.gain = std::clamp(float(std::pow(10.0, toNum(v, "volume") / 20)), 0.f, 2.f);
                 else if (k == "pan") s.pan = std::clamp(float(toNum(v, "pan")), -1.f, 1.f);
                 else if (k == "mute") s.mute = toBool(v);
                 else if (k == "solo") s.solo = toBool(v);
-                else fail("unknown mixer option '" + k + "' (volume, pan, mute, solo)");
+                else fail("unknown mixer option '" + k + "' (volume, pan, mute, solo, send1..send4 = percent to that bus)");
             }
             return "{\"ok\":true" + stripJson(s) + "}";
         }
@@ -1024,6 +1054,7 @@ std::string RemoteServer::handle(const std::string& line)
         if (cmd == "select") {
             const int c = channelArg(arg(t, 1, "channel"), true, false);
             if (c == kMasterFx) st.selectMaster();
+            else if (c >= kBusFx) st.selectBus(c - kBusFx);
             else st.selectChannel(c);
             return OK;
         }

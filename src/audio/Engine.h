@@ -29,6 +29,9 @@ namespace daw {
 constexpr int kChannels = 32;
 constexpr int kDrumChannel = 9; // MIDI channel 10
 constexpr int kMasterFx = kChannels; // effect chain index of the master bus ("channel 00")
+constexpr int kMaxBuses = 4;          // send buses
+constexpr int kBusFx = kMasterFx + 1; // effect chain index of send bus b: kBusFx + b
+constexpr int kFxChains = kBusFx + kMaxBuses;
 
 struct Preset {
     int bank = 0, program = 0;
@@ -54,6 +57,8 @@ struct Strip {
     std::atomic<float> pan{0.f};   // -1..1
     std::atomic<bool> mute{false}, solo{false};
     std::atomic<float> peakL{0.f}, peakR{0.f}; // post-fader, decaying (audio thread)
+    // channels: a post-fader send to each send bus (linear 0..1, 0 = off)
+    std::atomic<float> send[kMaxBuses] = {};
 };
 
 // Compiled song for the sequencer: note-ons sorted by beat, plus the loop end.
@@ -141,7 +146,7 @@ public:
     // before the master fader (UI thread). The UI thread is the only one that changes a chain,
     // so it may read chains without locking.
     static constexpr int kMaxFx = 12;
-    int FxCount(int ch) const { return ch >= 0 && ch <= kMasterFx ? int(fx_[ch].size()) : 0; }
+    int FxCount(int ch) const { return ch >= 0 && ch < kFxChains ? int(fx_[ch].size()) : 0; }
     Effect* Fx(int ch, int i) const { return i >= 0 && i < FxCount(ch) ? fx_[ch][i].get() : nullptr; }
     // Note effects always come first in a chain (they feed the instrument); AddFx keeps them
     // there and refuses them on the master. at = insert position (-1 = end of its section).
@@ -185,6 +190,13 @@ public:
 
     Strip strip[kChannels];
     Strip master;
+    // Send buses: bus b (0-based) sums the channels' send[b], runs its
+    // effect chain (kBusFx + b), then its fader / pan / mute into the master. Buses 0..Buses()-1 exist.
+    Strip bus[kMaxBuses];
+    int Buses() const { return buses_.load(); }
+    bool AddBus();        // false when all kMaxBuses exist
+    void RemoveLastBus(); // its effects go, sends to it are cleared
+    void SetBuses(int n); // song load / new song (effects of removed buses are cleared)
 
     bool AudioOk() const { return audioOk_; }
     const std::string& AudioInfo() const { return audioInfo_; }
@@ -230,7 +242,9 @@ private:
     WtSynth wtSynths_[kChannels];                               // audio side, guarded by synthMutex_
     std::atomic<bool> dexedMode_[kChannels] = {};               // Dexed channel
     std::unique_ptr<DexedSynth> dexedSynths_[kChannels];        // created on first use; guarded by synthMutex_
-    std::vector<std::unique_ptr<Effect>> fx_[kChannels + 1];     // + master; changed under synthMutex_
+    std::vector<std::unique_ptr<Effect>> fx_[kFxChains];         // + master + buses; changed under synthMutex_
+    std::atomic<int> buses_{0};
+    std::vector<float> busBuf_[kMaxBuses];
     int fxRev_ = 0;
     int nextSidechainId_ = 1;     // IDs are not reused while a song is open
     // note effects (audio thread)

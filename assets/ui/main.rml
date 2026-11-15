@@ -118,7 +118,8 @@
 		</div>
 
 		<div class="win" id="win-pianoroll">
-			<div class="wt" act="move:pianoroll"><span class="wtitle" id="pr-title">Piano roll</span><div class="btn" act="close:pianoroll">×</div></div>
+			<div class="wt" act="move:pianoroll"><div class="btn tri" act="prmenu" title="Piano roll menu"><div/><div/><div/></div><span class="wtitle" id="pr-title">Piano roll</span><div class="btn" act="close:pianoroll">×</div></div>
+			<div id="prmenu" class="menu metal"></div>
 			<div class="wb">
 				<div class="vtool metal">
 					<div class="btn sq on" act="prtool:draw" title="Draw"><icon kind="draw"/></div>
@@ -274,7 +275,11 @@
 		</div>
 
 		<div class="win" id="win-mixer">
-			<div class="wt" act="move:mixer"><span class="wtitle">Mixer</span><div class="btn" act="close:mixer">×</div></div>
+			<div class="wt" act="move:mixer"><div class="btn tri" act="mxmenu" title="Mixer menu"><div/><div/><div/></div><span class="wtitle">Mixer</span><div class="btn" act="close:mixer">×</div></div>
+			<div id="mxmenu" class="menu metal">
+				<div class="mitem" act="addbus" title="A send bus (on the right, next to the master): channels send to it with their SEND">Create Send Bus</div>
+				<div class="mitem" act="delbus" title="Remove the last send bus and its effects">Remove Send Bus</div>
+			</div>
 			<div class="wb"><mixer id="mixer"/></div>
 			<div class="rs" act="resize:mixer"/>
 		</div>
