@@ -106,9 +106,25 @@ std::vector<Spectrum> morph(const std::vector<Spectrum>& keys, int frames)
     return out;
 }
 
+// every frame to the same loudness (RMS), so moving through the table doesn't change the level
+std::vector<Spectrum> evenLevel(std::vector<Spectrum> frames)
+{
+    for (Spectrum& f : frames) {
+        float e = 0;
+        for (const auto& c : f) e += std::norm(c);
+        if (e > 1e-12f)
+            for (auto& c : f) c /= std::sqrt(e);
+    }
+    return frames;
+}
+
+float sawOf(float p) { return 2 * (p - std::floor(p)) - 1; }
+float foldOf(float x) { return std::asin(std::sin(x)) * (2 / kPi); } // triangle wavefolder, -1..1
+
 const std::vector<std::string>& builtinNames()
 {
-    static const std::vector<std::string> n = {"Basic shapes", "PWM", "Sync", "Vowels", "Harmonics", "Saw stack"};
+    static const std::vector<std::string> n = {"Basic shapes", "PWM", "Sync", "Vowels", "Harmonics", "Saw stack",
+                                                "Junkyard", "Crude Math I", "Crude Math II", "Crude Math III", "Nickel", "Graphite"};
     return n;
 }
 
@@ -155,6 +171,61 @@ std::shared_ptr<Wavetable> makeBuiltin(const std::string& name)
                 return saw(x) + t * .7f * saw(2 * x + .1f) + t * t * .5f * saw(3 * x + .3f) + t * t * t * .4f * saw(4 * x + .6f);
             }));
         }
+    } else if (name == "Junkyard") { // metallic clang: FM at 3x and 11x, wavefolded harder, ringing at 17x
+        for (int f = 0; f < 64; ++f) {
+            const float k = float(f) / 63.f;
+            frames.push_back(fromFunction([k](float t) {
+                const float w = 2 * kPi * t;
+                const float y = std::sin(w + k * 6 * std::sin(3 * w) + k * 3 * std::sin(11 * w + 1));
+                return foldOf(y * (1 + 3.5f * k) * kPi / 2) * (1 - .4f * k + .4f * k * std::cos(17 * w));
+            }));
+        }
+        frames = evenLevel(frames);
+    } else if (name == "Crude Math I") { // a saw quantized into fewer and fewer steps (48 -> 2), then folded over
+        for (int f = 0; f < 64; ++f) {
+            const float k = float(f) / 63.f;
+            const float steps = std::round(48 * std::pow(2.f / 48.f, k));
+            frames.push_back(fromFunction([k, steps](float t) {
+                const float q = std::floor(t * steps) / steps * 2 - 1;
+                return foldOf(q * (1 + 2 * k) * kPi / 2);
+            }));
+        }
+        frames = evenLevel(frames);
+    } else if (name == "Crude Math II") { // saw x saw: a second saw synced at 1x -> 8x rings against an octave saw
+        for (int f = 0; f < 64; ++f) {
+            const float r = 1 + 7 * float(f) / 63.f;
+            frames.push_back(fromFunction([r](float t) { return sawOf(2 * t) * sawOf(r * t) + .3f * sawOf(t); }));
+        }
+        frames = evenLevel(frames);
+    } else if (name == "Crude Math III") { // phase warp: a sine chirping through the cycle (t^(1..6), 1x -> 4x), driven
+        for (int f = 0; f < 64; ++f) {
+            const float k = float(f) / 63.f;
+            frames.push_back(fromFunction([k](float t) {
+                const float y = std::sin(2 * kPi * (1 + 3 * k) * std::pow(t, 1 + 5 * k));
+                return std::tanh((1.5f + 3 * k) * y);
+            }));
+        }
+        frames = evenLevel(frames);
+    } else if (name == "Nickel") { // bright, metallic: a resonant peak sweeping from harmonic 3 to 64, odd ones pushed
+        for (int f = 0; f < 64; ++f) {
+            const float c = 3 * std::pow(64.f / 3.f, float(f) / 63.f);
+            Spectrum sp(1025);
+            for (int h = 1; h <= 1024; ++h) {
+                const float x = (float(h) - c) / (.15f * c + 1);
+                const float a = (1 / std::pow(float(h), .7f)) * (1 + 6 * std::exp(-x * x)) * (h % 2 ? 1.f : .55f);
+                sp[size_t(h)] = std::polar(.5f * a, kPi * float(h * h) / 96.f); // Schroeder phases: the same sound, far less spiky
+            }
+            frames.push_back(sp);
+        }
+        frames = evenLevel(frames);
+    } else if (name == "Graphite") { // dark, grinding: two saws drifting apart (a moving comb), driven, low-passed
+        for (int f = 0; f < 64; ++f) {
+            const float k = float(f) / 63.f;
+            Spectrum sp = fromFunction([k](float t) { return std::tanh((1.5f + 4 * k) * (sawOf(t) + .8f * sawOf(t + .02f + .46f * k)) * .5f); });
+            for (size_t h = 1; h < sp.size(); ++h) sp[h] /= std::sqrt(1 + std::pow(float(h) / 30.f, 2.f));
+            frames.push_back(sp);
+        }
+        frames = evenLevel(frames);
     } else return nullptr;
     return build(name, id, frames);
 }

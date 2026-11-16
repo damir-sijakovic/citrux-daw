@@ -49,7 +49,11 @@ It is built with plain `make`, with no CMake.
   - pitch bend, mod wheel, sustain pedal; Note Glide does not slide FM channels
 * **Wavetable synth.** *Add instrument… → Wavetable*: two wavetable oscillators (16 voices):
   - **Tables**: built in — Basic shapes (sine → triangle → saw → square), PWM, Sync, Vowels,
-    Harmonics, Saw stack — and every `.wav` wavetable under `resources/wavetables` (the Serum /
+    Harmonics, Saw stack, and six harsh ones for dubstep / drum & bass basses: **Junkyard**
+    (metallic clang: FM folded harder along the table), **Crude Math I** (a saw in fewer and
+    fewer steps), **Crude Math II** (saw x synced saw: a ring-mod growl), **Crude Math III** (a
+    phase-warped chirp, driven), **Nickel** (bright, a resonant peak sweeping up the harmonics),
+    **Graphite** (dark, two driven saws drifting apart) — and every `.wav` wavetable under `resources/wavetables` (the Serum /
     Vital format: 2048-sample frames one after another; a Serum `clm` chunk can set another
     frame size; up to 256 frames). The window draws each oscillator's frames as a 3D stack with
     the current one highlighted
