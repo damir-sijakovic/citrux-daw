@@ -1,4 +1,5 @@
 #include "AppState.h"
+#include "Automation.h"
 #include "audio/Engine.h"
 #include "audio/MidiIn.h"
 #include <memory>
@@ -122,6 +123,32 @@ int DumpSlices(int ch)
     st.selectPattern(p->id);
     st.touch();
     return int(p->notes.size());
+}
+
+int AddAutomationLane(const std::string& target)
+{
+    AppState& st = State();
+    SeqLane check;
+    if (!ResolveAutoTarget(target, check)) { st.notify("CAN NOT AUTOMATE " + target); return 0; }
+    for (const AutoLane& l : st.song.automation)
+        if (l.target == target) { st.autoLane = l.id; return l.id; }
+    AutoLane l;
+    l.id = st.song.newId();
+    l.target = target;
+    l.points.push_back({0, AutoTargetValue(target)}); // flat at the value it has now
+    st.song.automation.push_back(l);
+    st.autoLane = l.id;
+    st.touch();
+    return l.id;
+}
+
+void RemoveAutomationLane(int id)
+{
+    AppState& st = State();
+    auto& v = st.song.automation;
+    v.erase(std::remove_if(v.begin(), v.end(), [id](const AutoLane& l) { return l.id == id; }), v.end());
+    if (st.autoLane == id) st.autoLane = v.empty() ? 0 : v.front().id;
+    st.touch();
 }
 
 bool IsClipChannel(int ch) { return Audio().IsSampler(ch) && Audio().sampler[ch].clip.load(); }
@@ -498,6 +525,12 @@ void PublishSequence()
         }
         seq->loopStart = song.LoopStart();
         seq->loopEnd = song.LoopEnd();
+        for (const AutoLane& l : song.automation) { // automation (Song mode)
+            SeqLane sl;
+            if (!l.on || l.points.empty() || !ResolveAutoTarget(l.target, sl)) continue;
+            for (const AutoPoint& p : l.points) sl.points.push_back({p.beat, p.value});
+            seq->lanes.push_back(std::move(sl));
+        }
     } else if (const Pattern* p = song.findPattern(st.currentPattern)) {
         addPattern(*p, 0, p->length);
         seq->loopEnd = p->length;
@@ -892,6 +925,7 @@ void LoadSession()
     Midi().route = geti("midi_route", 0) ? MidiIn::Route::Multi : MidiIn::Route::Follow;
     st.songMode = geti("song_mode", 1) != 0;
     Audio().SetMetronome(geti("metronome", 0) != 0);
+    st.autoNested = geti("auto_nested", 0) != 0;
 }
 
 void SaveSession()
@@ -907,6 +941,7 @@ void SaveSession()
     out << "octave=" << st.octave << "\nvelocity=" << st.velocity << "\n";
     out << "song_mode=" << (st.songMode ? 1 : 0) << "\n";
     out << "metronome=" << (Audio().Metronome() ? 1 : 0) << "\n";
+    out << "auto_nested=" << (st.autoNested ? 1 : 0) << "\n";
     out << "midi_route=" << (Midi().route == MidiIn::Route::Multi ? 1 : 0) << "\n";
 }
 

@@ -68,8 +68,18 @@ struct SeqNote {
     double beat, length;
     uint8_t ch, key, vel;
 };
+// An automation lane, resolved for the audio thread (see Automation.h).
+struct SeqLane {
+    enum Kind : uint8_t { Volume, Pan, Send, Fx, Mono, Wavetable, Hex, Fm, SfEnv, Slicer } kind = Volume;
+    int ch = 0;          // channel (Volume / Pan: -1 master, kBusFx + b a bus); Fx: the chain
+    int index = 0;       // Fx: effect index in the chain; Send: the bus
+    int param = 0;
+    std::string fxType;  // Fx: the effect's TypeId (a reordered chain must not drive another effect)
+    std::vector<std::pair<double, float>> points;
+};
 struct Sequence {
     std::vector<SeqNote> notes;
+    std::vector<SeqLane> lanes; // Song mode only
     double loopStart = 0, loopEnd = 16; // playback wraps from loopEnd to loopStart
 };
 
@@ -238,6 +248,7 @@ private:
     void push(const Event& e);
     void record(bool on, int ch, int key, int vel);
     void sequence(int frames);
+    void automate(double beat); // the lanes at this song position (audio thread)
     void seqNoteOn(const SeqNote& n, double offAt);
     void seqAllOff();
     void audioThread(::_snd_pcm* pcm, bool isFloat);

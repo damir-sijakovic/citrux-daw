@@ -31,6 +31,9 @@
 #include "ui/SampleView.h"
 #include "ui/SlicerView.h"
 #include "ui/CurveGateView.h"
+#include "ui/LimiterView.h"
+#include "ui/AutomationView.h"
+#include "ui/AutomationPanel.h"
 #include "ui/IconView.h"
 #include "ui/KeyboardView.h"
 #include "ui/MixerView.h"
@@ -107,6 +110,7 @@ struct App {
     daw::EffectsPanel effects;
     daw::InstrumentPanel instrument;
     daw::QuantizePanel quantize;
+    daw::AutomationPanel automation;
     int glfwMods = 0;
     std::map<int, std::pair<int, int>> heldKeys; // glfw key -> (channel, note)
 } app;
@@ -312,6 +316,8 @@ int main(int argc, char** argv)
     Rml::ElementInstancerGeneric<daw::BandsView> bandsInstancer;
     Rml::ElementInstancerGeneric<daw::GeqView> geqInstancer;
     Rml::ElementInstancerGeneric<daw::CurveGateView> curveGateInstancer;
+    Rml::ElementInstancerGeneric<daw::LimiterView> limiterInstancer;
+    Rml::ElementInstancerGeneric<daw::AutomationView> automationInstancer;
     Rml::ElementInstancerGeneric<daw::SpectralView> spectralInstancer;
     Rml::ElementInstancerGeneric<daw::HexWaveView> hexWaveInstancer;
     Rml::ElementInstancerGeneric<daw::WavetableView> wavetableInstancer;
@@ -330,6 +336,8 @@ int main(int argc, char** argv)
     Rml::Factory::RegisterElementInstancer("fxbands", &bandsInstancer);
     Rml::Factory::RegisterElementInstancer("fxgeq", &geqInstancer);
     Rml::Factory::RegisterElementInstancer("fxcurvegate", &curveGateInstancer);
+    Rml::Factory::RegisterElementInstancer("fxlimiter", &limiterInstancer);
+    Rml::Factory::RegisterElementInstancer("automationview", &automationInstancer);
     Rml::Factory::RegisterElementInstancer("fxspectral", &spectralInstancer);
     Rml::Factory::RegisterElementInstancer("hexwaveview", &hexWaveInstancer);
     Rml::Factory::RegisterElementInstancer("wavetableview", &wavetableInstancer);
@@ -352,6 +360,7 @@ int main(int argc, char** argv)
     app.effects.Attach(doc);
     app.instrument.Attach(doc);
     app.quantize.Attach(doc);
+    app.automation.Attach(doc);
     daw::Dialog().Attach(doc);
     setupCallbacks(app.window);
 
@@ -400,6 +409,7 @@ int main(int argc, char** argv)
         app.effects.Update();
         app.instrument.Update();
         app.quantize.Update();
+        app.automation.Update();
         app.browser.Update();
         app.context->Update();
         daw::NvgView::RenderAll(vg, dt);

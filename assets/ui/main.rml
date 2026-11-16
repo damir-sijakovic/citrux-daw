@@ -45,6 +45,7 @@
 	<div class="tbtn" id="btn-mixer" act="win:mixer" title="Mixer (F9)"><icon kind="mixer"/></div>
 	<div class="tbtn" id="btn-instrument" act="win:instrument" title="Instrument of the selected channel (F3)"><icon kind="instrument"/></div>
 	<div class="tbtn" id="btn-effects" act="win:effects" title="Effects of the selected channel (F10)"><icon kind="fx"/></div>
+	<div class="tbtn" id="btn-automation" act="win:automation" title="Automation: parameters that move over the song"><icon kind="auto"/></div>
 </div>
 
 <div id="appmenu" class="menu metal">
@@ -242,6 +243,23 @@
 			<div class="rs" act="resize:effects"/>
 		</div>
 
+		<div class="win" id="win-automation">
+			<div class="wt" act="move:automation"><div class="btn tri" act="automenu" title="Automation menu"><div/><div/><div/></div><span class="wtitle">Automation</span><div class="btn" act="close:automation">×</div></div>
+			<div id="automenu" class="menu metal">
+				<div class="mitem" id="mi-autonest" act="autonest" title="Show the lanes below the playlist's tracks (edit them there too)">Nest in playlist</div>
+			</div>
+			<div class="wb">
+				<div class="vtool metal">
+					<span class="label">Lane</span><select id="auto-lane" style="width: 300dp;"></select>
+					<div class="btn" id="auto-on" act="auto:on" title="Lane on / off (off: the parameter is left alone)">On</div>
+					<div class="btn" act="auto:del" title="Delete this lane">Del</div>
+					<div class="tsep"/>
+					<select id="auto-add" style="width: 260dp;" title="Automate a parameter of the selected channel (or right-click a parameter's name in the Effects / Instrument window)"></select>
+				</div>
+				<automationview id="automation"/>
+			</div>
+			<div class="rs" act="resize:automation"/>
+		</div>
 		<div class="win" id="win-quantize">
 			<div class="wt" act="move:quantize"><span class="wtitle">Quantize</span><div class="btn" act="close:quantize">×</div></div>
 			<div class="wb">

@@ -176,7 +176,8 @@ scope { display: block; height: 64dp; }
 .wt .btn.tri { display: flex; flex-direction: column; justify-content: center; gap: 2dp; padding: 0 3dp; width: 16dp; }
 .wt .btn.tri div { height: 2dp; background-color: #d9d9d9; }
 .wt .btn.tri.off { display: none; }
-#instmenu, #prmenu, #mxmenu { left: 4dp; top: 20dp; }
+#instmenu, #prmenu, #mxmenu, #automenu { left: 4dp; top: 20dp; }
+.mitem.on { color: #5cff3c; }
 .mitem.msub { position: relative; }
 .mhead { height: 18dp; padding: 0 8dp; line-height: 18dp; font-size: 9dp; text-transform: uppercase; color: #9ba4ae;
 	border-bottom: 1dp #00000088; margin-bottom: 2dp; white-space: nowrap; }
@@ -330,13 +331,16 @@ mixer { display: block; flex: 1 1 0; drag: drag; }
 #fx-opts { flex: 1 1 0; overflow-y: auto; padding: 6dp 8dp; }
 .fxnone { padding-top: 30dp; text-align: center; font-family: "JetBrains Mono"; font-weight: normal; font-size: 12dp; color: #4d5a5e; }
 fxanalyzer, fxscope, fxstereo { display: block; height: 210dp; margin-bottom: 6dp; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }
+automationview { display: block; flex: 1 1 0; drag: drag; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }
 fxcurvegate { display: block; height: 180dp; margin-bottom: 6dp; drag: drag; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }
+fxlimiter { display: block; height: 170dp; margin-bottom: 6dp; drag: drag; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }
 fxgeq { display: block; height: 220dp; margin-bottom: 6dp; drag: drag; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }
 fxspectral { display: block; height: 110dp; margin-bottom: 6dp; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }
 fxbands { display: block; height: 130dp; margin-bottom: 6dp; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }
 .fxp { display: flex; align-items: center; gap: 8dp; height: 24dp; }
 .fxp.dis { opacity: 0.35; }
 .fxpn { width: 70dp; color: #9ba4ae; font-size: 9dp; text-transform: uppercase; cursor: pointer; }
+.fxpn.auto { color: #5cff3c; } /* the parameter has an automation lane */
 .fxp .grow { flex: 1; }
 .fxpv { width: 76dp; height: 18dp; padding: 0 5dp; line-height: 16dp; text-align: right;
 	font-family: "JetBrains Mono"; font-weight: normal; font-size: 12dp; color: #b7dea7; }

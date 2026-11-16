@@ -1,12 +1,14 @@
 #include "ui/EffectsPanel.h"
 #include "AppState.h"
 #include "Presets.h"
+#include "Automation.h"
 #include "ui/FxView.h"
 #include <RmlUi/Core/Element.h>
 #include <RmlUi/Core/ElementDocument.h>
 #include <RmlUi/Core/Elements/ElementFormControlInput.h>
 #include <RmlUi/Core/Elements/ElementFormControlSelect.h>
 #include <algorithm>
+#include <chrono>
 #include <filesystem>
 #include <cstdio>
 #include <cstdlib>
@@ -39,7 +41,7 @@ void EffectsPanel::Attach(Rml::ElementDocument* doc)
     doc_ = doc;
     std::fill(std::begin(sel_), std::end(sel_), -1);
     if (Rml::Element* win = doc->GetElementById("win-effects"))
-        for (auto id : {Rml::EventId::Click, Rml::EventId::Change, Rml::EventId::Mousescroll, Rml::EventId::Dblclick})
+        for (auto id : {Rml::EventId::Click, Rml::EventId::Change, Rml::EventId::Mousescroll, Rml::EventId::Dblclick, Rml::EventId::Mousedown})
             win->AddEventListener(id, this);
     renderAvailable();
 }
@@ -177,7 +179,7 @@ void EffectsPanel::renderOptions()
         const ParamInfo& p = ps[i];
         if (p.kind == ParamInfo::Kind::Hidden || p.inView) continue;
         const std::string si = std::to_string(i);
-        rml += "<div class=\"fxp\" id=\"fxp" + si + "\"><span class=\"fxpn\" fxdef=\"" + si + "\" title=\"Double-click: default\">" +
+        rml += "<div class=\"fxp\" id=\"fxp" + si + "\"><span class=\"fxpn\" id=\"fxn" + si + "\" fxdef=\"" + si + "\" title=\"Double-click: default. Right-click: automate\">" +
                esc(p.name) + "</span>";
         if (p.kind == ParamInfo::Kind::SidechainRef) { // live list of the Sidechain effects
             Engine& eng = Audio();
@@ -237,9 +239,15 @@ void EffectsPanel::refreshValues(bool sliders)
                 if (Rml::Element* b = doc_->GetElementById("fxs" + si)) b->SetClass("on", v >= .5f);
             } else if (Rml::Element* e = doc_->GetElementById("fxv" + si)) e->SetInnerRML(esc(text));
         }
-        if (sliders && (p.kind == ParamInfo::Kind::Linear || p.kind == ParamInfo::Kind::Log))
-            if (auto* in = dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById("fxs" + si)))
-                in->SetValue(normStr(ParamToNorm(p, v)));
+        // the slider follows every change (automation, presets...) except while the user drags it
+        const bool dragging = int(i) == userParam_ && std::chrono::duration<double>(std::chrono::steady_clock::now() - userTime_).count() < .4;
+        if ((sliders || !dragging) && (p.kind == ParamInfo::Kind::Linear || p.kind == ParamInfo::Kind::Log))
+            if (auto* in = dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById("fxs" + si))) {
+                const std::string want = normStr(ParamToNorm(p, v));
+                if (in->GetValue() != want) in->SetValue(want);
+            }
+        if (Rml::Element* n = doc_->GetElementById("fxn" + si)) // automated: the name in green
+            n->SetClass("auto", IsAutomated("fx:" + AutoChainToken(State().fxTarget()) + ":" + std::to_string(sel() + 1) + ":" + fx->TypeId() + ":" + si));
         const int dis = p.disabledBy >= 0 && fx->Get(p.disabledBy) != 0 ? 1 : 0;
         if (dis != shownDis_[i]) {
             shownDis_[i] = dis;
@@ -276,6 +284,15 @@ void EffectsPanel::ProcessEvent(Rml::Event& e)
     };
 
     switch (e.GetId()) {
+    case Rml::EventId::Mousedown: // right-click a parameter's name: automate it
+        if (e.GetParameter<int>("button", 0) == 1)
+            if (Rml::Element* d = attrUp("fxdef"); d && selected()) {
+                Effect* fx = selected();
+                const std::string target = "fx:" + AutoChainToken(ch) + ":" + std::to_string(sel() + 1) + ":" + fx->TypeId() + ":" +
+                                           std::to_string(d->GetAttribute<int>("fxdef", 0));
+                if (AddAutomationLane(target)) { State().openAutomation = true; State().notify("AUTOMATION: " + DescribeAutoTarget(target).label); }
+            }
+        break;
     case Rml::EventId::Change: {
         if (!syncing_ && t->GetId() == "fx-preset") {
             const std::string v = e.GetParameter<Rml::String>("value", "");
@@ -289,6 +306,8 @@ void EffectsPanel::ProcessEvent(Rml::Event& e)
         const float raw = float(std::atof(e.GetParameter<Rml::String>("value", "0").c_str()));
         const ParamInfo& p = fx->Params()[size_t(i)];
         const bool direct = p.kind == ParamInfo::Kind::Choice || p.kind == ParamInfo::Kind::SidechainRef;
+        userParam_ = i; // the user moves this one: leave its slider alone for a moment
+        userTime_ = std::chrono::steady_clock::now();
         setParam(i, direct ? raw : ParamFromNorm(p, raw), false);
         break;
     }

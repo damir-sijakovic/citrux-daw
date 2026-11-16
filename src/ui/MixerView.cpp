@@ -1,5 +1,6 @@
 #include "ui/MixerView.h"
 #include "AppState.h"
+#include "Automation.h"
 #include "audio/Engine.h"
 #include "audio/MidiIn.h"
 #include "ui/Theme.h"
@@ -129,7 +130,7 @@ void MixerView::Tick(double dt)
         else if (flash_[c] > 0) { flash_[c] -= dt; if (flash_[c] <= 0) dirty = true; }
     }
     // controls / names
-    std::string sig = std::to_string(State().channel) + (State().master ? "M" : "") + "|" + std::to_string(State().bus) + "|" +
+    std::string sig = std::to_string(State().songRevision) + "|" + std::to_string(State().channel) + (State().master ? "M" : "") + "|" + std::to_string(State().bus) + "|" +
                       std::to_string(State().sfRevision) + "|" + std::to_string(Audio().FxRevision()) + "|" + std::to_string(Audio().Buses());
     for (int c : visible_) sig += "#" + std::to_string(c);
     for (int i = 0; i < kBus0 + Audio().Buses(); ++i) {
@@ -340,7 +341,9 @@ void MixerView::drawStrip(NVGcontext* vg, int i)
     if (db < -90) std::snprintf(buf, sizeof buf, "-inf");
     else std::snprintf(buf, sizeof buf, "%+.1f", std::fabs(db) < .05f ? 0.f : db);
     nvgFontFace(vg, kMonoFont); nvgFontSize(vg, 11); nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
-    nvgFillColor(vg, points()); nvgText(vg, R.x + R.w / 2, R.y + R.h / 2 + .5f, buf, nullptr);
+    const int chain = master ? kMasterFx : busStrip ? kBusFx + (i - kBus0) : i;
+    nvgFillColor(vg, IsAutomated("vol:" + AutoChainToken(chain)) ? rgb(92, 255, 60) : points()); // automated volume: green
+    nvgText(vg, R.x + R.w / 2, R.y + R.h / 2 + .5f, buf, nullptr);
 }
 
 /* ------------------------------------------------------------ input */
@@ -359,6 +362,18 @@ void MixerView::ProcessDefaultAction(Rml::Event& e)
                 State().openInstrument = true;
                 MarkDirty();
             }
+            break;
+        }
+        if (button == 1) { // right-click a fader / pan knob: automate it
+            const Rml::Vector2f p = LocalMouse(e);
+            const int i = hitStrip(p);
+            if (i < 0) break;
+            const StripLayout L = layout(i);
+            const int chain = i == kMaster ? kMasterFx : isBus(i) ? kBusFx + (i - kBus0) : i;
+            std::string target;
+            if (L.fader.hit(p) || L.meter.hit(p)) target = "vol:" + AutoChainToken(chain);
+            else if (i != kMaster && L.knob.hit(p)) target = "pan:" + AutoChainToken(chain);
+            if (!target.empty() && AddAutomationLane(target)) { State().openAutomation = true; State().notify("AUTOMATION: " + DescribeAutoTarget(target).label); }
             break;
         }
         if (button != 0) break;

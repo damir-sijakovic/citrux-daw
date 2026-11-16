@@ -1,6 +1,7 @@
 #include "ui/InstrumentPanel.h"
 #include "AppState.h"
 #include "Presets.h"
+#include "Automation.h"
 #include "audio/Engine.h"
 #include <RmlUi/Core/Element.h>
 #include <RmlUi/Core/ElementDocument.h>
@@ -58,7 +59,8 @@ std::string fmtPct(float f)
 static std::string paramRow(const ParamInfo& p, const std::string& prefix, int i)
 {
     const std::string si = std::to_string(i);
-    std::string rml = "<div class=\"fxp\"><span class=\"fxpn\" " + prefix + "def=\"" + si + "\" title=\"Double-click: default\">" + esc(p.name) + "</span>";
+    std::string rml = "<div class=\"fxp\"><span class=\"fxpn\" id=\"" + prefix + "n" + si + "\" " + prefix + "def=\"" + si +
+                      "\" title=\"Double-click: default. Right-click: automate\">" + esc(p.name) + "</span>";
     if (p.kind == ParamInfo::Kind::Choice) {
         rml += "<select class=\"fxsel\" id=\"" + prefix + "s" + si + "\" " + prefix + "=\"" + si + "\">";
         for (size_t k = 0; k < p.choices.size(); ++k) rml += "<option value=\"" + std::to_string(k) + "\">" + esc(p.choices[k]) + "</option>";
@@ -76,7 +78,7 @@ void InstrumentPanel::Attach(Rml::ElementDocument* doc)
 {
     doc_ = doc;
     if (Rml::Element* win = doc->GetElementById("win-instrument"))
-        for (auto id : {Rml::EventId::Click, Rml::EventId::Change, Rml::EventId::Mousescroll, Rml::EventId::Dblclick})
+        for (auto id : {Rml::EventId::Click, Rml::EventId::Change, Rml::EventId::Mousescroll, Rml::EventId::Dblclick, Rml::EventId::Mousedown})
             win->AddEventListener(id, this);
     // HexWave rows (same look as effect parameters): built once, values refreshed per channel
     std::string rml;
@@ -84,7 +86,8 @@ void InstrumentPanel::Attach(Rml::ElementDocument* doc)
     for (size_t i = 0; i < ps.size(); ++i) {
         const ParamInfo& p = ps[i];
         const std::string si = std::to_string(i);
-        rml += "<div class=\"fxp\"><span class=\"fxpn\" hxdef=\"" + si + "\" title=\"Double-click: default\">" + esc(p.name) + "</span>";
+        rml += "<div class=\"fxp\"><span class=\"fxpn\" id=\"hxn" + si + "\" hxdef=\"" + si + "\" title=\"Double-click: default. Right-click: automate\">" +
+               esc(p.name) + "</span>";
         if (p.kind == ParamInfo::Kind::Choice) {
             rml += "<select class=\"fxsel\" id=\"hxs" + si + "\" hx=\"" + si + "\">";
             for (size_t k = 0; k < p.choices.size(); ++k) rml += "<option value=\"" + std::to_string(k) + "\">" + esc(p.choices[k]) + "</option>";
@@ -429,6 +432,18 @@ void InstrumentPanel::Update()
     const bool smp = eng.IsSampler(ch), hx = eng.IsHexSynth(ch), wtOn = eng.IsWavetable(ch), dxOn = eng.IsDexed(ch), mnOn = eng.IsMono(ch);
     if (mnOn) refreshMono(ch != monoChannel_);
     monoChannel_ = mnOn ? ch : -1;
+    { // automated parameters: their names in green (checked when the lanes or the channel change)
+        std::string asig = std::to_string(ch) + "|" + std::to_string(st.songRevision);
+        if (asig != autoSig_) {
+            autoSig_ = asig;
+            static const std::pair<const char*, const char*> kRows[] = {{"mnp", "mono"}, {"wtp", "wt"}, {"hx", "hex"}, {"dxp", "fm"}, {"sfp", "sfenv"}, {"slp", "slicer"}};
+            static const int kCounts[] = {MonoParams::kCount, WtParams::kCount, HexParams::kCount, DexedParams::kCount, SfParams::kCount, SlicerParams::kCount};
+            for (int r = 0; r < 6; ++r)
+                for (int i = 0; i < kCounts[r]; ++i)
+                    if (Rml::Element* n = doc_->GetElementById(std::string(kRows[r].first) + "n" + std::to_string(i)))
+                        n->SetClass("auto", IsAutomated(std::string(kRows[r].second) + ":" + AutoChainToken(ch) + ":" + std::to_string(i)));
+        }
+    }
     const bool slOn = eng.IsSlicer(ch);
     if (slOn) refreshSlicer(ch != slicerChannel_);
     slicerChannel_ = slOn ? ch : -1;
@@ -512,6 +527,18 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
     AppState& st = State();
     const int ch = st.channel;
     Rml::Element* t = e.GetTargetElement();
+    if (e.GetId() == Rml::EventId::Mousedown) { // right-click a parameter's name: automate it
+        if (e.GetParameter<int>("button", 0) != 1) return;
+        static const std::pair<const char*, const char*> kRows[] = {{"mnpdef", "mono"}, {"wtpdef", "wt"}, {"hxdef", "hex"}, {"dxpdef", "fm"}, {"sfpdef", "sfenv"}, {"slpdef", "slicer"}};
+        for (Rml::Element* x = t; x; x = x->GetParentNode())
+            for (const auto& [attr, token] : kRows)
+                if (x->HasAttribute(attr)) {
+                    const std::string target = std::string(token) + ":" + AutoChainToken(ch) + ":" + std::to_string(x->GetAttribute<int>(attr, 0));
+                    if (AddAutomationLane(target)) { st.openAutomation = true; st.notify("AUTOMATION: " + DescribeAutoTarget(target).label); }
+                    return;
+                }
+        return;
+    }
     if (e.GetId() == Rml::EventId::Change && t->GetId() == "inst-sffile") {
         // only a choice on a shown SoundFont channel (the list also reports a value when it is filled)
         if (syncing_ || sfChannel_ != ch || !eng.HasSoundFont(ch)) return;

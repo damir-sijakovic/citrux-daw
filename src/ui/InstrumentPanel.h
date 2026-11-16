@@ -49,6 +49,7 @@ private:
     int dexedChannel_ = -1, dexedBank_ = 0;
     std::vector<std::string> monoShown_, slicerShown_;
     int slicerChannel_ = -1;
+    std::string autoSig_; // automated-name marks: for this channel / song revision
     int monoChannel_ = -1;
 };
 

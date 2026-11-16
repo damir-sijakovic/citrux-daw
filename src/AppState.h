@@ -41,6 +41,10 @@ struct AppState {
     size_t savedHash = 0;        // StateHash() when the song was last saved / loaded / created
     bool chooseSample = false;   // request: file dialog for the selected channel's sample (a Slicer's loop too)
     int slicerSel = 0;           // the Slicer's selected slice (Instrument window)
+    int autoLane = 0;            // the automation lane shown in the Automation window (0 = none)
+    bool openAutomation = false; // request: show the Automation window
+    bool autoNested = false;     // automation lanes shown below the playlist's tracks (remembered)
+    bool autoCollapsed = false;  // ... with that section folded to its header
     bool chooseSoundFont = false; // request: file dialog for the selected channel's SoundFont
     // Preset / MIDI files (resources/presets). presetDialog asks for the file dialog ("instload",
     // "instsave", "fxload", "fxsave"); fileKind + filePath is the file to use: from that dialog, or
@@ -95,6 +99,10 @@ bool SaveBlockFile(const std::string& path, int patternId, std::string& error);
 bool LoadBlockFile(const std::string& path, int track, double beat, std::string& error);
 // Audio Clip (a sample channel shown as a clip): its pattern is one note as long as the (trimmed)
 // sample at the song tempo; SyncClipPattern makes it so (after a sample / trim / tempo change).
+// Automation lanes (Song::automation; targets in Automation.h). Add returns the lane (the one
+// already there for that target, else a new one, flat at the parameter's value) and selects it.
+int AddAutomationLane(const std::string& target);
+void RemoveAutomationLane(int id);
 bool IsClipChannel(int ch);
 void SyncClipPattern(int ch);
 void SyncClipPatterns(); // every Audio Clip channel (the tempo changed)

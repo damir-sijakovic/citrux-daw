@@ -1,5 +1,6 @@
 #include "ui/PlaylistView.h"
 #include "AppState.h"
+#include "Automation.h"
 #include "audio/Engine.h"
 #include "ui/Theme.h"
 #include <RmlUi/Core/Event.h>
@@ -29,7 +30,23 @@ float PlaylistView::contentW() const
     return float(bars * 4 * ppb_);
 }
 
-float PlaylistView::contentH() const { return float(State().song.tracks.size()) * kTrackH; }
+float PlaylistView::contentH() const
+{
+    const AppState& st = State();
+    float h = autoTop();
+    if (st.autoNested) h += kAutoHeadH + (st.autoCollapsed ? 0 : float(st.song.automation.size()) * kLaneH);
+    return h;
+}
+
+int PlaylistView::autoRowAt(float y) const
+{
+    const AppState& st = State();
+    if (!st.autoNested || y < autoTop()) return -1;
+    if (y < autoTop() + kAutoHeadH) return -2;
+    if (st.autoCollapsed) return -1;
+    const int i = int((y - autoTop() - kAutoHeadH) / kLaneH);
+    return i < int(st.song.automation.size()) ? i : -1;
+}
 
 void PlaylistView::clampScroll()
 {
@@ -90,6 +107,8 @@ void PlaylistView::Tick(double)
 {
     const AppState& st = State();
     const double pos = Audio().Position();
+    const std::string asig = std::to_string(st.autoNested) + std::to_string(st.autoCollapsed) + "|" + std::to_string(st.autoLane);
+    if (asig != autoSig_) { autoSig_ = asig; clampScroll(); MarkDirty(); }
     if (pos != lastPos_ || st.songRevision != lastRev_) {
         // follow the playhead while playing (song mode)
         if (Audio().Playing() && st.songMode) {
@@ -117,6 +136,7 @@ void PlaylistView::Draw(NVGcontext* vg, float w, float h)
 
     drawRuler(vg, L.ruler);
     drawHeads(vg, L.heads);
+    if (State().autoNested) drawAutomationHeads(vg, L.heads);
     drawLanes(vg, L.lanes);
     drawScrollbars(vg, L);
 }
@@ -346,12 +366,86 @@ void PlaylistView::drawLanes(NVGcontext* vg, const Rect& r)
         if (x + w < r.x || x > r.x + r.w || y + kTrackH < r.y || y > r.y + r.h) continue;
         drawClip(vg, c, x, y, w, kTrackH - 3);
     }
+    if (st.autoNested) drawAutomation(vg, r);
 
     // playhead
     const float px = std::floor(ox + float((st.songMode ? Audio().Position() : -1.0) * ppb_)) + .5f;
     nvgBeginPath(vg); nvgRect(vg, px - 2, r.y, 4, r.h); nvgFillColor(vg, rgb(92, 255, 60, 50)); nvgFill(vg);
     nvgBeginPath(vg); nvgMoveTo(vg, px, r.y); nvgLineTo(vg, px, r.y + r.h);
     nvgStrokeColor(vg, rgb(233, 255, 226)); nvgStrokeWidth(vg, 1); nvgStroke(vg);
+    nvgRestore(vg);
+}
+
+void PlaylistView::drawAutomation(NVGcontext* vg, const Rect& r)
+{
+    AppState& st = State();
+    const float ox = r.x - scrollX_, top = r.y - scrollY_ + autoTop();
+    // section header band
+    nvgBeginPath(vg); nvgRect(vg, r.x, top, r.w, kAutoHeadH); nvgFillColor(vg, rgb(24, 30, 27)); nvgFill(vg);
+    if (st.autoCollapsed) return;
+    const double endBeat = std::max(st.song.endBeat(), double((scrollX_ + r.w) / ppb_)) + 4;
+    for (size_t i = 0; i < st.song.automation.size(); ++i) {
+        const AutoLane& l = st.song.automation[i];
+        const float y0 = top + kAutoHeadH + float(i) * kLaneH;
+        if (y0 > r.y + r.h || y0 + kLaneH < r.y) continue;
+        const bool sel = l.id == st.autoLane;
+        nvgBeginPath(vg); nvgRect(vg, r.x, y0, r.w, kLaneH - 1); nvgFillColor(vg, sel ? rgb(30, 40, 34) : rgb(20, 26, 23)); nvgFill(vg);
+        nvgBeginPath(vg); nvgRect(vg, r.x, y0 + kLaneH - 1, r.w, 1); nvgFillColor(vg, rgb(10, 13, 14)); nvgFill(vg);
+        if (l.points.empty()) continue;
+        auto yv = [&](float v) { return y0 + 4 + (1 - v) * (kLaneH - 8); };
+        const NVGcolor c = !l.on ? rgb(130, 140, 135) : sel ? rgb(92, 255, 60) : rgb(150, 210, 140);
+        nvgBeginPath(vg);
+        nvgMoveTo(vg, r.x, yv(l.ValueAt(std::max(0.0, double(scrollX_ / ppb_)))));
+        for (const AutoPoint& p : l.points) nvgLineTo(vg, ox + float(p.beat * ppb_), yv(p.value));
+        nvgLineTo(vg, ox + float(endBeat * ppb_), yv(l.ValueAt(1e9)));
+        nvgLineTo(vg, ox + float(endBeat * ppb_), y0 + kLaneH - 4);
+        nvgLineTo(vg, r.x, y0 + kLaneH - 4);
+        nvgClosePath(vg);
+        nvgFillColor(vg, nvgTransRGBA(c, 28)); nvgFill(vg);
+        nvgBeginPath(vg);
+        nvgMoveTo(vg, r.x, yv(l.ValueAt(std::max(0.0, double(scrollX_ / ppb_)))));
+        for (const AutoPoint& p : l.points) nvgLineTo(vg, ox + float(p.beat * ppb_), yv(p.value));
+        nvgLineTo(vg, ox + float(endBeat * ppb_), yv(l.ValueAt(1e9)));
+        nvgStrokeColor(vg, c); nvgStrokeWidth(vg, sel ? 1.5f : 1.f); nvgStroke(vg);
+        for (size_t k = 0; k < l.points.size(); ++k) {
+            const bool hot = sel && int(k) == dragPoint_ && l.id == dragLane_;
+            nvgBeginPath(vg); nvgCircle(vg, ox + float(l.points[k].beat * ppb_), yv(l.points[k].value), hot ? 4.f : 3.f);
+            nvgFillColor(vg, hot ? rgb(255, 255, 255) : nvgTransRGBA(c, 230)); nvgFill(vg);
+        }
+    }
+}
+
+void PlaylistView::drawAutomationHeads(NVGcontext* vg, const Rect& r)
+{
+    AppState& st = State();
+    const float top = r.y - scrollY_ + autoTop();
+    nvgSave(vg);
+    nvgScissor(vg, r.x, r.y, r.w, r.h);
+    char buf[160];
+    // the section header: fold / unfold
+    nvgBeginPath(vg); nvgRect(vg, r.x, top, r.w - 2, kAutoHeadH); nvgFillColor(vg, rgb(36, 44, 48)); nvgFill(vg);
+    std::snprintf(buf, sizeof buf, "%s AUTOMATION (%zu)", st.autoCollapsed ? "▸" : "▾", st.song.automation.size());
+    nvgFontFace(vg, kLabelFont); nvgFontSize(vg, 10); nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
+    nvgFillColor(vg, text()); nvgText(vg, r.x + 6, top + kAutoHeadH / 2, buf, nullptr);
+    if (!st.autoCollapsed)
+        for (size_t i = 0; i < st.song.automation.size(); ++i) {
+            const AutoLane& l = st.song.automation[i];
+            const float y = top + kAutoHeadH + float(i) * kLaneH;
+            if (y > r.y + r.h || y + kLaneH < r.y) continue;
+            metalPanel(vg, r.x, y, r.w - 2, kLaneH - 1);
+            if (l.id == st.autoLane) { nvgBeginPath(vg); nvgRect(vg, r.x + 1, y + 1, 4, kLaneH - 3); nvgFillColor(vg, rgb(92, 255, 60)); nvgFill(vg); }
+            // name: the parameter (last part), the channel above it, small
+            const AutoTarget d = DescribeAutoTarget(l.target);
+            const std::string full = d.valid ? d.label : l.target + " (missing)";
+            const size_t cut = full.rfind(" · ");
+            const std::string param = cut == std::string::npos ? full : full.substr(cut + 3), who = cut == std::string::npos ? "" : full.substr(0, cut);
+            nvgSave(vg);
+            nvgIntersectScissor(vg, r.x + 8, y, r.w - 30, kLaneH);
+            nvgFontFace(vg, kMonoFont); nvgFontSize(vg, 9); nvgFillColor(vg, text3()); nvgText(vg, r.x + 9, y + 11, who.c_str(), nullptr);
+            nvgFontFace(vg, kLabelFont); nvgFontSize(vg, 11); shadowText(vg, r.x + 9, y + 27, param.c_str(), l.on ? text() : text3());
+            nvgRestore(vg);
+            ledDot(vg, r.x + r.w - 14, y + kLaneH / 2, 4.5f, l.on); // on / off
+        }
     nvgRestore(vg);
 }
 
@@ -441,6 +535,41 @@ void PlaylistView::onPress(Rml::Vector2f p, int button)
             Audio().Locate(snapped(beatAt(p.x), false));
             mode_ = Mode::Ruler;
         }
+    } else if ((L.heads.hit(p) || L.lanes.hit(p)) && p.y - kRulerH + scrollY_ >= autoTop()) { // below the tracks: nested automation
+        const float cy = p.y - kRulerH + scrollY_;
+        const int row = autoRowAt(cy);
+        if (row == -2) { st.autoCollapsed = !st.autoCollapsed; clampScroll(); }
+        else if (row >= 0) {
+            AutoLane& l = st.song.automation[size_t(row)];
+            st.autoLane = l.id;
+            if (L.heads.hit(p)) { // the lane's header: the LED switches it on / off, the name opens it in the window
+                if (p.x > L.heads.w - 24) { l.on = !l.on; st.touch(); }
+                else st.openAutomation = true;
+            } else { // its curve: add / drag / delete points
+                const float rowTop = L.lanes.y - scrollY_ + autoTop() + kAutoHeadH + float(row) * kLaneH;
+                int hit = -1;
+                float bd = 6 * 6;
+                for (size_t k = 0; k < l.points.size(); ++k) {
+                    const float dx = L.lanes.x - scrollX_ + float(l.points[k].beat * ppb_) - p.x;
+                    const float dy = rowTop + 4 + (1 - l.points[k].value) * (kLaneH - 8) - p.y;
+                    if (dx * dx + dy * dy < bd) { bd = dx * dx + dy * dy; hit = int(k); }
+                }
+                if (button == 1) {
+                    if (hit >= 0 && l.points.size() > 1) { l.points.erase(l.points.begin() + hit); st.touch(); }
+                } else if (button == 0) {
+                    if (hit < 0) {
+                        const AutoPoint np{snapped(beatAt(p.x), false), laneValueAt(p.y, rowTop)};
+                        auto it = std::upper_bound(l.points.begin(), l.points.end(), np.beat, [](double b, const AutoPoint& q) { return b < q.beat; });
+                        hit = int(it - l.points.begin());
+                        l.points.insert(it, np);
+                        st.touch();
+                    }
+                    mode_ = Mode::AutoPoint;
+                    dragLane_ = l.id;
+                    dragPoint_ = hit;
+                }
+            }
+        }
     } else if (L.heads.hit(p)) {
         if (p.x > L.heads.w - 26) { Track& t = st.song.tracks[trackAt(p.y)]; t.muted = !t.muted; st.touch(); }
     } else if (L.hscroll.hit(p)) {
@@ -481,6 +610,20 @@ void PlaylistView::onDrag(Rml::Vector2f p)
 
     switch (mode_) {
     case Mode::Ruler: Audio().Locate(snapped(beatAt(p.x), false)); break;
+    case Mode::AutoPoint: {
+        auto& lanes = st.song.automation;
+        auto li = std::find_if(lanes.begin(), lanes.end(), [this](const AutoLane& l) { return l.id == dragLane_; });
+        if (li == lanes.end() || dragPoint_ < 0 || dragPoint_ >= int(li->points.size())) break;
+        const float rowTop = L.lanes.y - scrollY_ + autoTop() + kAutoHeadH + float(li - lanes.begin()) * kLaneH;
+        AutoPoint& q = li->points[size_t(dragPoint_)];
+        const double lo = dragPoint_ > 0 ? li->points[size_t(dragPoint_ - 1)].beat : 0.0;
+        const double hi = dragPoint_ + 1 < int(li->points.size()) ? li->points[size_t(dragPoint_ + 1)].beat : 1e9;
+        q.beat = std::clamp(snapped(beatAt(p.x), false), lo, hi);
+        q.value = laneValueAt(p.y, rowTop);
+        st.touch();
+        MarkDirty();
+        break;
+    }
     case Mode::LoopStart:
     case Mode::LoopEnd: { // a loop handle, snapped; the loop is at least one snap step (1/4 beat without snap)
         const double minLen = snap > 0 ? snap : .25, b = std::max(0.0, snapped(beatAt(p.x), false));
@@ -524,6 +667,7 @@ void PlaylistView::onDrag(Rml::Vector2f p)
 void PlaylistView::onRelease()
 {
     mode_ = Mode::None;
+    dragPoint_ = -1;
 }
 
 } // namespace daw

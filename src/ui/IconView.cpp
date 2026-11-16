@@ -82,6 +82,11 @@ void IconView::Draw(NVGcontext* vg, float w, float h)
     } else if (kind == "erase") {
         nvgBeginPath(vg); nvgMoveTo(vg, 5, 13); nvgLineTo(vg, 2, 10); nvgLineTo(vg, 9, 3); nvgLineTo(vg, 13, 7);
         nvgLineTo(vg, 7, 13); nvgClosePath(vg); fill();
+    } else if (kind == "auto") { // automation: a curve through points over a baseline
+        nvgBeginPath(vg); nvgMoveTo(vg, 1.5f, 13.5f); nvgLineTo(vg, 14.5f, 13.5f); nvgStrokeColor(vg, outline); nvgStroke(vg);
+        nvgBeginPath(vg); nvgMoveTo(vg, 2, 11); nvgLineTo(vg, 6, 4); nvgLineTo(vg, 10, 9); nvgLineTo(vg, 14, 3);
+        nvgStrokeColor(vg, fg); nvgStrokeWidth(vg, 1.4f); nvgStroke(vg);
+        nvgBeginPath(vg); nvgCircle(vg, 6, 4, 1.6f); nvgCircle(vg, 10, 9, 1.6f); fill();
     } else if (kind == "metro") { // metronome: a tapering body with a swinging pendulum
         nvgBeginPath(vg); nvgMoveTo(vg, 6, 2.5f); nvgLineTo(vg, 10, 2.5f); nvgLineTo(vg, 13, 13.5f); nvgLineTo(vg, 3, 13.5f); nvgClosePath(vg);
         nvgStrokeColor(vg, outline); nvgStroke(vg);

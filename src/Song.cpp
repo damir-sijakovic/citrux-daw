@@ -32,6 +32,27 @@ Clip* Song::findClip(int id)
     return nullptr;
 }
 
+float AutoLane::ValueAt(double beat) const
+{
+    if (points.empty()) return 0;
+    if (beat <= points.front().beat) return points.front().value;
+    if (beat >= points.back().beat) return points.back().value;
+    for (size_t i = 1; i < points.size(); ++i)
+        if (beat < points[i].beat) {
+            const AutoPoint &a = points[i - 1], &b = points[i];
+            const double span = b.beat - a.beat;
+            return span <= 0 ? b.value : a.value + float((beat - a.beat) / span) * (b.value - a.value);
+        }
+    return points.back().value;
+}
+
+AutoLane* Song::findLane(int id)
+{
+    for (AutoLane& l : automation)
+        if (l.id == id) return &l;
+    return nullptr;
+}
+
 double Song::LoopEnd() const
 {
     const double e = loopEnd > 0 ? loopEnd : endBeat();
@@ -112,6 +133,7 @@ void Song::clear()
     tracks.clear();
     bpm = 120.0;
     loopStart = loopEnd = -1; // the automatic loop
+    automation.clear();
     const Color grey{86, 103, 109};
     while (int(tracks.size()) < kTracks) tracks.push_back({"Track " + std::to_string(tracks.size() + 1), grey});
     addPattern(0);
@@ -146,6 +168,10 @@ bool Song::save(std::ostream& o) const
     }
     for (const Clip& c : clips) o << "clip " << c.id << " " << c.track << " " << c.patternId << " " << c.start << " " << c.length << " " << c.muted << "\n";
     if (loopStart >= 0 || loopEnd > 0) o << "loop " << loopStart << " " << loopEnd << "\n"; // the song loop, when set
+    for (const AutoLane& l : automation) { // auto <id> <on> <target>, then its points
+        o << "auto " << l.id << " " << (l.on ? 1 : 0) << " " << l.target << "\n";
+        for (const AutoPoint& p : l.points) o << "apt " << p.beat << " " << p.value << "\n";
+    }
     return bool(o);
 }
 
@@ -156,6 +182,7 @@ bool Song::load(std::istream& in)
     Song s;
     s.tracks.clear();
     Pattern* cur = nullptr;
+    AutoLane* lane = nullptr;
     auto rest = [](std::istringstream& is) { std::string r; std::getline(is >> std::ws, r); return r; };
     while (std::getline(in, line)) {
         std::istringstream is(line);
@@ -163,6 +190,18 @@ bool Song::load(std::istream& in)
         is >> kw;
         if (kw == "bpm") is >> s.bpm;
         else if (kw == "loop") is >> s.loopStart >> s.loopEnd;
+        else if (kw == "auto") {
+            AutoLane l;
+            int on = 1;
+            is >> l.id >> on >> l.target;
+            l.on = on != 0;
+            s.automation.push_back(l);
+            lane = &s.automation.back();
+        } else if (kw == "apt" && lane) {
+            AutoPoint p;
+            is >> p.beat >> p.value;
+            lane->points.push_back(p);
+        }
         else if (kw == "lastid") is >> s.lastId;
         else if (kw == "track") {
             int idx, r, g, b, m;

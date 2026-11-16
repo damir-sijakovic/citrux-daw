@@ -1,6 +1,7 @@
 #include "Remote.h"
 #include "AppState.h"
 #include "Presets.h"
+#include "Automation.h"
 #include "Quantize.h"
 #include "audio/Dx7.h"
 #include "audio/Engine.h"
@@ -520,6 +521,16 @@ std::string RemoteServer::handle(const std::string& line)
                 o += "}";
             }
             o += "],\"master\":{\"channel\":0" + stripJson(eng.master) + ",\"effects\":" + fxListJson(kMasterFx) + "}";
+            o += ",\"automation\":[";
+            for (size_t i = 0; i < song.automation.size(); ++i) {
+                const AutoLane& l = song.automation[i];
+                o += std::string(i ? "," : "") + "{\"lane\":" + std::to_string(l.id) + ",\"target\":" + q(l.target) + ",\"name\":" +
+                     q(DescribeAutoTarget(l.target).label) + ",\"on\":" + (l.on ? "true" : "false") + ",\"points\":[";
+                for (size_t k = 0; k < l.points.size(); ++k)
+                    o += std::string(k ? "," : "") + "[" + num(l.points[k].beat) + "," + q(FormatAutoValue(l.target, l.points[k].value)) + "]";
+                o += "]}";
+            }
+            o += "]";
             o += ",\"buses\":[";
             for (int b = 0; b < eng.Buses(); ++b)
                 o += std::string(b ? "," : "") + "{\"bus\":" + std::to_string(b + 1) + stripJson(eng.bus[b]) + ",\"effects\":" + fxListJson(kBusFx + b) + "}";
@@ -612,6 +623,44 @@ std::string RemoteServer::handle(const std::string& line)
             if (t.size() > 1) song.bpm = std::clamp(toNum(t[1], "bpm"), 20.0, 400.0);
             st.touch();
             return "{\"ok\":true,\"pattern\":" + std::to_string(st.currentPattern) + "}";
+        }
+        if (cmd == "auto") { // auto <target> <beat>:<value> ... (value in the parameter's units: dB, Hz, %...): the lane's points
+            const std::string target = arg(t, 1, "target (vol:3, pan:3, send:3:1, fx:3:1:echo:2, mono:4:17 ...)");
+            const int id = AddAutomationLane(target);
+            if (!id) fail("can not automate '" + target + "' (see auto_targets)");
+            AutoLane* l = song.findLane(id);
+            if (t.size() > 2) l->points.clear();
+            for (size_t i = 2; i < t.size(); ++i) {
+                const size_t c = t[i].find(':');
+                if (c == std::string::npos) fail("points are beat:value ('" + t[i] + "')");
+                float norm = 0;
+                if (!AutoValueFromUnits(target, toNum(t[i].substr(c + 1), "value"), norm)) fail("bad value '" + t[i] + "'");
+                l->points.push_back({std::max(0.0, toNum(t[i].substr(0, c), "beat")), norm});
+            }
+            std::sort(l->points.begin(), l->points.end(), [](const AutoPoint& a, const AutoPoint& b) { return a.beat < b.beat; });
+            st.touch();
+            return "{\"ok\":true,\"lane\":" + std::to_string(id) + ",\"label\":" + q(DescribeAutoTarget(target).label) + ",\"points\":" + std::to_string(l->points.size()) + "}";
+        }
+        if (cmd == "auto_clear") { // auto_clear [target]: one lane, or all
+            if (t.size() > 1) {
+                for (const AutoLane& l : song.automation)
+                    if (l.target == t[1]) { RemoveAutomationLane(l.id); return OK; }
+                fail("no lane for '" + t[1] + "'");
+            }
+            song.automation.clear();
+            st.autoLane = 0;
+            st.touch();
+            return OK;
+        }
+        if (cmd == "auto_targets") { // auto_targets <channel|0|bN>: what can be automated there
+            const int c = channelArg(arg(t, 1, "channel"), true, false);
+            std::string o = "{\"ok\":true,\"targets\":[";
+            bool first = true;
+            for (const auto& [tg, label] : AutoTargetsFor(c)) {
+                o += std::string(first ? "" : ",") + "{\"target\":" + q(tg) + ",\"name\":" + q(label) + "}";
+                first = false;
+            }
+            return o + "]}";
         }
         if (cmd == "loop") { // loop <start beat> <end beat> | loop auto: the song loop (Song mode)
             const std::string a1 = lower(arg(t, 1, "start beat or auto"));

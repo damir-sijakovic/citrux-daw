@@ -825,6 +825,52 @@ void Engine::sequence(int frames)
     elapsed_ += dt;
     position_.store(pos, std::memory_order_relaxed);
 }
+// Automation: every lane's value at this beat into its parameter (all of them are atomics the
+// audio side reads, so setting them here is safe; effects are looked up under the engine lock)
+void Engine::automate(double beat)
+{
+    for (const SeqLane& l : seq_->lanes) {
+        const auto& p = l.points;
+        if (p.empty()) continue;
+        float v = p.back().second;
+        if (beat <= p.front().first) v = p.front().second;
+        else
+            for (size_t i = 1; i < p.size(); ++i)
+                if (beat < p[i].first) {
+                    const double span = p[i].first - p[i - 1].first;
+                    v = span <= 0 ? p[i].second : p[i - 1].second + float((beat - p[i - 1].first) / span) * (p[i].second - p[i - 1].second);
+                    break;
+                }
+        v = std::clamp(v, 0.f, 1.f);
+        auto stripOf = [&](int c) -> Strip* {
+            if (c == -1) return &master;
+            if (c >= kBusFx && c < kBusFx + kMaxBuses) return &bus[c - kBusFx];
+            return c >= 0 && c < kChannels ? &strip[c] : nullptr;
+        };
+        auto set = [&](auto& params, const std::vector<ParamInfo>& ps) {
+            if (l.param >= 0 && l.param < int(ps.size())) params.Set(l.param, ParamFromNorm(ps[size_t(l.param)], v));
+        };
+        const bool ch = l.ch >= 0 && l.ch < kChannels;
+        switch (l.kind) {
+        case SeqLane::Volume: if (Strip* s = stripOf(l.ch)) s->gain = FaderToGain(v); break;
+        case SeqLane::Pan: if (Strip* s = stripOf(l.ch)) s->pan = v * 2 - 1; break;
+        case SeqLane::Send: if (ch && l.index >= 0 && l.index < kMaxBuses) strip[l.ch].send[l.index] = v; break;
+        case SeqLane::Fx:
+            if (l.ch >= 0 && l.ch < kFxChains && l.index >= 0 && l.index < int(fx_[l.ch].size())) {
+                Effect* fx = fx_[l.ch][size_t(l.index)].get();
+                if (fx->TypeId() == l.fxType && l.param < int(fx->Params().size())) fx->Set(l.param, ParamFromNorm(fx->Params()[size_t(l.param)], v));
+            }
+            break;
+        case SeqLane::Mono: if (ch) set(mono[l.ch], MonoParams::Params()); break;
+        case SeqLane::Wavetable: if (ch) set(wt[l.ch], WtParams::Params()); break;
+        case SeqLane::Hex: if (ch) set(hex[l.ch], HexParams::Params()); break;
+        case SeqLane::Fm: if (ch) set(dexed[l.ch], DexedParams::Params()); break;
+        case SeqLane::SfEnv: if (ch) set(sf[l.ch], SfParams::Params()); break;
+        case SeqLane::Slicer: if (ch) set(slicer[l.ch], SlicerParams::Params()); break;
+        }
+    }
+}
+
 void Engine::Controller(int ch, int cc, int value) { if (validCh(ch)) push({Ev::CC, uint8_t(ch), cc & 127, value & 127, 0}); }
 void Engine::PitchBend(int ch, int value14) { if (validCh(ch)) push({Ev::Bend, uint8_t(ch), std::clamp(value14, 0, 16383), 0, 0}); }
 void Engine::AllNotesOff() { push({Ev::Panic, 0, 0, 0, 0}); }
@@ -967,6 +1013,7 @@ void Engine::render(float* out, int frames)
     for (const Event& e : work_) apply(e);
     work_.clear();
     sequence(frames);
+    if (seq_ && !seq_->lanes.empty() && playing_.load(std::memory_order_relaxed)) automate(position_.load(std::memory_order_relaxed));
     runNoteFx(frames, fxCtx); // notes of this block through the note effects, to the instruments
 
     bool anySolo = false;

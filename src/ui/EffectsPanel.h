@@ -1,6 +1,7 @@
 #pragma once
 #include "audio/Engine.h"
 #include <RmlUi/Core/EventListener.h>
+#include <chrono>
 #include <string>
 #include <vector>
 
@@ -34,6 +35,8 @@ private:
     std::vector<int> shownDis_;
     int shownPreset_ = -2; // the preset the menu shows (-1 = none)
     bool syncing_ = false;
+    int userParam_ = -1;                                   // the slider the user moved last, and when
+    std::chrono::steady_clock::time_point userTime_{};
 };
 
 } // namespace daw

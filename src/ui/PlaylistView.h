@@ -1,6 +1,8 @@
 #pragma once
+#include "AppState.h"
 #include "Song.h"
 #include "ui/NvgView.h"
+#include <algorithm>
 #include <map>
 #include <memory>
 #include <vector>
@@ -23,6 +25,7 @@ protected:
 
 private:
     static constexpr float kHeadW = 130, kRulerH = 22, kTrackH = 44, kScrollW = 10;
+    static constexpr float kAutoHeadH = 18, kLaneH = 40; // nested automation: the section header, one row per lane
 
     struct Rect { float x, y, w, h; bool hit(Rml::Vector2f p) const { return p.x >= x && p.x < x + w && p.y >= y && p.y < y + h; } };
     struct Layout { Rect ruler, heads, lanes, vscroll, hscroll; };
@@ -34,6 +37,12 @@ private:
     int trackAt(float y) const;
     int clipAt(Rml::Vector2f p) const; // clip id or 0
     double snapped(double beat, bool floor) const;
+    // nested automation (content y, below the tracks): -2 = the section header, lane index, -1 = none
+    float autoTop() const { return float(State().song.tracks.size()) * kTrackH; }
+    int autoRowAt(float contentY) const;
+    float laneValueAt(float y, float rowTop) const { return std::clamp(1 - (y - rowTop - 4) / (kLaneH - 8), 0.f, 1.f); }
+    void drawAutomation(NVGcontext* vg, const Rect& r);     // the lanes' curves (in the lanes area)
+    void drawAutomationHeads(NVGcontext* vg, const Rect& r); // their names (in the heads column)
 
     void drawRuler(NVGcontext* vg, const Rect& r);
     void drawHeads(NVGcontext* vg, const Rect& r);
@@ -49,7 +58,9 @@ private:
     float scrollX_ = 0, scrollY_ = 0;
     int selectedClip_ = 0;
 
-    enum class Mode { None, MoveClip, ResizeClip, Ruler, LoopStart, LoopEnd, HScroll, VScroll, Erase };
+    enum class Mode { None, MoveClip, ResizeClip, Ruler, LoopStart, LoopEnd, HScroll, VScroll, Erase, AutoPoint };
+    int dragLane_ = 0, dragPoint_ = -1; // Mode::AutoPoint
+    std::string autoSig_;
     Mode mode_ = Mode::None;
     int dragClip_ = 0;
     double dragStart0_ = 0, dragLen0_ = 0;

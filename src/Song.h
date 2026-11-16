@@ -29,6 +29,21 @@ struct Pattern {
     Note* findNote(int id);
 };
 
+// Automation: a lane moves one parameter over the song (Song mode). target names it (see
+// Automation.h: "vol:3", "fx:3:2:echo:2", "mono:4:17"...); points are (beat, value 0..1 = the
+// parameter's slider position), joined by straight lines, held before the first / after the last.
+struct AutoPoint {
+    double beat = 0;
+    float value = 0;
+};
+struct AutoLane {
+    int id = 0;
+    std::string target;
+    bool on = true;
+    std::vector<AutoPoint> points; // sorted by beat
+    float ValueAt(double beat) const;
+};
+
 struct Clip {
     int id = 0;
     int track = 0;
@@ -50,10 +65,12 @@ struct Song {
     std::vector<Pattern> patterns;
     std::vector<Track> tracks;
     std::vector<Clip> clips;
+    std::vector<AutoLane> automation;
     double bpm = 120.0;
 
     Pattern* findPattern(int id);
     Clip* findClip(int id);
+    AutoLane* findLane(int id);
     double endBeat() const; // end of the last clip, rounded up to a bar (min 4 bars)
     // The song loop (Song mode): set by the playlist's ruler markers; -1 = automatic (from 0 to endBeat)
     double loopStart = -1, loopEnd = -1;

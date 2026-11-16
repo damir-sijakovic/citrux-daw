@@ -273,6 +273,15 @@ def t_effect(a):
     raise DawError("action must be add, set, remove or clear")
 
 
+def t_automate(a):
+    if a.get("list_targets_for_channel") is not None:
+        return daw("auto_targets", a["list_targets_for_channel"])
+    if a.get("clear"):
+        return daw("auto_clear", *([a["target"]] if a.get("target") else []))
+    pts = ["%g:%g" % (p[0], p[1]) for p in (a.get("points") or [])]
+    return daw("auto", a["target"], *pts)
+
+
 def t_quantize(a):
     keys = {"grid": "grid", "start": "start", "strength_percent": "strength", "sensitivity_percent": "sensitivity",
             "end": "end", "end_strength_percent": "endstrength", "swing_percent": "swing", "scale": "scale", "root": "root",
@@ -428,10 +437,17 @@ TOOLS = [
          "(e.g. binaural) take params {\"preset\": \"Studio, near field\"}; other params in the same call apply on top.",
          {"channel": CH0, "bus": {"type": "integer", "minimum": 1, "maximum": 4},
           "action": {"type": "string", "enum": ["add", "set", "remove", "clear", "up", "down"]},
-          "type": {"type": "string", "enum": ["echo", "filter", "reverb", "compressor", "distortion", "chorus", "flanger", "vibrato", "stereo", "analyzer", "oscilloscope", "sidechain", "stereoscope", "squash", "binaural", "geq", "arp", "glide", "curvegate", "guitardelay", "wowflutter"]},
+          "type": {"type": "string", "enum": ["echo", "filter", "reverb", "compressor", "distortion", "chorus", "flanger", "vibrato", "stereo", "analyzer", "oscilloscope", "sidechain", "stereoscope", "squash", "binaural", "geq", "arp", "glide", "curvegate", "guitardelay", "wowflutter", "limiter"]},
           "index": {"type": "integer"}, "params": {"type": "object", "description": "e.g. {\"sync\": \"1/8 D\", \"feedback\": 40}"},
           "bypass": {"type": "boolean"}},
          ["action"]),
+    tool("daw_automate", t_automate,
+         "Automation (Song mode): a lane moves one parameter over the song. target: vol:<ch> (dB; 0 = master, bN = bus N), "
+         "pan:<ch> (-1..1), send:<ch>:<bus> (%), fx:<ch>:<effect n>:<type>:<param index>, mono|wt|hex|fm|sfenv|slicer:<ch>:<param "
+         "index> (in the parameter's own units: Hz, ms, %...). points: [[beat, value], ...] joined by straight lines (they replace "
+         "the lane's points). list_targets_for_channel=N lists what can be automated there; clear=true removes a lane (or all).",
+         {"target": {"type": "string"}, "points": {"type": "array", "items": {"type": "array"}},
+          "list_targets_for_channel": {"type": "string"}, "clear": {"type": "boolean"}}),
     tool("daw_quantize", t_quantize,
          "Quantize all notes of a pattern: grid like 1/16, 1/12 (triplet) or 1/8d (dotted); start on/off with "
          "strength_percent (100 = exact) and sensitivity_percent (only notes this close to the grid move); end "

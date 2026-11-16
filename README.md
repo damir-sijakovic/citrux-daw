@@ -238,6 +238,17 @@ It is built with plain `make`, with no CMake.
     **Smooth** (no clicks at hard steps), **Offset** (shift in time), **Mix**. Shapes in the Preset
     menu: pumps (1/4, 1/8, hard, soft), gates 1/8 and 1/16, three trance gates, stutter, ramps,
     triangle, slow swell. While the song plays the curve follows the song position.
+  - **Limiter**: a lookahead brickwall limiter for the master (or any channel / bus). **Threshold**
+    (the arrow in its view: drag it; limiting starts where the input crosses it), **Output** (the
+    ceiling: drag its arrow), **Maximize** (on: the input is raised by Output - Threshold, so
+    lowering the Threshold makes it louder while the peaks stay at Output; off: the peaks are held
+    at the lower of the two), **Release** or **Auto release** (fast for short peaks, slower the
+    longer it limits), **Lookahead** 1.5 / 3 / 6 ms (the gain is fully down before each peak; this
+    is also its latency), **Mode** Standard / Soft Clip (rounds the peaks in: warmer, louder) /
+    True Peak (also holds the peaks between samples, 4x oversampled detection), **Link** (how much
+    the two sides share the gain reduction), **Routing** L/R or M/S. The view shows Input, the
+    orange gain-reduction meter with its value, and Output; double-click a meter: its default.
+    Presets: master -0.3 dB, loud master, gentle soft clip, true peak -1 dBTP, drum bus, safety only, wide M/S.
   - **Guitar Delay**: a pedal-style stereo delay built from the DSP of QDelay (tilr, GPL-3).
     **Mode** Normal / Ping-pong (mono in, the repeats bounce between the sides) / Reverse (each
     stretch of **Time** played backwards, then repeated). **Time** 20 ms-2 s or **Sync** to the
@@ -339,6 +350,21 @@ It is built with plain `make`, with no CMake.
     selected notes, or on all notes of the pattern; **Undo** puts back the notes from before the
     last Apply. The toolbar's Quant button (Ctrl+Q) still snaps to the piano roll's snap at once.
   - **Pat** loops the current pattern. **Song** plays the playlist.
+  - **Automation** (toolbar curve button, or right-click a parameter's name in the Effects /
+    Instrument window, or a Mixer fader / pan knob): a lane moves one parameter over the song in
+    Song mode: a channel's volume, pan or sends, the master / a bus volume, any effect parameter,
+    any synth parameter (Mono, Wavetable, HexWave, FM, SoundFont envelope, Slicer). In the
+    Automation window pick the lane (or **Add** one for the selected channel), click to add points
+    (snapped to the playlist snap; Shift: free), drag them, right-click to delete; wheel scrolls,
+    Ctrl+wheel zooms; the value under the mouse is shown in the parameter's units. Points are
+    joined by straight lines on the parameter's own scale (a cutoff sweeps in octaves). The
+    engine applies the lanes every audio block while the song plays; stopped, the knobs are yours.
+    **On** switches a lane off; lanes are saved with the song. The window has a horizontal
+    scrollbar; its ☰ menu > **Nest in playlist** also shows every lane as a row below the
+    playlist's tracks (same zoom and scroll as the clips; edit points there the same way). The
+    AUTOMATION header folds the section; a lane's header has an on / off LED; click its name to
+    open it in the window for finer editing. The setting is remembered. An effect lane remembers the effect's
+    type, so reordering the chain never moves the wrong effect.
   - **Song loop**: the playlist ruler shows the loop as a lit band with a handle at each end. By
     default it runs from the start to the end of the last clip (whole bars, at least 4); drag a
     handle (snapped) to loop just a section: playback runs into it and then repeats it.

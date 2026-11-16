@@ -3256,6 +3256,7 @@ template <class T> std::unique_ptr<Effect> make() { return std::make_unique<T>()
 std::unique_ptr<Effect> MakeGuitarDelay(); // GuitarDelay.cpp (QDelay port)
 std::unique_ptr<Effect> MakeWowFlutter();
 std::unique_ptr<Effect> MakeCurveGate(); // CurveGate.cpp
+std::unique_ptr<Effect> MakeLimiter();   // Limiter.cpp
 
 namespace {
 
@@ -3295,6 +3296,7 @@ const std::vector<EffectType>& EffectTypes()
         {"wowflutter", "Wow & Flutter", "Tape pitch wobble: slow drifting wow, fast flutter (ChowDSP model)", &MakeWowFlutter},
         {"guitardelay", "Guitar Delay", "Pedal delay (QDelay DSP): ping-pong, reverse, tape wow & flutter, saturation, ducking", &MakeGuitarDelay},
         {"guitarchorus", "Guitar Chorus", "Photocell vibe pedal: 4 phase stages, lamp throb, chorus / vibrato", &make<GuitarChorus>},
+        {"limiter", "Limiter", "Lookahead brickwall limiter: maximize, true peak, soft clip, M/S, auto release", &MakeLimiter},
     };
     return types;
 }
