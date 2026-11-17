@@ -245,12 +245,36 @@ int clmFrameSize(const std::string& path)
     return 0;
 }
 
+// No "clm " chunk: Serum / Vital tables use 2048-sample frames, WaveEdit banks (E352 and the
+// WaveEdit Online library) are 64 frames of 256 = 16384 samples. Other sizes: each frame is one
+// cycle, so with the right size the last sample of every frame runs back into its first.
+int guessFrameSize(const SampleData& s)
+{
+    const size_t ch = size_t(std::max(1, s.channels)), len = s.frames;
+    auto at = [&](size_t i) { return s.data[i * ch]; };
+    if (len < 512 || len % 256) return 2048;
+    if (len == 64 * 256) return 256; // the WaveEdit bank size (Serum / Vital write a "clm " chunk)
+    double step = 0; // the typical sample-to-sample change
+    for (size_t i = 1; i < len; ++i) step += std::fabs(at(i) - at(i - 1));
+    step /= double(len - 1);
+    auto wrapError = [&](size_t n) { // mean jump from each frame's end back to its start
+        double e = 0;
+        const size_t frames = len / n;
+        for (size_t f = 0; f < frames; ++f) e += std::fabs(at(f * n + n - 1) - at(f * n));
+        return e / double(frames);
+    };
+    const double e256 = wrapError(256);
+    if (len % 2048 != 0) return e256 < 4 * step + 1e-6 ? 256 : 2048;
+    const double e2048 = wrapError(2048);
+    return e256 < 4 * step + 1e-6 && e256 < e2048 ? 256 : 2048;
+}
+
 std::shared_ptr<Wavetable> loadFile(const std::string& path, std::string& error)
 {
     auto s = LoadWav(path, error);
     if (!s) return nullptr;
     int n = clmFrameSize(path);
-    if (n < 16 || n > 16384 || (n & (n - 1))) n = 2048;
+    if (n < 16 || n > 16384 || (n & (n - 1))) n = guessFrameSize(*s);
     if (s->frames < size_t(n)) { // shorter than one frame: the whole file is one cycle
         n = 1;
         while (size_t(n * 2) <= s->frames) n *= 2;

@@ -3,6 +3,8 @@
 // semitone / fine tune, level, unison up to 8 with detune and stereo spread), a position envelope
 // and an LFO that move the positions, a resonant filter (low / band / high pass) with its own
 // decay envelope, an ADSR amp envelope. 16 voices, velocity, pitch bend +-2 semitones, glide.
+// PORTA: Poly off makes it a mono synth like Mono (Legato: overlapping notes slide without a new
+// attack and only they glide; Porta time: the slide).
 #include "audio/Effects.h" // ParamInfo
 #include "audio/Wavetable.h"
 #include <atomic>
@@ -21,9 +23,11 @@ struct WtParams {
         kOscA = 0, kOscB = kOscCount,
         kPosEnv = 2 * kOscCount, kPosEnvDecay, kLfoWave, kLfoRate, kLfoPos, kLfoPitch, kLfoCutoff,
         kFilterType, kCutoff, kResonance, kFilterEnv, kFilterDecay,
-        kAttack, kDecay, kSustain, kRelease, kVolume, kCount
+        kAttack, kDecay, kSustain, kRelease, kVolume,
+        kPoly, kLegato, kPorta, // PORTA (added later: songs save the parameters in this order)
+        kCount
     };
-    static constexpr int kFirstMod = kPosEnv, kFirstFilter = kFilterType; // UI sections
+    static constexpr int kFirstMod = kPosEnv, kFirstFilter = kFilterType, kFirstPorta = kPoly; // UI sections
 
     WtParams() { Reset(); }
     static const std::vector<ParamInfo>& Params();
@@ -66,6 +70,11 @@ private:
         uint32_t age = 0;
     };
     float random(); // -1..1
+    void startVoice(Voice& v);                         // fresh voice state (phases, filter, envelopes)
+    void monoNoteOn(int key, float velocity, int from, float glideSec);
+    void monoNoteOff(int key);
+    int held_[16] = {};                                // mono: the held keys, last pressed last
+    int nHeld_ = 0;
     const WtParams* params_ = nullptr;
     std::shared_ptr<const Wavetable> table_[2];
     Voice voices_[kVoices];

@@ -43,6 +43,9 @@ const std::vector<ParamInfo>& WtParams::Params()
             {"Sustain", K::Linear, 0, 100, 80, "%"},
             {"Release", K::Log, 5, 10000, 300, "ms"},
             {"Volume", K::Linear, -24, 6, -6, "dB"},
+            {"Poly", K::Toggle, 0, 1, 1},
+            {"Legato", K::Toggle, 0, 1, 1, "", {}, kPoly},
+            {"Porta time", K::Log, 1, 2000, 40, "ms", {}, kPoly},
     };
     return ps;
 }
@@ -71,9 +74,74 @@ float WtSynth::random()
     return float((rand_ >> 8) & 0xffff) / 32767.5f - 1.f;
 }
 
+void WtSynth::startVoice(Voice& v)
+{
+    for (int o = 0; o < 2; ++o) // unison copies start at random phases (no flanging), the first at 0
+        for (int u = 0; u < kMaxUnison; ++u) v.phase[o][u] = u ? (random() + 1) * .49999f : 0.f; // 0..<1
+    for (auto& c : v.ic) c[0] = c[1] = 0;
+    v.env = 0;
+    v.lfo = 0;
+    v.pos[0] = v.pos[1] = -1;
+}
+
+// Mono (Poly off): one voice, the last held key sounds; as the Mono synth's PORTA
+void WtSynth::monoNoteOn(int key, float velocity, int from, float glideSec)
+{
+    Voice& v = voices_[0];
+    for (int i = 1; i < kVoices; ++i)
+        if (voices_[i].stage && voices_[i].stage != 4) { voices_[i].held = false; voices_[i].stage = 4; } // poly leftovers fade
+    const bool legato = params_->Get(WtParams::kLegato) >= .5f;
+    const bool sounding = v.stage != 0;
+    const bool overlapping = nHeld_ > 0 && v.stage && v.stage != 4;
+    int n = 0;
+    for (int i = 0; i < nHeld_; ++i)
+        if (held_[i] != key) held_[n++] = held_[i];
+    nHeld_ = std::min(n, 15);
+    held_[nHeld_++] = key;
+
+    if (!sounding) startVoice(v);
+    float sec = 0;
+    if (from >= 0) { v.pitch = float(from); sec = std::max(glideSec, .001f); }                       // Note Glide effect
+    else if (sounding && (!legato || overlapping)) sec = params_->Get(WtParams::kPorta) / 1000.f;     // legato: glide only when notes overlap
+    else v.pitch = float(key);
+    v.key = key;
+    v.target = float(key);
+    v.glide = sec > 0 ? std::fabs(v.target - v.pitch) / sec : 0;
+    if (sec <= 0) v.pitch = v.target;
+    v.held = true;
+    if (!(legato && overlapping)) { // a new attack (from the current level: no click)
+        v.vel = std::clamp(velocity, 0.f, 1.f);
+        v.stage = 1;
+        v.fenv = v.penv = 1;
+        v.sh = random();
+    }
+    v.age = ++counter_;
+}
+
+void WtSynth::monoNoteOff(int key)
+{
+    int n = 0;
+    for (int i = 0; i < nHeld_; ++i)
+        if (held_[i] != key) held_[n++] = held_[i];
+    nHeld_ = n;
+    Voice& v = voices_[0];
+    if (key != v.key || !v.stage || v.stage == 4) return;
+    if (nHeld_ > 0) { // back to the last held key: a glide
+        v.key = held_[nHeld_ - 1];
+        v.target = float(v.key);
+        v.glide = std::fabs(v.target - v.pitch) / std::max(params_->Get(WtParams::kPorta) / 1000.f, .001f);
+        if (params_->Get(WtParams::kLegato) < .5f) { v.stage = 1; v.fenv = v.penv = 1; }
+    } else {
+        v.held = false;
+        v.stage = 4;
+    }
+}
+
 void WtSynth::NoteOn(int key, float velocity, int from, float glideSec)
 {
     if (!params_) return;
+    if (params_->Get(WtParams::kPoly) < .5f) { monoNoteOn(key, velocity, from, glideSec); return; }
+    nHeld_ = 0;
     if (from >= 0) // legato glide: the voice playing `from` slides to `key`, no new attack
         for (Voice& x : voices_)
             if (x.stage && x.stage != 4 && x.held && x.key == from) {
@@ -95,14 +163,7 @@ void WtSynth::NoteOn(int key, float velocity, int from, float glideSec)
             if (x.stage == 4 && (!v || x.age < v->age)) v = &x;
         if (!v) v = &*std::min_element(std::begin(voices_), std::end(voices_), [](const Voice& a, const Voice& b) { return a.age < b.age; });
     }
-    if (!v->stage) { // a fresh voice: unison copies start at random phases (no flanging), the first at 0
-        for (int o = 0; o < 2; ++o)
-            for (int u = 0; u < kMaxUnison; ++u) v->phase[o][u] = u ? (random() + 1) * .49999f : 0.f; // 0..<1
-        for (auto& c : v->ic) c[0] = c[1] = 0;
-        v->env = 0;
-        v->lfo = 0;
-        v->pos[0] = v->pos[1] = -1;
-    }
+    if (!v->stage) startVoice(*v);
     v->key = key;
     v->target = float(key);
     v->pitch = from >= 0 ? float(from) : float(key);
@@ -117,18 +178,21 @@ void WtSynth::NoteOn(int key, float velocity, int from, float glideSec)
 
 void WtSynth::NoteOff(int key)
 {
+    if (params_ && params_->Get(WtParams::kPoly) < .5f) { monoNoteOff(key); return; }
     for (Voice& v : voices_)
         if (v.stage && v.stage != 4 && v.held && v.key == key) { v.held = false; v.stage = 4; }
 }
 
 void WtSynth::ReleaseAll()
 {
+    nHeld_ = 0;
     for (Voice& v : voices_)
         if (v.stage && v.stage != 4) { v.held = false; v.stage = 4; }
 }
 
 void WtSynth::Kill()
 {
+    nHeld_ = 0;
     for (Voice& v : voices_) { v.stage = 0; v.env = 0; }
 }
 

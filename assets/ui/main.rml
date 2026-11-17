@@ -296,12 +296,14 @@
 					<div id="dexed-params"></div>
 				</div>
 				<div id="inst-wt" class="instbody hexbody">
-					<div class="irow2"><span class="label">Osc A</span><select id="wt-table-a" class="wttable"></select></div>
+					<div class="irow2"><span class="label">Osc A</span><select id="wt-table-a" class="wttable"></select><div class="btn" act="wt:load:0" title="Load a wavetable .wav (Serum / Vital / WaveEdit) for this oscillator">Load...</div></div>
 					<wavetableview id="wt-view-a" osc="0"/>
 					<div id="wt-osc-a"></div>
-					<div class="irow2"><span class="label">Osc B</span><select id="wt-table-b" class="wttable"></select></div>
+					<div class="irow2"><span class="label">Osc B</span><select id="wt-table-b" class="wttable"></select><div class="btn" act="wt:load:1" title="Load a wavetable .wav (Serum / Vital / WaveEdit) for this oscillator">Load...</div></div>
 					<wavetableview id="wt-view-b" osc="1"/>
 					<div id="wt-osc-b"></div>
+					<div class="fmhead">Porta</div>
+					<div id="wt-porta"></div>
 					<div class="fmhead">Position envelope and LFO</div>
 					<div id="wt-mod"></div>
 					<div class="fmhead">Filter and amp</div>

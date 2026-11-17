@@ -39,6 +39,7 @@ struct AppState {
     bool openEffects = false;    // request: show the Effects window
     bool quit = false;           // request: close the program (after the close dialog)
     size_t savedHash = 0;        // StateHash() when the song was last saved / loaded / created
+    int chooseWavetable = -1;    // request: file dialog for the selected wavetable channel's oscillator 0 / 1 table
     bool chooseSample = false;   // request: file dialog for the selected channel's sample (a Slicer's loop too)
     int slicerSel = 0;           // the Slicer's selected slice (Instrument window)
     int autoLane = 0;            // the automation lane shown in the Automation window (0 = none)

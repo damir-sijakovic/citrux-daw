@@ -55,13 +55,18 @@ It is built with plain `make`, with no CMake.
     phase-warped chirp, driven), **Nickel** (bright, a resonant peak sweeping up the harmonics),
     **Graphite** (dark, two driven saws drifting apart) — and every `.wav` wavetable under `resources/wavetables` (the Serum /
     Vital format: 2048-sample frames one after another; a Serum `clm` chunk can set another
-    frame size; up to 256 frames). The window draws each oscillator's frames as a 3D stack with
+    frame size; up to 256 frames; WaveEdit banks, 64 frames of 256 samples, such as the WaveEdit
+    Online library, are recognised too). **Load...** next to each oscillator's table list opens a
+    file chooser (in `resources/wavetables`) for a `.wav` table from anywhere. The window draws each oscillator's frames as a 3D stack with
     the current one highlighted
   - per oscillator: **Position** (morphs through the frames), level, octave, semitone, fine,
     **unison** 1-8 with detune and stereo spread
   - **Position envelope** (amount, decay) and an **LFO** (sine, triangle, saw, square, sample &
     hold) to the positions, pitch and cutoff; filter off / low / band / high pass with resonance
     and its own decay envelope; ADSR amp envelope, volume; velocity, pitch bend, Note Glide
+  - **Porta** (as on Mono): **Poly** off makes it a mono synth (one voice, the last held key
+    sounds); **Legato** (overlapping notes slide without a new attack, and only they glide) and
+    **Porta time** (1 ms - 2 s) then shape the slides: reese and wobble basses, screaming leads
   - band-limited: every frame is kept in per-octave copies (1024 harmonics down to 1), so high
     notes do not alias
 * **Presets** (`resources/presets`, the browser's *Presets* tab: instrument, effect, midi).

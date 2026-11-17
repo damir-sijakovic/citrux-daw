@@ -112,11 +112,11 @@ void InstrumentPanel::Attach(Rml::ElementDocument* doc)
             for (size_t i = 0; i < wtTables_.size(); ++i)
                 sel->Add(esc((wtTables_[i].id.rfind("builtin:", 0) == 0 ? "" : "File: ") + wtTables_[i].name), std::to_string(i));
     const auto& wps = WtParams::Params();
-    std::string sec[4];
+    std::string sec[5];
     for (int i = 0; i < WtParams::kCount; ++i)
-        sec[i < WtParams::kOscB ? 0 : i < WtParams::kFirstMod ? 1 : i < WtParams::kFirstFilter ? 2 : 3] += paramRow(wps[size_t(i)], "wtp", i);
-    const char* box[4] = {"wt-osc-a", "wt-osc-b", "wt-mod", "wt-amp"};
-    for (int k = 0; k < 4; ++k)
+        sec[i < WtParams::kOscB ? 0 : i < WtParams::kFirstMod ? 1 : i < WtParams::kFirstFilter ? 2 : i < WtParams::kFirstPorta ? 3 : 4] += paramRow(wps[size_t(i)], "wtp", i);
+    const char* box[5] = {"wt-osc-a", "wt-osc-b", "wt-mod", "wt-amp", "wt-porta"};
+    for (int k = 0; k < 5; ++k)
         if (Rml::Element* e = doc->GetElementById(box[k])) e->SetInnerRML(sec[k]);
     wtShown_.assign(size_t(WtParams::kCount), std::string("\x01"));
 
@@ -328,7 +328,12 @@ void InstrumentPanel::refreshWt(bool sliders)
     const WtParams& w = Audio().wt[State().channel];
     syncing_ = true;
     const auto& ps = WtParams::Params();
-    for (int i = 0; i < WtParams::kCount; ++i) syncRow(ps[size_t(i)], "wtp", i, w.Get(i), wtShown_[size_t(i)], sliders);
+    for (int i = 0; i < WtParams::kCount; ++i) {
+        syncRow(ps[size_t(i)], "wtp", i, w.Get(i), wtShown_[size_t(i)], sliders);
+        if (ps[size_t(i)].disabledBy >= 0) // Legato / Porta time: greyed while Poly is on
+            if (Rml::Element* e = doc_->GetElementById("wtps" + std::to_string(i)))
+                if (Rml::Element* row = e->GetParentNode()) row->SetClass("dis", w.Get(ps[size_t(i)].disabledBy) != 0);
+    }
     for (int o = 0; o < 2; ++o) // the table drop-downs show the loaded tables
         if (w.table[o] != wtTableShown_[o]) {
             wtTableShown_[o] = w.table[o];
@@ -772,6 +777,14 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
         refreshWt(false);
         return;
     }
+    if (e.GetId() == Rml::EventId::Click && eng.IsWavetable(ch))
+        if (Rml::Element* g = [&] { Rml::Element* x = t; while (x && !x->HasAttribute("wtptog")) x = x->GetParentNode(); return x; }()) {
+            const int i = g->GetAttribute<int>("wtptog", -1);
+            if (i >= 0 && i < WtParams::kCount) eng.wt[ch].Set(i, eng.wt[ch].Get(i) >= .5f ? 0.f : 1.f);
+            refreshWt(true);
+            st.touch();
+            return;
+        }
     if (e.GetId() == Rml::EventId::Dblclick && eng.IsWavetable(ch)) {
         Rml::Element* d = t;
         while (d && !d->HasAttribute("wtpdef")) d = d->GetParentNode();
@@ -892,6 +905,10 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
     }
     if (verb == "instmenu") { // the presets menu (HexWave, FM, wavetable)
         if (Rml::Element* m = doc_->GetElementById("instmenu")) m->SetClass("open", !m->IsClassSet("open") && !InstrumentKind(ch).empty());
+        return;
+    }
+    if (verb == "wt") { // wt:load:<osc>: a file dialog for that oscillator's table
+        if (rest.rfind("load:", 0) == 0 && eng.IsWavetable(ch)) st.chooseWavetable = std::atoi(rest.c_str() + 5) ? 1 : 0;
         return;
     }
     if (verb == "ip") {

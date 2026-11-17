@@ -853,7 +853,8 @@ std::string RemoteServer::handle(const std::string& line)
                         for (const char* ch : p.choices) cs += std::string(cs.empty() ? "" : ", ") + ch;
                         fail(k + " must be one of: " + cs);
                     }
-                } else {
+                } else if (p.kind == ParamInfo::Kind::Toggle) v = toBool(val) ? 1.f : 0.f;
+                else {
                     v = float(toNum(val, k.c_str()));
                     if (v < p.min || v > p.max) fail(k + " must be " + num(p.min) + ".." + num(p.max));
                 }

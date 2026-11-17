@@ -380,11 +380,12 @@ TOOLS = [
          "daw_find_instruments dx7=true; fm_params: engine modern|marki|opl (default marki), volume dB, bendrange "
          "semitones, wheelrange 0-99, wheeltopitch / wheeltoamp / wheeltoegbias on|off, op1..op6 on|off). "
          "Or the wavetable synth (wavetable=true, wavetable_params): a / b = the tables of oscillators A and B "
-         "(Basic shapes, PWM, Sync, Vowels, Harmonics, Saw stack, or file:NAME), per oscillator (prefix a / b) "
+         "(Basic shapes, PWM, Sync, Vowels, Harmonics, Saw stack, Junkyard, Crude Math I / II / III, Nickel, Graphite, or file:NAME), per oscillator (prefix a / b) "
          "position 0-100 %, level %, octave -3..+3, semitone, fine ct, unison 1-8, unisondetune ct, unisonspread %; "
          "positionenv -100..100 %, positiondecay ms, lfowave sine|triangle|saw|square|sampleandhold, lforate Hz, "
          "lfotoposition %, lfotopitch ct, lfotocutoff %, filter off|lowpass|bandpass|highpass, cutoff Hz, "
-         "resonance %, filterenv %, filterdecay ms, attack / decay / release ms, sustain %, volume dB. "
+         "resonance %, filterenv %, filterdecay ms, attack / decay / release ms, sustain %, volume dB; "
+         "PORTA: poly on|off (off = mono), legato on|off, portatime ms (mono only). "
          "e.g. {\"a\": \"Vowels\", \"aposition\": 30, \"aunison\": 5, \"positionenv\": 50, \"cutoff\": 4000}.",
          {"channel": CH, "bank": {"type": "integer"}, "program": {"type": "integer"},
           "soundfont": {"type": "string", "description": "the channel's .sf2 (name in resources/soundfonts); default: the channel's own, else FluidR3_GM"},

@@ -445,6 +445,11 @@ void WindowManager::Update(double dt)
                 st.filePath = path;
             }
             else if (dialogKind_ == "open" && !LoadSongFile(dialogResult_, err)) Dialog().Ask("Open failed", err, {{"OK", nullptr, DialogButton::Cancel, true}});
+            else if (dialogKind_ == "wtload0" || dialogKind_ == "wtload1") {
+                if (!Audio().IsWavetable(st.channel)) st.notify("the channel is no longer a wavetable synth");
+                else if (!AssignWavetable(st.channel, dialogKind_ == "wtload1" ? 1 : 0, dialogResult_, err)) st.notify(err);
+                else { st.notify("LOADED " + std::filesystem::path(dialogResult_).stem().string()); st.touch(); }
+            }
             else if (dialogKind_ == "sample") {
                 UseChannel(st.channel);
                 if (AssignSample(st.channel, dialogResult_)) st.openInstrument = true;
@@ -532,6 +537,15 @@ void WindowManager::Update(double dt)
             }
             st.notify("LOADED " + std::filesystem::path(path).stem().string());
         }
+    }
+    if (st.chooseWavetable >= 0) {
+        const int osc = st.chooseWavetable;
+        st.chooseWavetable = -1;
+        std::string start = State().root + "/resources/wavetables/";
+        const std::string cur = eng.wt[st.channel].table[osc];
+        if (cur.rfind("builtin:", 0) != 0 && std::filesystem::is_regular_file(cur)) start = cur;
+        fileDialog(osc ? "wtload1" : "wtload0", std::string("--title='Wavetable for oscillator ") + (osc ? "B" : "A") +
+                                                    "' --file-filter='Wavetable (*.wav) | *.wav *.WAV' --file-filter='All files | *' --filename=" + shq(start));
     }
     if (st.chooseSample) {
         st.chooseSample = false;
