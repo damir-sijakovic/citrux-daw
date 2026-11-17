@@ -1,6 +1,7 @@
 #include "ui/WindowManager.h"
 #include "ui/Dialog.h"
 #include "AppState.h"
+#include <fstream>
 #include "Presets.h"
 #include "audio/Engine.h"
 #include "audio/MidiIn.h"
@@ -445,12 +446,6 @@ void WindowManager::Update(double dt)
                 st.filePath = path;
             }
             else if (dialogKind_ == "open" && !LoadSongFile(dialogResult_, err)) Dialog().Ask("Open failed", err, {{"OK", nullptr, DialogButton::Cancel, true}});
-            else if (dialogKind_ == "drumkit" || dialogKind_ == "drumsound") {
-                const int pad = Audio().drum[st.channel].selected;
-                if (!Audio().IsDrumSynth(st.channel)) st.notify("the channel is no longer a Drum Synth");
-                else if (dialogKind_ == "drumkit" ? !LoadDrumKit(st.channel, dialogResult_, err) : !LoadDrumSound(st.channel, pad, dialogResult_, err)) st.notify(err);
-                else st.notify("LOADED " + std::filesystem::path(dialogResult_).stem().string());
-            }
             else if (dialogKind_ == "wtload0" || dialogKind_ == "wtload1") {
                 if (!Audio().IsWavetable(st.channel)) st.notify("the channel is no longer a wavetable synth");
                 else if (!AssignWavetable(st.channel, dialogKind_ == "wtload1" ? 1 : 0, dialogResult_, err)) st.notify(err);
@@ -524,16 +519,6 @@ void WindowManager::Update(double dt)
         else if (!LoadBlockFile(path, track, beat, err)) st.notify(err);
         else st.notify("BLOCK " + std::filesystem::path(path).stem().string());
     }
-    if (st.fileKind == "drumfile") { // a Geonkick kit / sound dropped on the Instrument window
-        const std::string path = st.filePath;
-        st.fileKind.clear();
-        st.filePath.clear();
-        std::string err;
-        const bool kit = std::filesystem::path(path).extension() == ".gkit";
-        if (!eng.IsDrumSynth(st.channel)) st.notify("DROP DRUM KITS ON A DRUM SYNTH CHANNEL'S INSTRUMENT WINDOW");
-        else if (kit ? !LoadDrumKit(st.channel, path, err) : !LoadDrumSound(st.channel, eng.drum[st.channel].selected, path, err)) st.notify(err);
-        else st.notify("LOADED " + std::filesystem::path(path).stem().string());
-    }
     if (st.fileKind == "midi") { // a MIDI file dropped on the piano roll: replaces the pattern's notes
         const std::string path = st.filePath;
         st.fileKind.clear();
@@ -547,18 +532,12 @@ void WindowManager::Update(double dt)
         std::string err;
         if (!ImportMidi(st.song, p->id, path, err)) st.notify(err);
         else {
-            if (!ChannelUsed(ch) || (!eng.HasSoundFont(ch) && InstrumentKind(ch).empty() && !eng.IsSampler(ch))) { // a silent channel: a GM sound
+            if (!ChannelUsed(ch) || (!eng.HasSoundFont(ch) && !eng.IsSynth(ch) && !eng.IsSampler(ch))) { // a silent channel: a GM sound (any built-in synth, the Drum Synth too, stays)
                 UseChannel(ch);
                 AssignPreset(ch, ch == 9 ? 128 : 0, 0);
             }
             st.notify("LOADED " + std::filesystem::path(path).stem().string());
         }
-    }
-    if (!st.drumDialog.empty()) {
-        const bool kit = st.drumDialog == "kit";
-        st.drumDialog.clear();
-        fileDialog(kit ? "drumkit" : "drumsound", kit ? "--title='Drum kit (Geonkick .gkit)' --file-filter='Geonkick kit (*.gkit) | *.gkit' --file-filter='All files | *' --filename=" + shq(DrumKitDir() + "/")
-                                                   : "--title='Drum sound for the selected pad (Geonkick .gkick)' --file-filter='Geonkick sound (*.gkick) | *.gkick' --file-filter='All files | *' --filename=" + shq(DrumKitDir() + "/"));
     }
     if (st.chooseWavetable >= 0) {
         const int osc = st.chooseWavetable;

@@ -298,11 +298,9 @@ size_t StateHash()
             for (int k = 0; k < DexedParams::kCount; ++k) o << ',' << eng.dexed[c].Get(k);
         }
         if (eng.IsDrumSynth(c)) {
-            o << "drum" << eng.drum[c].name;
-            for (const DrumPad& p : eng.drum[c].pad) {
-                o << '|' << p.used << p.name << std::hash<std::string>{}(p.json);
-                for (float x : p.p) o << ',' << x;
-            }
+            o << "drum";
+            for (int p = 0; p < DrumKit::kPads; ++p)
+                for (int k = 0; k < DrumPadParams::kCount; ++k) o << ',' << eng.drum[c].Get(p, k);
         }
         if (eng.IsWavetable(c)) {
             o << eng.wt[c].table[0] << '|' << eng.wt[c].table[1];
@@ -340,32 +338,6 @@ void UseChannel(int ch)
 }
 
 // a fresh instrument of that kind on the channel (the default settings)
-std::string DrumKitDir() { return State().root + "/resources/presets/drumkit"; }
-
-bool LoadDrumKit(int ch, const std::string& path, std::string& error)
-{
-    Engine& eng = Audio();
-    DrumKit kit;
-    if (!LoadDrumKitFile(path, kit, error)) return false;
-    eng.drum[ch] = kit;
-    if (!eng.IsDrumSynth(ch)) eng.SetDrumSynth(ch);
-    else eng.ApplyDrumKit(ch);
-    State().touch();
-    return true;
-}
-
-bool LoadDrumSound(int ch, int pad, const std::string& path, std::string& error)
-{
-    Engine& eng = Audio();
-    if (!eng.IsDrumSynth(ch) || pad < 0 || pad >= DrumKit::kPads) { error = "not a Drum Synth pad"; return false; }
-    DrumPad p = eng.drum[ch].pad[pad];
-    if (!LoadDrumSoundFile(path, p, error)) return false;
-    eng.drum[ch].pad[pad] = p;
-    eng.ApplyDrumPad(ch, pad);
-    State().touch();
-    return true;
-}
-
 static void setInstrument(int ch, Instrument kind)
 {
     Engine& eng = Audio();
@@ -384,16 +356,7 @@ static void setInstrument(int ch, Instrument kind)
     }
     else if (kind == Instrument::HexWave) { eng.hex[ch].Reset(); eng.SetHexSynth(ch); }
     else if (kind == Instrument::Mono) { eng.mono[ch].Reset(); eng.SetMonoSynth(ch); }
-    else if (kind == Instrument::Drums) { // the default kit when it is there, else empty pads
-        eng.drum[ch].Reset();
-        std::string err;
-        const std::string def = DrumKitDir() + "/AVL-Drumkit/AVL-Drumkit.gkit";
-        if (std::filesystem::is_regular_file(def)) LoadDrumKitFile(def, eng.drum[ch], err);
-        eng.SetDrumSynth(ch);
-    }
-    else if (kind == Instrument::Slicer) { eng.slicer[ch].Reset(); eng.SetSlicer(ch); eng.SetSlices(ch, nullptr); }
-    else if (kind == Instrument::Wavetable) { eng.wt[ch].Reset(); MakeWavetableSynth(ch); }
-    else if (kind == Instrument::Dexed) { eng.dexed[ch].Reset(); eng.SetDexed(ch); }
+    else if (kind == Instrument::Drums) { eng.drum[ch].Reset(); eng.SetDrumSynth(ch); } // the default kit (GM keys)
     else { eng.ClearSample(ch); AssignPreset(ch, ch == kDrumChannel ? 128 : 0, 0); } // piano (drums on 10); the Instrument window picks another
     ++State().sfRevision;
 }
@@ -702,25 +665,13 @@ void applyInstrument(const Values& v, int c, const std::string& n)
             } else State().notify(err);
         }
     }
-    if (auto dk = v.find("drumkit" + n); dk != v.end()) { // the Drum Synth: kit name, then each pad (after the program line)
+    if (auto dv = v.find("drums" + n); dv != v.end()) { // drumsN=the Drum Synth's pads, pad by pad (after the program line)
         DrumKit& kit = eng.drum[c];
         kit.Reset();
-        kit.name = dk->second;
-        for (int p = 0; p < DrumKit::kPads; ++p) {
-            const std::string pn = n + "_" + std::to_string(p);
-            auto pv = v.find("drump" + pn);
-            if (pv == v.end()) continue;
-            DrumPad& d = kit.pad[p];
-            const size_t bar = pv->second.find('|');
-            std::stringstream ps(pv->second.substr(0, bar));
-            int k = 0;
-            for (std::string x; std::getline(ps, x, ',') && k < DrumPadParams::kCount; ++k) d.Set(k, float(std::atof(x.c_str())));
-            if (auto jv = v.find("drumj" + pn); jv != v.end() && !jv->second.empty()) {
-                d.used = true;
-                d.json = jv->second;
-                d.name = bar != std::string::npos ? pv->second.substr(bar + 1) : std::string("Sound");
-            }
-        }
+        std::stringstream ps(dv->second);
+        int k = 0;
+        for (std::string x; std::getline(ps, x, ',') && k < DrumKit::kPads * DrumPadParams::kCount; ++k)
+            kit.Set(k / DrumPadParams::kCount, k % DrumPadParams::kCount, float(std::atof(x.c_str())));
         eng.SetDrumSynth(c);
     }
     if (auto mv = v.find("mono" + n); mv != v.end()) { // monoN=parameters (after the program line)
@@ -909,16 +860,11 @@ void writeInstrument(std::ostream& out, int c, const std::string& n, bool withSo
                 if (sl->reverse[i]) { out << (first ? "" : ",") << i; first = false; }
         out << "\n";
     }
-    if (eng.IsDrumSynth(c)) { // drumkitN=the kit's name; drumpN_P=pad P's settings|name; drumjN_P=its sound (Geonkick preset, one line)
-        const DrumKit& kit = eng.drum[c];
-        out << "drumkit" << n << "=" << kit.name << "\n";
-        for (int p = 0; p < DrumKit::kPads; ++p) {
-            const DrumPad& d = kit.pad[p];
-            out << "drump" << n << "_" << p << "=";
-            for (int k = 0; k < DrumPadParams::kCount; ++k) out << (k ? "," : "") << d.p[k];
-            out << "|" << (d.used ? d.name : std::string()) << "\n";
-            if (d.used) out << "drumj" << n << "_" << p << "=" << d.json << "\n";
-        }
+    if (eng.IsDrumSynth(c)) { // drumsN=every pad's settings (pad 1 first)
+        out << "drums" << n << "=";
+        for (int p = 0; p < DrumKit::kPads; ++p)
+            for (int k = 0; k < DrumPadParams::kCount; ++k) out << (p || k ? "," : "") << eng.drum[c].Get(p, k);
+        out << "\n";
     }
     if (eng.IsMono(c)) { // monoN=all synth parameters
         out << "mono" << n << "=";

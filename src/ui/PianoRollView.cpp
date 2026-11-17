@@ -280,6 +280,7 @@ void PianoRollView::drawKeys(NVGcontext* vg, const Pattern& p, const Rect& r)
     nvgSave(vg);
     nvgScissor(vg, r.x, r.y, r.w, r.h);
     const int top = keyAtY(r.y), bot = keyAtY(r.y + r.h - 1);
+    const DrumKit* kit = Audio().IsDrumSynth(p.channel) ? &Audio().drum[p.channel] : nullptr; // a Drum Synth: its pads' names on their keys
     for (int k = bot; k <= top; ++k) {
         const float y = yOfKey(k);
         const bool black = isBlack(k);
@@ -292,7 +293,17 @@ void PianoRollView::drawKeys(NVGcontext* vg, const Pattern& p, const Rect& r)
             nvgBeginPath(vg); nvgMoveTo(vg, r.x, std::floor(y + rowH_) - .5f); nvgLineTo(vg, r.x + r.w - 2, std::floor(y + rowH_) - .5f);
             nvgStrokeColor(vg, rgb(120, 130, 132)); nvgStrokeWidth(vg, 1); nvgStroke(vg);
         }
-        if (k % 12 == 0 && rowH_ >= 8) {
+        int pad = -1;
+        if (kit)
+            for (int d = 0; d < DrumKit::kPads; ++d)
+                if (DrumPadParams::KeyOf(kit->Get(d, DrumPadParams::kKey)) == k) { pad = d; break; }
+        if (pad >= 0 && rowH_ >= 7) {
+            nvgSave(vg);
+            nvgIntersectScissor(vg, r.x, y, r.w - 4, rowH_);
+            nvgFontFace(vg, kLabelFont); nvgFontSize(vg, std::min(10.f, rowH_)); nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
+            nvgFillColor(vg, black ? rgb(200, 230, 190) : rgb(30, 60, 30)); nvgText(vg, r.x + 3, y + rowH_ / 2, kit->PadName(pad).c_str(), nullptr);
+            nvgRestore(vg);
+        } else if (k % 12 == 0 && rowH_ >= 8) {
             char b[8];
             std::snprintf(b, sizeof b, "C%d", k / 12 - 1);
             nvgFontFace(vg, kLabelFont); nvgFontSize(vg, std::min(10.f, rowH_)); nvgTextAlign(vg, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE);
@@ -353,10 +364,19 @@ void PianoRollView::drawGrid(NVGcontext* vg, const Pattern& p, const Rect& r)
         nvgFill(vg);
         nvgStrokeColor(vg, sel ? rgb(255, 255, 255) : rgb(0, 0, 0, 200)); nvgStrokeWidth(vg, 1); nvgStroke(vg);
         if (w > 26 && rowH_ >= 9) {
-            char b[16];
+            char b[40];
             std::snprintf(b, sizeof b, "%s%d", kNames[n.key % 12], n.key / 12 - 1);
+            if (Audio().IsDrumSynth(p.channel)) // a pad's note: the pad's name
+                for (int d = 0; d < DrumKit::kPads; ++d)
+                    if (DrumPadParams::KeyOf(Audio().drum[p.channel].Get(d, DrumPadParams::kKey)) == n.key) {
+                        std::snprintf(b, sizeof b, "%s", Audio().drum[p.channel].PadName(d).c_str());
+                        break;
+                    }
+            nvgSave(vg);
+            nvgIntersectScissor(vg, x, y, w, rowH_); // a pad name stays inside its note
             nvgFontFace(vg, kMonoFont); nvgFontSize(vg, std::min(10.f, rowH_ - 1)); nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
             nvgFillColor(vg, rgb(13, 20, 16)); nvgText(vg, x + 3, y + rowH_ / 2 + .5f, b, nullptr);
+            nvgRestore(vg);
         }
     }
     // box selection

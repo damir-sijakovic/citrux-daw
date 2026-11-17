@@ -319,9 +319,7 @@
 					<div id="slicer-params"></div>
 				</div>
 				<div id="inst-drum" class="instbody hexbody">
-					<div class="irow2"><span class="label">Kit</span><div class="screen ival" id="drum-kit">-</div><div class="btn" act="drum:loadkit" title="Load a Geonkick kit (.gkit): its sounds on pads 1..16">Load kit...</div></div>
-					<div id="drum-pads" class="dpads"></div>
-					<div class="irow2"><span class="label">Pad</span><div class="screen ival" id="drum-pad">-</div><div class="btn" act="drum:loadsound" title="Load a Geonkick sound (.gkick) onto the selected pad">Load sound...</div><div class="btn" act="drum:clear" title="Empty the selected pad">Clear</div></div>
+					<div class="irow2"><span class="label">Pad</span><select id="drum-padsel" class="wttable"></select><div class="btn" dplay="1" title="Hear the pad (hold)">Play</div></div>
 					<div id="drum-params"></div>
 				</div>
 				<div id="inst-mono" class="instbody hexbody">

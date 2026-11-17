@@ -349,7 +349,8 @@ fxbands { display: block; height: 130dp; margin-bottom: 6dp; border-width: 1dp; 
 .fxp select#fx-preset { width: 220dp; }
 .fxtog { width: 96dp; }
 .fxtog.on { color: #5cff3c; }
-/* Drum Synth pads */
+/* Drum Synth */
+#drps1 { width: 240dp; } /* the Drum Synth key: "42 Closed Hi Hat" */
 .dpads { display: flex; flex-direction: column; gap: 4dp; }
 .dprow { display: flex; flex-direction: row; gap: 4dp; }
 .dpad { flex: 1 1 0; height: 44dp; display: flex; flex-direction: column; padding: 3dp 5dp; background-color: #1a1f22; border-width: 1dp; border-color: #33434a; }

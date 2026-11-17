@@ -418,9 +418,10 @@ void Engine::SetMonoSynth(int ch)
 void Engine::SetDrumSynth(int ch)
 {
     if (!validCh(ch)) return;
-    if (!drumSynths_[ch]) { // first use: make the DSP before the audio thread can see it
+    if (!drumSynths_[ch]) { // first use: make it before the audio thread can see it
         auto d = std::make_unique<DrumSynth>();
-        if (!d->Create(sampleRate_)) return;
+        d->Prepare(sampleRate_);
+        d->SetKit(&drum[ch]);
         std::lock_guard<std::mutex> lock(synthMutex_);
         drumSynths_[ch] = std::move(d);
     }
@@ -444,18 +445,6 @@ void Engine::SetDrumSynth(int ch)
         std::fill(std::begin(keys_[ch]), std::end(keys_[ch]), 0);
     }
     uiSample_[ch].reset();
-    ApplyDrumKit(ch);
-}
-
-void Engine::ApplyDrumPad(int ch, int pad)
-{
-    if (!validCh(ch) || pad < 0 || pad >= DrumKit::kPads || !drumSynths_[ch]) return;
-    drumSynths_[ch]->Apply(pad, drum[ch].pad[pad]); // Geonkick's calls are thread-safe; its worker re-renders
-}
-
-void Engine::ApplyDrumKit(int ch)
-{
-    for (int p = 0; p < DrumKit::kPads; ++p) ApplyDrumPad(ch, p);
 }
 
 void Engine::SetHexSynth(int ch)
@@ -613,7 +602,7 @@ std::string Engine::ChannelName(int ch) const
         return "Wavetable " + n;
     }
     if (IsMono(ch)) return "Mono";
-    if (IsDrumSynth(ch)) return "Drums " + drum[ch].name;
+    if (IsDrumSynth(ch)) return "Drum Synth";
     if (IsSlicer(ch)) return uiSlices_[ch] && uiSlices_[ch]->sample ? "Slicer " + uiSlices_[ch]->sample->name : std::string("Slicer (empty)");
     if (IsHexSynth(ch)) {
         const auto& w = HexParams::Params()[HexParams::kWave].choices;
@@ -927,6 +916,11 @@ void Engine::automate(double beat)
         case SeqLane::Fm: if (ch) set(dexed[l.ch], DexedParams::Params()); break;
         case SeqLane::SfEnv: if (ch) set(sf[l.ch], SfParams::Params()); break;
         case SeqLane::Slicer: if (ch) set(slicer[l.ch], SlicerParams::Params()); break;
+        case SeqLane::Drums: // param = pad * kCount + parameter
+            if (ch && DrumPadParams::Automatable(l.param))
+                drum[l.ch].Set(l.param / DrumPadParams::kCount, l.param % DrumPadParams::kCount,
+                               ParamFromNorm(DrumPadParams::Params()[size_t(l.param % DrumPadParams::kCount)], v));
+            break;
         }
     }
 }

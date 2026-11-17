@@ -48,15 +48,6 @@ DEX_SRC  := $(addprefix $(DEX)/msfa/,dx7note.cc env.cc exp2.cc fm_core.cc fm_op_
             $(DEX)/engine/EngineMkI.cpp $(DEX)/engine/EngineOpl.cpp
 DEX_OBJ  := $(patsubst %,$(BUILD)/%.o,$(basename $(DEX_SRC)))
 
-# Geonkick's DSP (GPL-3), the Drum Synth's engine: plain C, its worker thread renders the sounds
-GKICK    := vendor/geonkick-main/src/dsp/src
-GKICK_SRC := $(addprefix $(GKICK)/,humanizer.c audio_output.c distortion.c envelope.c filter.c geonkick.c gkick_audio.c \
-             mixer.c gkick_buffer.c ring_buffer.c gkick_log.c oscillator.c synthesizer.c worker.c)
-GKICK_OBJ := $(GKICK_SRC:%.c=$(BUILD)/%.o)
-# no -ffast-math: Geonkick needs NaN checks
-GKICK_FLAGS := -std=gnu11 $(OPT) -MMD -MP -I$(GKICK) -I$(GKICK)/quamplex_dsp_tools -DGEONKICK_OS_GNU \
-               -DGEONKICK_VERSION_HEX=0x030901 -DGEONKICK_VERSION_STR='"3.9.1"' -DGKICK_LIB_LOG_LEVEL_ERROR
-
 LIB_RML  := $(BUILD)/librmlui.a
 LIB_NVG  := $(BUILD)/libnanovgx2.a
 
@@ -64,8 +55,8 @@ LIB_NVG  := $(BUILD)/libnanovgx2.a
 .PHONY: all run clean distclean
 all: $(TARGET)
 
-$(TARGET): $(APP_OBJ) $(DEX_OBJ) $(GKICK_OBJ) $(LIB_RML) $(LIB_NVG)
-	$(CXX) -o $@ $(APP_OBJ) $(DEX_OBJ) $(GKICK_OBJ) $(LIB_RML) $(LIB_NVG) $(LDLIBS)
+$(TARGET): $(APP_OBJ) $(DEX_OBJ) $(LIB_RML) $(LIB_NVG)
+	$(CXX) -o $@ $(APP_OBJ) $(DEX_OBJ) $(LIB_RML) $(LIB_NVG) $(LDLIBS)
 
 $(LIB_RML): $(RML_OBJ)
 	@rm -f $@
@@ -92,12 +83,6 @@ $(BUILD)/$(DEX)/%.o: $(DEX)/%.cpp
 	@echo "  CXX  $<"
 	@$(CXX) -std=c++17 $(OPT) -MMD -MP $(DEX_CFLAGS) -w -c $< -o $@
 $(BUILD)/src/audio/DexedSynth.o: CXXFLAGS += $(DEX_FLAGS)
-
-$(BUILD)/$(GKICK)/%.o: $(GKICK)/%.c
-	@mkdir -p $(@D)
-	@echo "  CC   $<"
-	@$(CC) $(GKICK_FLAGS) -w -c $< -o $@
-$(BUILD)/src/audio/DrumSynth.o: CXXFLAGS += -I$(GKICK) -DGEONKICK_OS_GNU -DGEONKICK_VERSION_HEX=0x030901 -DGEONKICK_VERSION_STR='"3.9.1"'
 
 
 $(BUILD)/$(NVG)/%.o: $(NVG)/%.c

@@ -1,72 +1,85 @@
 #pragma once
-// Drum Synth: a drum machine of 16 synthesized sounds ("pads"), built on the DSP of Geonkick
-// (Iurie Nistor, GPL-3, vendor/geonkick-main). Each pad's sound is a Geonkick percussion preset
-// (oscillators with amplitude / pitch / filter envelopes, noise, distortion), rendered by
-// Geonkick's worker into a buffer whenever it changes; a note plays the pad on its key.
-// Sounds load from Geonkick's .gkick (one sound) and .gkit (a kit) files; the song keeps each
-// pad's preset text, so it does not need the files later.
-//   per pad: Key, Level, Tune (all oscillators), Length, Cutoff (a low pass over the sound;
-//   the top = off), Drive (more distortion), Choke group, Playback (full length / note off /
-//   cut by the next hit), Mute.
+// Drum Synth: a drum machine of 16 synthesized pads (our own engine, no samples). Each pad has a
+// Model (kick, snare, clap, hats, cymbals, toms, rim, cowbell, shaker, clave, zap) made by
+// analog-style synthesis, played live on every hit: sine bodies with pitch sweeps, filtered noise,
+// six detuned square oscillators for metal. Velocity changes the level, brightness and punch;
+// each hit varies a little (a few cents, the noise), as real synth drums do.
+//   per pad: Model, Key (a General MIDI drum key, or None), Level, Pan, Tune, Decay, Tone
+//   (brightness / pitch sweep, per model), Snap (click / noise / attack, per model), Drive,
+//   Velocity (how much velocity changes the sound), Choke group (open / closed hats).
 #include "audio/Effects.h" // ParamInfo
 #include <atomic>
-#include <memory>
+#include <cstdint>
 #include <string>
 #include <vector>
 
-struct geonkick;
-
 namespace daw {
 
-struct Json;
+enum DrumModel { kKick, kSnare, kClap, kClosedHat, kOpenHat, kCymbal, kTom, kRim, kCowbell, kShaker, kClave, kZap, kDrumModels };
 
 struct DrumPadParams {
-    enum { kKey, kLevel, kTune, kLength, kCutoff, kDrive, kChoke, kPlayback, kMute, kCount };
+    enum { kModel, kKey, kLevel, kPan, kTune, kDecay, kTone, kSnap, kDrive, kVelocity, kChoke, kCount };
     static const std::vector<ParamInfo>& Params();
+    static int KeyOf(float keyParam);        // the MIDI key of a Key value, -1 = none
+    static float KeyParam(int key);          // the Key value of a MIDI key (35..81), 0 = none
+    static const char* GmName(int key);      // "Closed Hi Hat"; nullptr outside 35..81
+    static float DefaultDecay(int model);    // ms
+    // automation: every pad's parameters in one list, index = pad * kCount + parameter ("Pad 3 Tune")
+    static const std::vector<ParamInfo>& Flat();
+    static bool Automatable(int flatIndex); // not Model, Key or Choke (they change what the pad is)
 };
 
-struct DrumPad {
-    bool used = false;
-    std::string name;  // shown on the pad
-    std::string json;  // the sound: a Geonkick percussion object, compact
-    float p[DrumPadParams::kCount] = {};
-    float Get(int i) const { return p[i]; }
-    void Set(int i, float v); // clamped
-};
-
-// The pads of one channel (UI thread).
+// The 16 pads of one channel: written by the UI (and automation), read by the audio thread.
 struct DrumKit {
     static constexpr int kPads = 16;
-    std::string name = "Empty kit";
-    DrumPad pad[kPads];
-    int selected = 0;
-    DrumKit();
-    void Reset(); // empty pads, keys 36..51
-};
+    DrumKit() { Reset(); }
+    float Get(int pad, int i) const { return p_[pad][i].load(std::memory_order_relaxed); }
+    void Set(int pad, int i, float v); // clamped
+    void Reset();                      // the default kit (GM keys)
+    std::string PadName(int pad) const; // the GM sound of its key, else the model
+    int selected = 0;                   // UI
 
-// Loads a .gkick into one pad, or a .gkit into the kit (its sounds on pads 1..n, keys 36 up).
-bool LoadDrumSoundFile(const std::string& path, DrumPad& pad, std::string& error);
-bool LoadDrumKitFile(const std::string& path, DrumKit& kit, std::string& error);
+private:
+    std::atomic<float> p_[kPads][DrumPadParams::kCount];
+};
 
 class DrumSynth {
 public:
-    ~DrumSynth();
-    bool Create(int rate);                       // UI thread
-    void Apply(int index, const DrumPad& pad);   // UI thread: the pad's sound and settings into the DSP
+    static constexpr int kVoices = 32;
+    void Prepare(int rate) { rate_ = float(rate); }
+    void SetKit(const DrumKit* kit) { kit_ = kit; }
     // audio thread
     void NoteOn(int key, float velocity);
-    void NoteOff(int key);
-    void Kill() { silent_ = true; }              // silence what plays (Geonkick has no stop: mute the output until a new note)
-    int Active() const { return sinceNote_ < holdFrames_ ? 1 : 0; }
-    void Render(float* out, int frames);         // adds into interleaved stereo
+    void NoteOff(int) {} // one-shots
+    void Kill();
+    int Active() const;
+    void Render(float* out, int frames); // adds into interleaved stereo
 
 private:
-    struct geonkick* k_ = nullptr;
-    static constexpr int kChunk = 256;
-    float l_[kChunk] = {}, r_[kChunk] = {}, junk_[kChunk] = {};
-    float* outs_[64] = {};
-    bool silent_ = false;
-    int64_t sinceNote_ = 1 << 30, holdFrames_ = 48000 * 5;
+    struct Svf { // state-variable filter (TPT): low / band / high pass
+        float g = 0, k = 1, a1 = 0, a2 = 0, a3 = 0, ic1 = 0, ic2 = 0;
+        void set(float hz, float q, float rate);
+        void run(float x, float& lp, float& bp, float& hp);
+    };
+    struct Voice {
+        int pad = -1, model = 0;
+        bool on = false;
+        uint32_t age = 0;
+        double t = 0;              // seconds since the hit
+        float vel = 1, tune = 1, decay = .3f, tone = .5f, snap = .5f, drive = 0, gl = 1, gr = 1;
+        float fade = 1, fadeStep = 0; // a choke / retrigger fades it out
+        double phase[6] = {};
+        Svf f1, f2;
+        uint32_t seed = 1;
+    };
+    void start(Voice& v, int pad, float velocity);
+    float sample(Voice& v);
+    static float noise(Voice& v);
+
+    const DrumKit* kit_ = nullptr;
+    float rate_ = 48000;
+    Voice voices_[kVoices];
+    uint32_t counter_ = 0, rand_ = 0x2545F491u;
 };
 
 } // namespace daw

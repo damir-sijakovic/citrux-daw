@@ -153,6 +153,7 @@ void startSynth(int ch, const std::string& kind)
     else if (kind == "wavetable") MakeWavetableSynth(ch);
     else if (kind == "fm") eng.SetDexed(ch);
     else if (kind == "mono") eng.SetMonoSynth(ch);
+    else if (kind == "drums") eng.SetDrumSynth(ch);
 }
 
 } // namespace
@@ -166,6 +167,7 @@ std::string InstrumentKind(int ch)
     if (eng.IsWavetable(ch)) return "wavetable";
     if (eng.IsDexed(ch)) return "fm";
     if (eng.IsMono(ch)) return "mono";
+    if (eng.IsDrumSynth(ch)) return "drums";
     return {};
 }
 
@@ -186,6 +188,13 @@ bool SaveInstrumentPreset(int ch, const std::string& path, std::string& error)
     o << "kind=" << kind << "\n";
     if (kind == "mono") {
         o << paramLines(MonoParams::Params(), [&](int i) { return eng.mono[ch].Get(i); });
+    } else if (kind == "drums") { // pad1model=..., pad1key=<MIDI key, -1 = none>, ...
+        const DrumKit& kit = eng.drum[ch];
+        const auto& ps = DrumPadParams::Params();
+        for (int p = 0; p < DrumKit::kPads; ++p)
+            for (int i = 0; i < DrumPadParams::kCount; ++i)
+                o << "pad" << p + 1 << key(ps[size_t(i)].name) << "="
+                  << (i == DrumPadParams::kKey ? float(DrumPadParams::KeyOf(kit.Get(p, i))) : kit.Get(p, i)) << "\n";
     } else if (kind == "hexwave") {
         o << paramLines(HexParams::Params(), [&](int i) { return eng.hex[ch].Get(i); });
     } else if (kind == "wavetable") {
@@ -198,7 +207,7 @@ bool SaveInstrumentPreset(int ch, const std::string& path, std::string& error)
         for (uint8_t b : d.voice) { std::snprintf(hx, sizeof hx, "%02x", b); o << hx; }
         o << "\n" << paramLines(DexedParams::Params(), [&](int i) { return d.Get(i); });
     } else {
-        error = "only HexWave, FM, wavetable and Mono channels have presets";
+        error = "only HexWave, FM, wavetable, Mono and Drum Synth channels have presets";
         return false;
     }
     return writeFile(path, o.str(), error);
@@ -214,6 +223,16 @@ bool LoadInstrumentPreset(int ch, const std::string& path, std::string& error)
         MonoParams& m = eng.mono[ch];
         m.Reset();
         applyParams(MonoParams::Params(), v, [&](int i, float x) { m.Set(i, x); });
+    } else if (kind == "drums") {
+        DrumKit& kit = eng.drum[ch];
+        kit.Reset();
+        const auto& ps = DrumPadParams::Params();
+        for (int p = 0; p < DrumKit::kPads; ++p)
+            for (int i = 0; i < DrumPadParams::kCount; ++i)
+                if (auto it = v.find("pad" + std::to_string(p + 1) + key(ps[size_t(i)].name)); it != v.end()) {
+                    const float x = float(std::atof(it->second.c_str()));
+                    kit.Set(p, i, i == DrumPadParams::kKey ? DrumPadParams::KeyParam(int(x)) : x);
+                }
     } else if (kind == "hexwave") {
         HexParams& h = eng.hex[ch];
         h.Reset();
@@ -257,6 +276,16 @@ void RandomizeInstrument(int ch)
         m.Set(MonoParams::kCutoff, ParamFromNorm(ps[MonoParams::kCutoff], rnd(.2f, .7f)));
         m.Set(MonoParams::kAttack, ParamFromNorm(ps[MonoParams::kAttack], rnd(0, .3f)));
         m.Set(MonoParams::kDrive, rnd() < .5f ? 0.f : rnd(0, 60));
+    } else if (kind == "drums") { // the same kit, other sounds: model, key, choke, level and pan stay
+        DrumKit& kit = eng.drum[ch];
+        for (int p = 0; p < DrumKit::kPads; ++p) {
+            const float def = DrumPadParams::DefaultDecay(int(kit.Get(p, DrumPadParams::kModel)));
+            kit.Set(p, DrumPadParams::kTune, rnd() < .4f ? 0.f : float(rndi(-5, 5)));
+            kit.Set(p, DrumPadParams::kDecay, def * rnd(.55f, 1.6f));
+            kit.Set(p, DrumPadParams::kTone, rnd(15, 85));
+            kit.Set(p, DrumPadParams::kSnap, rnd(15, 85));
+            kit.Set(p, DrumPadParams::kDrive, rnd() < .6f ? 0.f : rnd(5, 45));
+        }
     } else if (kind == "hexwave") {
         HexParams& h = eng.hex[ch];
         const auto& ps = HexParams::Params();
@@ -296,6 +325,7 @@ void ResetInstrument(int ch)
     Engine& eng = Audio();
     const std::string kind = InstrumentKind(ch);
     if (kind == "mono") eng.mono[ch].Reset();
+    else if (kind == "drums") eng.drum[ch].Reset();
     else if (kind == "hexwave") eng.hex[ch].Reset();
     else if (kind == "wavetable") { eng.wt[ch].Reset(); MakeWavetableSynth(ch); }
     else if (kind == "fm") { eng.dexed[ch].Reset(); eng.SendDexedVoice(ch); }

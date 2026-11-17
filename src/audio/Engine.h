@@ -71,7 +71,7 @@ struct SeqNote {
 };
 // An automation lane, resolved for the audio thread (see Automation.h).
 struct SeqLane {
-    enum Kind : uint8_t { Volume, Pan, Send, Fx, Mono, Wavetable, Hex, Fm, SfEnv, Slicer } kind = Volume;
+    enum Kind : uint8_t { Volume, Pan, Send, Fx, Mono, Wavetable, Hex, Fm, SfEnv, Slicer, Drums } kind = Volume;
     int ch = 0;          // channel (Volume / Pan: -1 master, kBusFx + b a bus); Fx: the chain
     int index = 0;       // Fx: effect index in the chain; Send: the bus
     int param = 0;
@@ -148,11 +148,9 @@ public:
     void SetMonoSynth(int ch);
     bool IsMono(int ch) const { return ch >= 0 && ch < kChannels && monoMode_[ch].load(std::memory_order_relaxed); }
     MonoParams mono[kChannels];
-    // Drum Synth channel (Geonkick DSP): the pads in drum[ch]; after changing a pad, ApplyDrumPad
-    void SetDrumSynth(int ch);  // creates its DSP on first use
+    // Drum Synth channel: 16 synthesized pads, their settings in drum[ch] (read live by the audio thread)
+    void SetDrumSynth(int ch);
     bool IsDrumSynth(int ch) const { return ch >= 0 && ch < kChannels && drumMode_[ch].load(std::memory_order_relaxed); }
-    void ApplyDrumPad(int ch, int pad); // UI thread: the pad's sound and settings to the DSP (it re-renders)
-    void ApplyDrumKit(int ch);          // all 16 pads
     DrumKit drum[kChannels];
     // any of the built-in synths (HexWave, wavetable, FM, Mono): not a SoundFont / sample channel
     // Slicer channel (settings in slicer[ch], the sliced loop via SetSlices); like the synths,

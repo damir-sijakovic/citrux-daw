@@ -54,9 +54,11 @@ const std::vector<ParamInfo>& hexP() { return HexParams::Params(); }
 const std::vector<ParamInfo>& fmP() { return DexedParams::Params(); }
 const std::vector<ParamInfo>& sfP() { return SfParams::Params(); }
 const std::vector<ParamInfo>& slP() { return SlicerParams::Params(); }
+const std::vector<ParamInfo>& drP() { return DrumPadParams::Flat(); }
 const Inst kInst[] = {
     {"mono", "Mono", SeqLane::Mono, &monoP}, {"wt", "Wavetable", SeqLane::Wavetable, &wtP}, {"hex", "HexWave", SeqLane::Hex, &hexP},
     {"fm", "FM", SeqLane::Fm, &fmP},         {"sfenv", "SoundFont", SeqLane::SfEnv, &sfP},  {"slicer", "Slicer", SeqLane::Slicer, &slP},
+    {"drums", "Drum Synth", SeqLane::Drums, &drP},
 };
 const Inst* inst(const std::string& token)
 {
@@ -175,6 +177,8 @@ float AutoTargetValue(const std::string& target)
     case SeqLane::Fm: return ParamToNorm(DexedParams::Params()[size_t(l.param)], eng.dexed[l.ch].Get(l.param));
     case SeqLane::SfEnv: return ParamToNorm(SfParams::Params()[size_t(l.param)], eng.sf[l.ch].Get(l.param));
     case SeqLane::Slicer: return ParamToNorm(SlicerParams::Params()[size_t(l.param)], eng.slicer[l.ch].Get(l.param));
+    case SeqLane::Drums:
+        return ParamToNorm(DrumPadParams::Params()[size_t(l.param % DrumPadParams::kCount)], eng.drum[l.ch].Get(l.param / DrumPadParams::kCount, l.param % DrumPadParams::kCount));
     }
     return 0;
 }
@@ -227,13 +231,14 @@ std::vector<std::pair<std::string, std::string>> AutoTargetsFor(int chain)
     if (chain >= 0 && chain < kChannels) {
         for (int b = 0; b < eng.Buses(); ++b) out.push_back({"send:" + ct + ":" + std::to_string(b + 1), "Send " + std::to_string(b + 1)});
         const char* tok = eng.IsMono(chain) ? "mono" : eng.IsWavetable(chain) ? "wt" : eng.IsHexSynth(chain) ? "hex" : eng.IsDexed(chain) ? "fm"
-                          : eng.IsSlicer(chain) ? "slicer" : eng.HasSoundFont(chain) && !eng.IsSampler(chain) ? "sfenv" : nullptr;
+                          : eng.IsSlicer(chain) ? "slicer" : eng.IsDrumSynth(chain) ? "drums" : eng.HasSoundFont(chain) && !eng.IsSampler(chain) ? "sfenv" : nullptr;
         if (const Inst* i = tok ? inst(tok) : nullptr) {
             const auto& ps = i->params();
             for (size_t p = 0; p < ps.size(); ++p) {
                 if (!automatable(ps[p])) continue;
                 if (i->kind == SeqLane::Slicer && (p == SlicerParams::kSliceMode || p == SlicerParams::kSensitivity || p == SlicerParams::kBeats)) continue; // re-slicing
                 if (i->kind == SeqLane::Fm && p == DexedParams::kEngine) continue;
+                if (i->kind == SeqLane::Drums && !DrumPadParams::Automatable(int(p))) continue;
                 out.push_back({std::string(tok) + ":" + ct + ":" + std::to_string(p), std::string(i->name) + " · " + ps[p].name});
             }
         }
