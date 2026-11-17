@@ -173,6 +173,11 @@ def t_instrument(a):
         words = [a["slicer"]] if isinstance(a.get("slicer"), str) else []
         r = daw("slicer", ch, *(words + ["%s=%s" % (k, value(v)) for k, v in (a.get("slicer_params") or {}).items()]))
         return daw("slicer_dump", ch) if a.get("slicer_dump") else r
+    if a.get("drums") or a.get("drum_kit") or a.get("drum_pads"): # Drum Synth (Geonkick DSP)
+        r = daw("drums", ch, *(["kit=%s" % value(a["drum_kit"])] if a.get("drum_kit") else []))
+        for pad, settings in (a.get("drum_pads") or {}).items():
+            r = daw("drum_pad", ch, pad, *["%s=%s" % (k, value(v)) for k, v in (settings or {}).items()])
+        return r
     if a.get("mono") or a.get("mono_params"): # Mono bass synth
         return daw("mono", ch, *["%s=%s" % (k, value(v)) for k, v in (a.get("mono_params") or {}).items()])
     if a.get("wavetable") or a.get("wavetable_params"):
@@ -365,6 +370,11 @@ TOOLS = [
          "transients, slice 1 on key 60 (C4), slice 2 on 61...; slicer_dump=true writes the slices into the channel's "
          "pattern (the loop plays back; rearrange the notes for new grooves); slicer_params: sliceby transients|1/4grid|"
          "1/8grid|1/16grid, sensitivity %, beats 1..64, pitch st, fittotempo, attack / decay ms, declick, playtoend, gate, volume dB. "
+         "Or the Drum Synth (drums=true): 16 synthesized drum pads (Geonkick DSP) on keys 36 (C2) .. 51, pad 1 = key 36; "
+         "drum_kit = a kit in resources/presets/drumkit (AVL-Drumkit (default: kick, side stick, snare, clap, hats, crash, "
+         "tambourine, cowbell, toms), DSoS, DigitalSamba, GeonkickBells, HaraldReveryKicks, TimeKit, UnfaTutorial) or a .gkit path; "
+         "drum_pads = {\"<pad 1-16>\": {sound: .gkick path, key: 36|C2, level dB, tune st, length ms, cutoff Hz, drive %, "
+         "choke 0-4, playback full|note off|cut, mute on|off}}; daw_state lists each pad's sound and key. "
          "Or the Mono bass synth (mono=true, mono_params): pitch st, wave % (saw -> pulse), width %, lfotopitch / lfotowave / "
          "lfotowidth %, osclfospeed Free|1/32|1/16|1/8 T|1/8|1/4 T|1/4|1/2|1 bar|2 bars|4 bars, osclforate Hz, subosc %, legato, "
          "portatime ms, gain dB, ampvelocity %, attack / decay / release ms, sustain %, cutoff Hz, resonance %, filterdrive %, "
@@ -400,6 +410,7 @@ TOOLS = [
           "fm": {"type": "boolean"}, "fm_voice": {"type": "string"}, "fm_params": {"type": "object"},
           "wavetable": {"type": "boolean"}, "wavetable_params": {"type": "object"},
           "mono": {"type": "boolean"}, "mono_params": {"type": "object"},
+          "drums": {"type": "boolean"}, "drum_kit": {"type": "string"}, "drum_pads": {"type": "object"},
           "slicer": {"type": "string"}, "slicer_params": {"type": "object"}, "slicer_dump": {"type": "boolean"}},
          ["channel"]),
     tool("daw_write_pattern", t_write_pattern,
@@ -488,7 +499,8 @@ daw_write_pattern (one per part) -> daw_arrange (clips on tracks) -> daw_effect/
 Times: beats (quarter notes), 4 beats = 1 bar, pattern note starts are relative to the pattern.
 Besides SoundFont presets a channel can be a WAV sampler, the HexWave synth, FM (Dexed), an exact
 Yamaha DX7 playing DX7 voices (daw_set_instrument fm=true, fm_voice), a wavetable synth
-(daw_set_instrument wavetable=true, wavetable_params), or the Mono bass synth (mono=true, mono_params).
+(daw_set_instrument wavetable=true, wavetable_params), the Mono bass synth (mono=true, mono_params), or the
+Drum Synth (drums=true, drum_kit, drum_pads): 16 synthesized drum pads from key 36.
 Channel 10 is GM drums (bank 128): 36 kick, 38 snare, 37 side stick, 39 clap, 42 closed hat, 44 pedal hat,
 46 open hat, 41/43/45/47/48/50 toms, 49 crash, 51 ride, 54 tambourine, 56 cowbell.
 The rack shows only the channels in use; a new song has none. Any channel 1-32 you

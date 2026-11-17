@@ -39,6 +39,7 @@ struct AppState {
     bool openEffects = false;    // request: show the Effects window
     bool quit = false;           // request: close the program (after the close dialog)
     size_t savedHash = 0;        // StateHash() when the song was last saved / loaded / created
+    std::string drumDialog;      // request: "kit" / "sound" file dialog for the selected Drum Synth channel
     int chooseWavetable = -1;    // request: file dialog for the selected wavetable channel's oscillator 0 / 1 table
     bool chooseSample = false;   // request: file dialog for the selected channel's sample (a Slicer's loop too)
     int slicerSel = 0;           // the Slicer's selected slice (Instrument window)
@@ -91,7 +92,11 @@ void AssignPreset(int ch, int bank, int program);
 bool ChannelUsed(int ch);
 std::vector<int> UsedChannels();
 void UseChannel(int ch);         // show a slot in the rack (e.g. when something gives it an instrument)
-enum class Instrument { SoundFont, Sample, HexWave, Wavetable, Dexed, Mono, Slicer, PlaylistSample }; // Dexed = "FM (Dexed)"
+enum class Instrument { SoundFont, Sample, HexWave, Wavetable, Dexed, Mono, Slicer, PlaylistSample, Drums }; // Dexed = "FM (Dexed)"
+// Drum Synth: kits (.gkit) and sounds (.gkick) in Geonkick's format; the default kit for a new one
+std::string DrumKitDir();
+bool LoadDrumKit(int ch, const std::string& path, std::string& error);
+bool LoadDrumSound(int ch, int pad, const std::string& path, std::string& error);
 int AddInstrument(Instrument kind); // lowest free slot: SoundFont piano, empty sampler or HexWave synth; -1 if full
 void ReplaceInstrument(int ch, Instrument kind); // a new instrument on the channel; its patterns, mixer and effects stay
 // Blocks (resources/presets/block): a pattern with its channel's instrument and effects (no

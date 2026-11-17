@@ -349,6 +349,18 @@ fxbands { display: block; height: 130dp; margin-bottom: 6dp; border-width: 1dp; 
 .fxp select#fx-preset { width: 220dp; }
 .fxtog { width: 96dp; }
 .fxtog.on { color: #5cff3c; }
+/* Drum Synth pads */
+.dpads { display: flex; flex-direction: column; gap: 4dp; }
+.dprow { display: flex; flex-direction: row; gap: 4dp; }
+.dpad { flex: 1 1 0; height: 44dp; display: flex; flex-direction: column; padding: 3dp 5dp; background-color: #1a1f22; border-width: 1dp; border-color: #33434a; }
+.dpad.used { background-color: #22302a; border-color: #46604f; }
+.dpad:hover { background-color: #2b3b33; }
+.dpad:active { background-color: #3d6b3a; }
+.dpad.sel { border-color: #5cff3c; }
+.dpad.muted { opacity: 0.45; }
+.dpnum { font-size: 9dp; color: #8a969e; }
+.dpname { font-size: 11dp; color: #d9d9d9; white-space: nowrap; overflow: hidden; }
+.dpad.used .dpname { color: #b7dea7; }
 input.fxs { flex: 1 1 0; width: auto; height: 16dp; }
 input.fxs slidertrack { height: 6dp; margin-top: 5dp; background-color: #0b0e10; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }
 input.fxs sliderprogress { height: 4dp; margin-top: 6dp; margin-left: 1dp; background-color: #6f9a63; }

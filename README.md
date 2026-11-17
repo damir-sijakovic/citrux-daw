@@ -125,6 +125,27 @@ It is built with plain `make`, with no CMake.
   - **FX**: Mod (stereo chorus turning into a flanger: Depth, Color) and output Drive.
   - Presets in `presets/instrument/mono` (deep-sub, acid-line, reese, pluck-bass, funky-square,
     wobble, pwm-bass, slide-lead, distorted-bass, flanged-bass); ☰ menu: load / save / randomize / reset.
+* **Drum Synth** (Add instrument… > Drum Synth): a drum machine of 16 synthesized pads, built on
+  the DSP of [Geonkick](vendor/geonkick-main) (Iurie Nistor, GPL-3). Every pad is a Geonkick sound:
+  up to nine oscillators (sine / square / triangle / saw / noise / sample) in three layers, each
+  with amplitude, pitch, filter and distortion envelopes, plus a filter and distortion over the
+  whole sound; Geonkick's worker renders each sound once, a note plays it.
+  - **Pads**: 4×4, pad 1 bottom left (key 36 = C2) up to pad 16 (key 51); click a pad to select
+    it and hear it. A new Drum Synth starts with the AVL kit (kick, side stick, snare, clap,
+    hats, maracas, crash, tambourine, cowbell, toms).
+  - **Load kit…** a Geonkick kit (`.gkit`: its sounds on pads 1..16), **Load sound…** a Geonkick
+    sound (`.gkick`) onto the selected pad, **Clear** it. Or drag a kit / sound from the browser's
+    *Presets › drumkit* folder onto the Instrument window. The kits that come with Geonkick are
+    unpacked in `resources/presets/drumkit` (AVL-Drumkit, DSoS, DigitalSamba, GeonkickBells,
+    HaraldReveryKicks, TimeKit, UnfaTutorial, with SPKickPresetsVol1 and ToniLinkTechnoKicks
+    as single kick sounds; each folder's README has its author and license: CC0, CC-BY, CC-BY-SA).
+  - per pad: **Key**, **Level**, **Tune** (all its oscillators, ±24 st), **Length** (up to 4 s),
+    **Cutoff** (a low pass over the sound; at the top it is off and the sound's own filter plays),
+    **Drive** (more of the sound's distortion, or a tanh saturation), **Choke** group (a hit
+    silences the others in its group: open / closed hats), **Playback** (full length, stopped by
+    note off, or cut by its next hit), **Mute**.
+  - songs keep every pad's sound (the Geonkick preset text), so they do not need the kit files.
+    Geonkick's "tuned output" (a sound on every key) is off: each pad answers its own key.
 * **Sampler channels.** Any channel can play a WAV or FLAC file instead of a SoundFont preset. Load
   one from the *Samples* browser tab (`resources/samples`), or drop a `.wav` / `.flac` file on the
   window; it goes to the selected channel. (FLAC is decoded by our own reader, `src/audio/Flac.cpp`:
@@ -464,13 +485,15 @@ song / pattern mode) are kept in `~/.config/ds-daw2/session.ini`.
                             KeyboardView, MixerView, EffectsPanel, NvgView
     assets/ui/              main.rml, skale.rcss
     vendor/                 RmlUi (Core+Debugger+GLFW/GL3 backends), nanovgx2, TinySoundFont, stb, stb_hexwave,
-                            dexed-master (only source/msfa and source/engine are built)
+                            dexed-master (only source/msfa and source/engine are built),
+                            geonkick-main (trimmed to its DSP library, src/dsp: the Drum Synth)
 
 ## License
 
 DS-DAW 2 is free software under the GNU General Public License, version 3 ([LICENSE](LICENSE)),
 because it includes Dexed's GPL-3 engines. The libraries under `vendor/` keep their own licenses
 (all compatible with GPL-3): Dexed (GPL-3; its msfa engine Apache-2.0), QDelay (GPL-3; ported
-in `src/audio/GuitarDelay.cpp`, with ChowDSP's wow & flutter, GPL-3), RmlUi (MIT), nanovg
+in `src/audio/GuitarDelay.cpp`, with ChowDSP's wow & flutter, GPL-3), Geonkick (GPL-3; its DSP
+library is built as is for the Drum Synth), RmlUi (MIT), nanovg
 (zlib), TinySoundFont and stb / stb_hexwave (MIT / public domain). DX7 voice banks are not
 included: put your own `.syx` files in `resources/dx7/`.

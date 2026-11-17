@@ -32,6 +32,8 @@
 //   effects                                effect types and their parameters
 //   new [bpm]                              empty song, GM rack, no effects, mixer reset
 //   channel_add soundfont|sample|hexwave|fm|wavetable -> new channel in the next free slot
+//   drums <ch> [kit=name|path.gkit]        make the channel a Drum Synth (default kit AVL-Drumkit) or load a kit
+//   drum_pad <ch> <1-16> [sound=x.gkick] [clear] [key=36|C2] [level=] [tune=] [length=] [cutoff=] [drive=] [choke=] [playback=] [mute=]
 //   hexwave <ch> [param=value ...]         make the channel a HexWave synth and set its parameters
 //   wavetables                             wavetables (built-in, and file: .wav under resources/wavetables)
 //   wavetable <ch> [a=table] [b=table] [param=value ...]
@@ -321,6 +323,24 @@ Pattern& patternArg(const std::string& s)
 
 const char* kNames[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
 std::string noteName(int k) { return std::string(kNames[k % 12]) + std::to_string(k / 12 - 1); }
+// "C2", "F#2", "Db3" (C4 = 60) -> the key, -1 if not a note name
+int parseNoteName(const std::string& s)
+{
+    if (s.empty()) return -1;
+    static const int base[7] = {9, 11, 0, 2, 4, 5, 7}; // A B C D E F G
+    const char l = char(std::toupper(static_cast<unsigned char>(s[0])));
+    if (l < 'A' || l > 'G') return -1;
+    int k = base[l - 'A'];
+    size_t i = 1;
+    if (i < s.size() && s[i] == '#') { ++k; ++i; }
+    else if (i < s.size() && (s[i] == 'b' || s[i] == 'B') && i + 1 < s.size()) { --k; ++i; }
+    if (i >= s.size()) return -1;
+    char* end = nullptr;
+    const long oct = std::strtol(s.c_str() + i, &end, 10);
+    if (*end) return -1;
+    const long key = (oct + 1) * 12 + k;
+    return key >= 0 && key <= 127 ? int(key) : -1;
+}
 
 // a DX7 voice by "bank/name", "bank:number" or "name" (the first match); fails if there is none
 Dx7Voice findDx7Voice(const std::string& want)
@@ -377,6 +397,17 @@ std::string channelJson(int c)
         const auto& ps = SlicerParams::Params();
         for (size_t k = 0; k < ps.size(); ++k) o += std::string(k ? "," : "") + q(squash(ps[k].name)) + ":" + q(FormatParam(ps[k], eng.slicer[c].Get(int(k))));
         o += "}";
+    } else if (eng.IsDrumSynth(c)) {
+        const DrumKit& kit = eng.drum[c];
+        o += ",\"type\":\"drums\",\"kit\":" + q(kit.name) + ",\"pads\":[";
+        const auto& ps = DrumPadParams::Params();
+        for (int p = 0; p < DrumKit::kPads; ++p) {
+            const DrumPad& d = kit.pad[p];
+            o += std::string(p ? "," : "") + "{\"pad\":" + std::to_string(p + 1) + ",\"sound\":" + q(d.used ? d.name : std::string());
+            for (size_t k = 0; k < ps.size(); ++k) o += "," + q(squash(ps[k].name)) + ":" + q(FormatParam(ps[k], d.Get(int(k))));
+            o += "}";
+        }
+        o += "]";
     } else if (eng.IsMono(c)) {
         o += ",\"type\":\"mono\",\"params\":{";
         const auto& ps = MonoParams::Params();
@@ -716,18 +747,18 @@ std::string RemoteServer::handle(const std::string& line)
         if (cmd == "channel_replace") { // channel_replace <ch> soundfont|sample|hexwave|fm|wavetable|mono|slicer: patterns, mixer, effects stay
             const int c = channelArg(arg(t, 1, "channel"), false, false);
             const std::string kind = lower(arg(t, 2, "instrument kind"));
-            if (kind != "soundfont" && kind != "sample" && kind != "hexwave" && kind != "fm" && kind != "dexed" && kind != "wavetable" && kind != "mono" && kind != "slicer")
-                fail("channel_replace takes soundfont, sample, hexwave, fm, wavetable, mono or slicer");
-            ReplaceInstrument(c, kind == "sample" ? Instrument::Sample : kind == "hexwave" ? Instrument::HexWave : kind == "mono" ? Instrument::Mono
+            if (kind != "soundfont" && kind != "sample" && kind != "hexwave" && kind != "fm" && kind != "dexed" && kind != "wavetable" && kind != "mono" && kind != "slicer" && kind != "drums")
+                fail("channel_replace takes soundfont, sample, hexwave, fm, wavetable, mono, slicer or drums");
+            ReplaceInstrument(c, kind == "sample" ? Instrument::Sample : kind == "hexwave" ? Instrument::HexWave : kind == "mono" ? Instrument::Mono : kind == "drums" ? Instrument::Drums
                                  : kind == "slicer" ? Instrument::Slicer : kind == "wavetable" ? Instrument::Wavetable
                                  : kind == "fm" || kind == "dexed" ? Instrument::Dexed : Instrument::SoundFont);
             return "{\"ok\":true," + channelJson(c).substr(1) + "}";
         }
         if (cmd == "channel_add") { // channel_add soundfont|sample|hexwave -> the new channel
             const std::string kind = lower(arg(t, 1, "soundfont, sample or hexwave"));
-            if (kind != "soundfont" && kind != "sample" && kind != "hexwave" && kind != "fm" && kind != "wavetable" && kind != "dexed" && kind != "mono" && kind != "slicer" && kind != "clip")
-                fail("channel_add takes soundfont, sample, hexwave, fm (Dexed), wavetable, mono, slicer or clip (Audio Clip)");
-            const int c = AddInstrument(kind == "sample" ? Instrument::Sample : kind == "hexwave" ? Instrument::HexWave : kind == "mono" ? Instrument::Mono : kind == "slicer" ? Instrument::Slicer : kind == "clip" ? Instrument::PlaylistSample
+            if (kind != "soundfont" && kind != "sample" && kind != "hexwave" && kind != "fm" && kind != "wavetable" && kind != "dexed" && kind != "mono" && kind != "slicer" && kind != "clip" && kind != "drums")
+                fail("channel_add takes soundfont, sample, hexwave, fm (Dexed), wavetable, mono, slicer, clip (Audio Clip) or drums (Drum Synth)");
+            const int c = AddInstrument(kind == "sample" ? Instrument::Sample : kind == "hexwave" ? Instrument::HexWave : kind == "mono" ? Instrument::Mono : kind == "drums" ? Instrument::Drums : kind == "slicer" ? Instrument::Slicer : kind == "clip" ? Instrument::PlaylistSample
                                         : kind == "wavetable" ? Instrument::Wavetable : kind == "dexed" || kind == "fm" ? Instrument::Dexed
                                         : Instrument::SoundFont);
             if (c < 0) fail("all " + std::to_string(kChannels) + " channels are in use");
@@ -918,6 +949,62 @@ std::string RemoteServer::handle(const std::string& line)
             const int n = DumpSlices(c);
             if (!n) fail("the Slicer has no loop");
             return "{\"ok\":true,\"notes\":" + std::to_string(n) + ",\"pattern\":" + std::to_string(st.currentPattern) + "}";
+        }
+        if (cmd == "drums") { // drums <ch> [kit=<.gkit path or kit name>]: a Drum Synth channel (the default kit), or another kit
+            const int c = channelArg(arg(t, 1, "channel"), false);
+            const auto opts = options(t, 2);
+            if (!eng.IsDrumSynth(c)) ReplaceInstrument(c, Instrument::Drums);
+            if (auto k = opts.find("kit"); k != opts.end()) {
+                std::string path = k->second;
+                if (!std::filesystem::is_regular_file(path)) path = DrumKitDir() + "/" + k->second + "/" + k->second + ".gkit";
+                std::string err;
+                if (!LoadDrumKit(c, path, err)) fail(err);
+            }
+            st.touch();
+            return "{\"ok\":true," + channelJson(c).substr(1) + "}";
+        }
+        if (cmd == "drum_pad") { // drum_pad <ch> <pad 1-16> [sound=<.gkick path>] [clear] [key=36|C2] [level=dB] [tune=st] [length=ms] [cutoff=Hz] [drive=%] [choke=0-4] [playback=...] [mute=on|off]
+            const int c = channelArg(arg(t, 1, "channel"), false);
+            if (!eng.IsDrumSynth(c)) fail("channel " + std::to_string(c + 1) + " is not a Drum Synth (drums <ch> makes one)");
+            const int pad = toInt(arg(t, 2, "pad 1-16"), "pad") - 1;
+            if (pad < 0 || pad >= DrumKit::kPads) fail("pad must be 1..16");
+            DrumKit& kit = eng.drum[c];
+            for (size_t w = 3; w < t.size(); ++w)
+                if (lower(t[w]) == "clear") { kit.pad[pad].used = false; kit.pad[pad].name.clear(); kit.pad[pad].json.clear(); }
+            const auto opts = options(t, 3);
+            if (auto s = opts.find("sound"); s != opts.end()) {
+                std::string err;
+                if (!LoadDrumSound(c, pad, s->second, err)) fail(err);
+            }
+            const auto& ps = DrumPadParams::Params();
+            for (const auto& [key, val] : opts) {
+                if (key == "sound" || key == "clear") continue;
+                int idx = -1;
+                for (size_t k = 0; k < ps.size(); ++k)
+                    if (squash(ps[k].name) == key) idx = int(k);
+                if (idx < 0) {
+                    std::string names;
+                    for (const auto& p : ps) names += std::string(names.empty() ? "" : ", ") + squash(p.name);
+                    fail("a pad has no setting '" + key + "' (has: sound, clear, " + names + ")");
+                }
+                const ParamInfo& p = ps[size_t(idx)];
+                float v = -1;
+                if (idx == DrumPadParams::kKey) {
+                    v = float(std::isdigit(static_cast<unsigned char>(val[0])) ? toInt(val, "key") : parseNoteName(val));
+                    if (v < 0) fail("key must be 0..127 or a note name like C2 / F#2");
+                } else if (p.kind == ParamInfo::Kind::Choice) {
+                    for (size_t k = 0; k < p.choices.size(); ++k)
+                        if (squash(p.choices[k]).rfind(squash(val), 0) == 0) { v = float(k); break; }
+                    if (v < 0) v = float(toInt(val, p.name));
+                } else if (p.kind == ParamInfo::Kind::Toggle) v = toBool(val) ? 1.f : 0.f;
+                else v = float(toNum(val, p.name));
+                if (v < p.min || v > p.max) fail(std::string(p.name) + " must be " + num(p.min) + ".." + num(p.max));
+                kit.pad[pad].Set(idx, v);
+            }
+            kit.selected = pad;
+            eng.ApplyDrumPad(c, pad);
+            st.touch();
+            return "{\"ok\":true," + channelJson(c).substr(1) + "}";
         }
         if (cmd == "mono") { // mono <ch> [param=value ...]: the Mono bass synth
             const int c = channelArg(arg(t, 1, "channel"), false);

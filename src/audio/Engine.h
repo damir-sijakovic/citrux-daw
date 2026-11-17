@@ -11,6 +11,7 @@
 #include "audio/Effects.h"
 #include "audio/HexSynth.h"
 #include "audio/MonoSynth.h"
+#include "audio/DrumSynth.h"
 #include "audio/Slicer.h"
 #include "audio/WtSynth.h"
 #include "audio/DexedSynth.h"
@@ -147,6 +148,12 @@ public:
     void SetMonoSynth(int ch);
     bool IsMono(int ch) const { return ch >= 0 && ch < kChannels && monoMode_[ch].load(std::memory_order_relaxed); }
     MonoParams mono[kChannels];
+    // Drum Synth channel (Geonkick DSP): the pads in drum[ch]; after changing a pad, ApplyDrumPad
+    void SetDrumSynth(int ch);  // creates its DSP on first use
+    bool IsDrumSynth(int ch) const { return ch >= 0 && ch < kChannels && drumMode_[ch].load(std::memory_order_relaxed); }
+    void ApplyDrumPad(int ch, int pad); // UI thread: the pad's sound and settings to the DSP (it re-renders)
+    void ApplyDrumKit(int ch);          // all 16 pads
+    DrumKit drum[kChannels];
     // any of the built-in synths (HexWave, wavetable, FM, Mono): not a SoundFont / sample channel
     // Slicer channel (settings in slicer[ch], the sliced loop via SetSlices); like the synths,
     // presets and samples switch it off.
@@ -155,7 +162,7 @@ public:
     SlicerParams slicer[kChannels];
     void SetSlices(int ch, std::shared_ptr<const SliceSet> set); // UI thread; the audio side gets it under the lock
     std::shared_ptr<const SliceSet> Slices(int ch) const { return ch >= 0 && ch < kChannels ? uiSlices_[ch] : nullptr; }
-    bool IsSynth(int ch) const { return IsHexSynth(ch) || IsWavetable(ch) || IsDexed(ch) || IsMono(ch) || IsSlicer(ch); }
+    bool IsSynth(int ch) const { return IsHexSynth(ch) || IsWavetable(ch) || IsDexed(ch) || IsMono(ch) || IsSlicer(ch) || IsDrumSynth(ch); }
     // Wavetable synth channel (settings in wt[ch]); the tables are loaded by the caller (WavetableGet).
     void SetWavetableSynth(int ch);
     void SetWavetable(int ch, int osc, std::shared_ptr<const Wavetable> t); // osc 0 = A, 1 = B
@@ -278,6 +285,8 @@ private:
     HexSynth hexSynths_[kChannels];                             // audio side, guarded by synthMutex_
     std::atomic<bool> monoMode_[kChannels] = {};                // Mono synth channel
     MonoSynth monoSynths_[kChannels];                           // audio side, guarded by synthMutex_
+    std::atomic<bool> drumMode_[kChannels] = {};                // Drum Synth channel
+    std::unique_ptr<DrumSynth> drumSynths_[kChannels];          // made on first use; audio side, guarded by synthMutex_
     std::atomic<bool> slicerMode_[kChannels] = {};              // Slicer channel
     SlicerSynth slicerSynths_[kChannels];                       // audio side, guarded by synthMutex_
     std::shared_ptr<const SliceSet> uiSlices_[kChannels];       // UI side copy

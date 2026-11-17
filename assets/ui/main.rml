@@ -173,6 +173,7 @@
 				<div class="mitem" act="rackrep:wavetable">Wavetable</div>
 				<div class="mitem" act="rackrep:fm">FM (Dexed)</div>
 				<div class="mitem" act="rackrep:mono">Mono (bass synth)</div>
+				<div class="mitem" act="rackrep:drums">Drum Synth</div>
 				<div class="mitem" act="rackrep:slicer">Slicer (beat slicer)</div>
 				<div class="mitem" act="rackrep:clip">Audio Clip</div>
 			</div>
@@ -185,6 +186,7 @@
 						<option value="hexwave">HexWave</option>
 						<option value="wavetable">Wavetable</option>
 						<option value="mono">Mono (bass synth)</option>
+						<option value="drums">Drum Synth</option>
 						<option value="slicer">Slicer (beat slicer)</option>
 						<option value="clip">Audio Clip</option>
 						<option value="fm">FM (Dexed)</option>
@@ -315,6 +317,12 @@
 					<div class="irow2"><div class="btn" id="slc-rev" act="slc:rev" title="Play the selected slice backwards">Reverse slice</div><div class="grow"/>
 						<div class="btn" act="slc:dump" title="Write the slices into the channel's pattern at their places in the loop">Dump to piano roll</div></div>
 					<div id="slicer-params"></div>
+				</div>
+				<div id="inst-drum" class="instbody hexbody">
+					<div class="irow2"><span class="label">Kit</span><div class="screen ival" id="drum-kit">-</div><div class="btn" act="drum:loadkit" title="Load a Geonkick kit (.gkit): its sounds on pads 1..16">Load kit...</div></div>
+					<div id="drum-pads" class="dpads"></div>
+					<div class="irow2"><span class="label">Pad</span><div class="screen ival" id="drum-pad">-</div><div class="btn" act="drum:loadsound" title="Load a Geonkick sound (.gkick) onto the selected pad">Load sound...</div><div class="btn" act="drum:clear" title="Empty the selected pad">Clear</div></div>
+					<div id="drum-params"></div>
 				</div>
 				<div id="inst-mono" class="instbody hexbody">
 					<div class="fmhead">Oscillator</div>
