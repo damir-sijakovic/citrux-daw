@@ -370,13 +370,15 @@ TOOLS = [
          "transients, slice 1 on key 60 (C4), slice 2 on 61...; slicer_dump=true writes the slices into the channel's "
          "pattern (the loop plays back; rearrange the notes for new grooves); slicer_params: sliceby transients|1/4grid|"
          "1/8grid|1/16grid, sensitivity %, beats 1..64, pitch st, fittotempo, attack / decay ms, declick, playtoend, gate, volume dB. "
-         "Or the Drum Synth (drums=true, or \"reset\" for the default kit again): 16 synthesized drum pads (no samples), "
-         "by default a General MIDI kit: kick 36, side stick 37, snare 38, clap 39, closed / pedal / open hat 42 / 44 / 46, "
-         "electric snare 40, toms 45 / 47 / 50, crash 49, ride 51, cowbell 56, maracas 70, claves 75 (pads 1-16 in that order); "
-         "drum_pads = {\"<pad 1-16>\": {model: kick|snare|clap|closed hat|open hat|cymbal|tom|rim|cowbell|shaker|clave|zap, "
-         "key: a GM drum key 35-81 or none (or its GM name, e.g. \"open hi-hat\"), level dB, pan -100..100, tune st, decay ms, "
-         "tone % (kick: pitch drop depth; hats / snare noise: brightness), snap % (kick: click; snare: noise vs tone; clap: sharper), "
-         "drive %, velocity % (how much velocity changes level / brightness), choke 0-4}}; daw_state lists the pads. "
+         "Or the Drum Synth (drums=true, or \"reset\" for the default kit again): 48 synthesized drum pads (no samples); "
+         "the default kit plays every General MIDI drum (keys 35-81), so write drum patterns with GM keys "
+         "(36 kick, 38 snare, 42 closed hat, 46 open hat, 49 crash, toms 41-50, 60-64 bongos / congas, 65-66 timbales, "
+         "67-68 agogo, 69 cabasa, 70 maracas, 71-72 whistles, 73-74 guiro, 75 claves, 76-77 wood blocks, 78-79 cuica, 80-81 triangle). "
+         "drum_pads = {\"<pad 1-48>\": {model: kick|snare|clap|closed hat|open hat|cymbal|tom|rim|cowbell|shaker|clave|zap|"
+         "conga|timbale|bell|tambourine|whistle|guiro|wood block|cuica|vibraslap, key: a GM drum key 35-81 or none (or its GM name), "
+         "level dB, pan -100..100, tune st, decay ms, tone %, snap % (their meaning depends on the model: pitch drop, brightness, "
+         "click, noise, slap, trill, scrape speed), drive %, velocity %, choke 0-8}}; daw_state lists the pads (pad 1 = key 36 "
+         "kick, ..., pads 17-47 the rest of GM). "
          "Or the Mono bass synth (mono=true, mono_params): pitch st, wave % (saw -> pulse), width %, lfotopitch / lfotowave / "
          "lfotowidth %, osclfospeed Free|1/32|1/16|1/8 T|1/8|1/4 T|1/4|1/2|1 bar|2 bars|4 bars, osclforate Hz, subosc %, legato, "
          "portatime ms, gain dB, ampvelocity %, attack / decay / release ms, sustain %, cutoff Hz, resonance %, filterdrive %, "
@@ -502,7 +504,7 @@ Times: beats (quarter notes), 4 beats = 1 bar, pattern note starts are relative 
 Besides SoundFont presets a channel can be a WAV sampler, the HexWave synth, FM (Dexed), an exact
 Yamaha DX7 playing DX7 voices (daw_set_instrument fm=true, fm_voice), a wavetable synth
 (daw_set_instrument wavetable=true, wavetable_params), the Mono bass synth (mono=true, mono_params), or the
-Drum Synth (drums=true, drum_pads): 16 synthesized drum pads on General MIDI drum keys.
+Drum Synth (drums=true, drum_pads): synthesized drums on every General MIDI drum key (35-81).
 Channel 10 is GM drums (bank 128): 36 kick, 38 snare, 37 side stick, 39 clap, 42 closed hat, 44 pedal hat,
 46 open hat, 41/43/45/47/48/50 toms, 49 crash, 51 ride, 54 tambourine, 56 cowbell.
 The rack shows only the channels in use; a new song has none. Any channel 1-32 you

@@ -125,15 +125,15 @@ It is built with plain `make`, with no CMake.
   - **FX**: Mod (stereo chorus turning into a flanger: Depth, Color) and output Drive.
   - Presets in `presets/instrument/mono` (deep-sub, acid-line, reese, pluck-bass, funky-square,
     wobble, pwm-bass, slide-lead, distorted-bass, flanged-bass); ☰ menu: load / save / randomize / reset.
-* **Drum Synth** (Add instrument… > Drum Synth): a drum machine of 16 synthesized pads, our own
-  engine (no samples). Every hit is synthesized live, analog drum-machine style, so harder hits
+* **Drum Synth** (Add instrument… > Drum Synth): a drum machine of 48 synthesized pads, our own
+  engine (no samples); the default kit plays every General MIDI drum sound (keys 35-81). Every hit is synthesized live, analog drum-machine style, so harder hits
   are louder, brighter and snappier (by the pad's Velocity) and each hit differs a little.
-  - **Pads**: 4×4, pad 1 bottom left; click a pad to select it and hear it; pads light up when
-    they play; the piano roll shows the pad names on their keys and notes.
+  - **Pad**: pick a pad in the list (number, name, key, model); **Play** hears it; the piano roll
+    shows the pad names on their keys and notes.
   - per pad: **Model**, **Key** (a General MIDI drum key 35-81, shown with its GM name, or None;
     two pads on one key play together), **Level**, **Pan**, **Tune**, **Decay**, **Tone**, **Snap**,
     **Drive**, **Velocity**, **Choke** group (a hit fades the others of its group: open / closed
-    hats). Changing the Model sets its usual Decay. Double-click a name: its default; right-click
+    hats, mute / open congas, whistles, guiros, cuicas, triangles; 8 groups). Changing the Model sets its usual Decay. Double-click a name: its default; right-click
     it: an automation lane for that pad (all but Model, Key and Choke).
   - models (Tone / Snap mean what fits each):
     - **Kick**: a sine with a fast pitch drop (Tone: how far) and a click (Snap)
@@ -146,10 +146,19 @@ It is built with plain `make`, with no CMake.
     - **Cowbell**: two squares (540 / 800 Hz) through a band pass
     - **Shaker**: high-passed noise with a soft attack (Snap: a shorter attack)
     - **Clave**: a short bright tone; **Zap**: a sine falling fast from high
-  - a new Drum Synth starts with a General MIDI kit: kick 36, side stick 37, snare 38, clap 39,
-    closed / pedal / open hat 42 / 44 / 46 (one choke group), electric snare 40, toms 45 / 47 / 50,
-    crash 49, ride 51, cowbell 56, maracas 70, claves 75, so GM drum MIDI files play right.
-  - ☰ menu: load / save kits (`presets/instrument/drums`), randomize (the same kit, other
+    - **Conga** (bongos too): a sine with a quick pitch drop and a slap (Snap); muted = a short Decay
+    - **Timbale**: a ringing metal shell (three tones, Tone = how much ring) and a rim click
+    - **Bell** (agogo, ride bell, triangle): four inharmonic partials, the higher ones shorter (Tone: brighter)
+    - **Tambourine**: high jingles in short shakes; **Whistle**: a held tone with trill (Snap) and breath (Tone)
+    - **Guiro**: a scrape of clicks (Snap: faster) rising and falling over Decay; **Wood block**: two resonant modes
+    - **Cuica**: a pitch rising and falling (Snap: how far) with a nasal harmonic; **Vibraslap**: a slowing rattle
+  - a new Drum Synth starts with every General MIDI drum: pads 1-16 the common ones (kick 36, side
+    stick 37, snare 38, clap 39, closed / pedal / open hat 42 / 44 / 46, electric snare 40, toms 45 /
+    47 / 50, crash 49, ride 51, cowbell 56, maracas 70, claves 75), pads 17-47 the rest (bass drum
+    35, floor toms, china, ride bell, tambourine, splash, crash 2, vibraslap, ride 2, bongos, congas,
+    timbales, agogos, cabasa, whistles, guiros, wood blocks, cuicas, triangles), pad 48 a spare zap;
+    so GM drum MIDI files play right.
+  - ☰ menu: load / save kits (`presets/instrument/drumsynth`), randomize (the same kit, other
     sounds), reset (the GM kit).
 * **Sampler channels.** Any channel can play a WAV or FLAC file instead of a SoundFont preset. Load
   one from the *Samples* browser tab (`resources/samples`), or drop a `.wav` / `.flac` file on the

@@ -238,6 +238,7 @@ select selectbox option:hover, select selectbox option:checked { background-colo
 #sf-name { width: 150dp; font-size: 12dp; overflow: hidden; white-space: nowrap; cursor: pointer; }
 #ch-num, #oct, #vel { width: 34dp; text-align: right; padding: 0 5dp; }
 #ch-preset { width: 160dp; font-size: 12dp; overflow: hidden; white-space: nowrap; }
+#ch-preset:hover { color: #ffffff; }
 .tstat { height: 22dp; padding: 0 6dp; line-height: 20dp; font-family: "JetBrains Mono"; font-weight: normal; font-size: 11dp; color: #9ba4ae; white-space: nowrap; }
 #topbar .grow { flex: 1; }
 #topbar select { width: 70dp; }

@@ -703,6 +703,7 @@ void WindowManager::ProcessEvent(Rml::Event& e)
         }
         else if (verb == "win") ToggleWindow(arg);
         else if (verb == "close") ShowWindow(arg, false);
+        else if (verb == "show") ShowWindow(arg, true); // open, or bring to the front (never closes)
         else if (verb == "play") TogglePlay();
         else if (verb == "stop") Stop();
         else if (verb == "rec") ToggleRecord();

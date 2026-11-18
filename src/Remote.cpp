@@ -32,8 +32,8 @@
 //   effects                                effect types and their parameters
 //   new [bpm]                              empty song, GM rack, no effects, mixer reset
 //   channel_add soundfont|sample|hexwave|fm|wavetable -> new channel in the next free slot
-//   drums <ch> [reset]                     make the channel a Drum Synth (the default kit, GM keys)
-//   drum_pad <ch> <1-16> [model=] [key=36|none|clap] [level=] [pan=] [tune=] [decay=] [tone=] [snap=] [drive=] [velocity=] [choke=]
+//   drums <ch> [reset]                     make the channel a Drum Synth (the default kit: every GM drum, pads 1-47)
+//   drum_pad <ch> <1-48> [model=] [key=36|none|clap] [level=] [pan=] [tune=] [decay=] [tone=] [snap=] [drive=] [velocity=] [choke=]
 //   hexwave <ch> [param=value ...]         make the channel a HexWave synth and set its parameters
 //   wavetables                             wavetables (built-in, and file: .wav under resources/wavetables)
 //   wavetable <ch> [a=table] [b=table] [param=value ...]
@@ -939,11 +939,11 @@ std::string RemoteServer::handle(const std::string& line)
             st.touch();
             return "{\"ok\":true," + channelJson(c).substr(1) + "}";
         }
-        if (cmd == "drum_pad") { // drum_pad <ch> <pad 1-16> [model=kick] [key=36|none|closed hi hat] [level=dB] [pan=] [tune=st] [decay=ms] [tone=%] [snap=%] [drive=%] [velocity=%] [choke=0-4]
+        if (cmd == "drum_pad") { // drum_pad <ch> <pad 1-48> [model=kick] [key=36|none|closed hi hat] [level=dB] [pan=] [tune=st] [decay=ms] [tone=%] [snap=%] [drive=%] [velocity=%] [choke=0-4]
             const int c = channelArg(arg(t, 1, "channel"), false);
             if (!eng.IsDrumSynth(c)) fail("channel " + std::to_string(c + 1) + " is not a Drum Synth (drums <ch> makes one)");
-            const int pad = toInt(arg(t, 2, "pad 1-16"), "pad") - 1;
-            if (pad < 0 || pad >= DrumKit::kPads) fail("pad must be 1..16");
+            const int pad = toInt(arg(t, 2, "pad number"), "pad") - 1;
+            if (pad < 0 || pad >= DrumKit::kPads) fail("pad must be 1.." + std::to_string(DrumKit::kPads));
             DrumKit& kit = eng.drum[c];
             const auto& ps = DrumPadParams::Params();
             const auto opts = options(t, 3);

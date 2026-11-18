@@ -357,6 +357,9 @@ static void setInstrument(int ch, Instrument kind)
     else if (kind == Instrument::HexWave) { eng.hex[ch].Reset(); eng.SetHexSynth(ch); }
     else if (kind == Instrument::Mono) { eng.mono[ch].Reset(); eng.SetMonoSynth(ch); }
     else if (kind == Instrument::Drums) { eng.drum[ch].Reset(); eng.SetDrumSynth(ch); } // the default kit (GM keys)
+    else if (kind == Instrument::Slicer) { eng.slicer[ch].Reset(); eng.SetSlicer(ch); eng.SetSlices(ch, nullptr); }
+    else if (kind == Instrument::Wavetable) { eng.wt[ch].Reset(); MakeWavetableSynth(ch); }
+    else if (kind == Instrument::Dexed) { eng.dexed[ch].Reset(); eng.SetDexed(ch); }
     else { eng.ClearSample(ch); AssignPreset(ch, ch == kDrumChannel ? 128 : 0, 0); } // piano (drums on 10); the Instrument window picks another
     ++State().sfRevision;
 }
@@ -672,6 +675,8 @@ void applyInstrument(const Values& v, int c, const std::string& n)
         int k = 0;
         for (std::string x; std::getline(ps, x, ',') && k < DrumKit::kPads * DrumPadParams::kCount; ++k)
             kit.Set(k / DrumPadParams::kCount, k % DrumPadParams::kCount, float(std::atof(x.c_str())));
+        for (int p = (k + DrumPadParams::kCount - 1) / DrumPadParams::kCount; p < DrumKit::kPads; ++p)
+            kit.Set(p, DrumPadParams::kKey, 0); // a song from before there were so many pads: those pads stay silent
         eng.SetDrumSynth(c);
     }
     if (auto mv = v.find("mono" + n); mv != v.end()) { // monoN=parameters (after the program line)

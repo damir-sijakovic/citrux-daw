@@ -52,7 +52,7 @@ void BrowserPanel::Attach(Rml::ElementDocument* doc)
     doc->AddEventListener(Rml::EventId::Mousemove, this); // dragging a preset out of the browser
     doc->AddEventListener(Rml::EventId::Mouseup, this);
     std::error_code ec;
-    for (const char* d : {"instrument/hexwave", "instrument/fm", "instrument/wavetable", "instrument/mono", "effect", "midi", "block"})
+    for (const char* d : {"instrument/hexwave", "instrument/fm", "instrument/wavetable", "instrument/mono", "instrument/drumsynth", "effect", "midi", "block"})
         fs::create_directories(fs::path(PresetRoot()) / d, ec);
     for (const char* d : {"instrument", "effect", "midi", "block"}) openPresetDirs_.insert(d);
     RescanFiles();

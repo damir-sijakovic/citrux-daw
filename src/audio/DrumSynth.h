@@ -1,8 +1,10 @@
 #pragma once
-// Drum Synth: a drum machine of 16 synthesized pads (our own engine, no samples). Each pad has a
-// Model (kick, snare, clap, hats, cymbals, toms, rim, cowbell, shaker, clave, zap) made by
-// analog-style synthesis, played live on every hit: sine bodies with pitch sweeps, filtered noise,
-// six detuned square oscillators for metal. Velocity changes the level, brightness and punch;
+// Drum Synth: a drum machine of 48 synthesized pads (our own engine, no samples): the default kit
+// has every General MIDI drum sound (keys 35-81). Each pad has a Model (kick, snare, clap, hats,
+// cymbal, tom, rim, cowbell, shaker, clave, zap, conga, timbale, bell, tambourine, whistle, guiro,
+// wood block, cuica, vibraslap) made by analog-style synthesis, played live on every hit: sine
+// bodies with pitch sweeps, filtered noise, six detuned square oscillators for metal, inharmonic
+// partials for bells, click trains for scrapes and rattles. Velocity changes the level, brightness and punch;
 // each hit varies a little (a few cents, the noise), as real synth drums do.
 //   per pad: Model, Key (a General MIDI drum key, or None), Level, Pan, Tune, Decay, Tone
 //   (brightness / pitch sweep, per model), Snap (click / noise / attack, per model), Drive,
@@ -15,7 +17,9 @@
 
 namespace daw {
 
-enum DrumModel { kKick, kSnare, kClap, kClosedHat, kOpenHat, kCymbal, kTom, kRim, kCowbell, kShaker, kClave, kZap, kDrumModels };
+// (new models go at the end: songs and kits store the number)
+enum DrumModel { kKick, kSnare, kClap, kClosedHat, kOpenHat, kCymbal, kTom, kRim, kCowbell, kShaker, kClave, kZap,
+                 kConga, kTimbale, kBell, kTambourine, kWhistle, kGuiro, kWoodBlock, kCuica, kVibraslap, kDrumModels };
 
 struct DrumPadParams {
     enum { kModel, kKey, kLevel, kPan, kTune, kDecay, kTone, kSnap, kDrive, kVelocity, kChoke, kCount };
@@ -29,13 +33,13 @@ struct DrumPadParams {
     static bool Automatable(int flatIndex); // not Model, Key or Choke (they change what the pad is)
 };
 
-// The 16 pads of one channel: written by the UI (and automation), read by the audio thread.
+// The pads of one channel: written by the UI (and automation), read by the audio thread.
 struct DrumKit {
-    static constexpr int kPads = 16;
+    static constexpr int kPads = 48;
     DrumKit() { Reset(); }
     float Get(int pad, int i) const { return p_[pad][i].load(std::memory_order_relaxed); }
     void Set(int pad, int i, float v); // clamped
-    void Reset();                      // the default kit (GM keys)
+    void Reset();                      // the default kit: every GM drum sound (pads 1-16 the common ones)
     std::string PadName(int pad) const; // the GM sound of its key, else the model
     int selected = 0;                   // UI
 

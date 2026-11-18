@@ -238,7 +238,9 @@ std::vector<std::pair<std::string, std::string>> AutoTargetsFor(int chain)
                 if (!automatable(ps[p])) continue;
                 if (i->kind == SeqLane::Slicer && (p == SlicerParams::kSliceMode || p == SlicerParams::kSensitivity || p == SlicerParams::kBeats)) continue; // re-slicing
                 if (i->kind == SeqLane::Fm && p == DexedParams::kEngine) continue;
-                if (i->kind == SeqLane::Drums && !DrumPadParams::Automatable(int(p))) continue;
+                if (i->kind == SeqLane::Drums && (!DrumPadParams::Automatable(int(p)) // pads that play (a key)
+                                                  || DrumPadParams::KeyOf(eng.drum[chain].Get(int(p) / DrumPadParams::kCount, DrumPadParams::kKey)) < 0))
+                    continue;
                 out.push_back({std::string(tok) + ":" + ct + ":" + std::to_string(p), std::string(i->name) + " · " + ps[p].name});
             }
         }

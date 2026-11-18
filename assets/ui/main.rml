@@ -22,7 +22,7 @@
 	<span class="tlabel">CH</span>
 	<div class="screen tdisp" id="ch-num">01</div>
 	<div class="arrows"><div class="abtn" act="ch:-">▲</div><div class="abtn" act="ch:+">▼</div></div>
-	<div class="screen tdisp" id="ch-preset">-</div>
+	<div class="screen tdisp" id="ch-preset" act="show:instrument" title="The selected channel's instrument: click to open it (or bring it to the front)">-</div>
 	<div class="tsep"/>
 	<div class="led" id="midi-led" title="MIDI input"/>
 	<span class="tlabel">MIDI</span>
