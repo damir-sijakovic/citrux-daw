@@ -28,6 +28,7 @@
 #include "ui/EffectsPanel.h"
 #include "ui/InstrumentPanel.h"
 #include "ui/QuantizePanel.h"
+#include "ui/SettingsPanel.h"
 #include "ui/SampleView.h"
 #include "ui/SlicerView.h"
 #include "ui/CurveGateView.h"
@@ -110,6 +111,7 @@ struct App {
     daw::EffectsPanel effects;
     daw::InstrumentPanel instrument;
     daw::QuantizePanel quantize;
+    daw::SettingsPanel settings;
     daw::AutomationPanel automation;
     int glfwMods = 0;
     std::map<int, std::pair<int, int>> heldKeys; // glfw key -> (channel, note)
@@ -343,7 +345,8 @@ int main(int argc, char** argv)
     Rml::Factory::RegisterElementInstancer("wavetableview", &wavetableInstancer);
 
     app.context = Rml::CreateContext("main", Rml::Vector2i(fbW, fbH));
-    app.context->SetDensityIndependentPixelRatio(dpr);
+    st.screenScale = dpr;
+    app.context->SetDensityIndependentPixelRatio(dpr * st.uiScale); // Settings: Interface scale
     Rml::Debugger::Initialise(app.context);
 
     NVGcontext* vg = nvgCreateGL3(NVG_ANTIALIAS | NVG_STENCIL_STROKES);
@@ -360,6 +363,7 @@ int main(int argc, char** argv)
     app.effects.Attach(doc);
     app.instrument.Attach(doc);
     app.quantize.Attach(doc);
+    app.settings.Attach(doc);
     app.automation.Attach(doc);
     daw::Dialog().Attach(doc);
     setupCallbacks(app.window);
@@ -409,6 +413,7 @@ int main(int argc, char** argv)
         app.effects.Update();
         app.instrument.Update();
         app.quantize.Update();
+        app.settings.Update();
         app.automation.Update();
         app.browser.Update();
         app.context->Update();

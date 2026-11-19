@@ -72,7 +72,7 @@ void WindowManager::Attach(Rml::ElementDocument* doc)
         doc->AddEventListener(id, this);
 
     const struct { const char* id; float minW, minH; } defs[] = {
-        {"playlist", 420, 200}, {"pianoroll", 520, 240}, {"channels", 400, 220}, {"keyboard", 420, 140}, {"mixer", 480, 300}, {"effects", 560, 220}, {"instrument", 460, 300}, {"quantize", 300, 260}, {"automation", 520, 200}};
+        {"playlist", 420, 200}, {"pianoroll", 520, 240}, {"channels", 400, 220}, {"keyboard", 420, 140}, {"mixer", 480, 300}, {"effects", 560, 220}, {"instrument", 460, 300}, {"quantize", 300, 260}, {"automation", 520, 200}, {"settings", 380, 320}};
     for (const auto& d : defs) {
         Win w;
         w.el = doc->GetElementById(std::string("win-") + d.id);
@@ -117,7 +117,8 @@ void WindowManager::ShowWindow(const std::string& id, bool show)
         const struct { const char* id; float x, y, w, h; } P[] = {
             {"playlist", .01f, .01f, .60f, .45f}, {"channels", .62f, .01f, .37f, .45f}, {"pianoroll", .01f, .47f, .98f, .52f},
             {"mixer", .12f, .08f, .80f, .62f}, {"keyboard", .01f, .70f, .98f, .29f},
-            {"effects", .20f, .12f, .60f, .45f}, {"instrument", .30f, .08f, .45f, .60f}, {"quantize", .60f, .06f, .28f, .62f}, {"automation", .02f, .55f, .96f, .40f}};
+            {"effects", .20f, .12f, .60f, .45f}, {"instrument", .30f, .08f, .45f, .60f}, {"quantize", .60f, .06f, .28f, .62f}, {"automation", .02f, .55f, .96f, .40f},
+            {"settings", .32f, .08f, .36f, .72f}};
         for (const auto& p : P)
             if (id == p.id) {
                 w.w = std::min(std::max(w.minW, p.w * W), W); w.h = std::min(std::max(w.minH, p.h * H), H);
@@ -626,6 +627,7 @@ void WindowManager::AskQuit()
     AppState& st = State();
     if (Dialog().IsOpen()) return;
     if (!Unsaved()) {
+        if (!st.confirmExit) { st.quit = true; return; } // Settings: Ask before exit off
         Dialog().Ask("Close DS-DAW 2", "Do you want to close DS-DAW 2?",
                      {{"Close", [] { State().quit = true; }, DialogButton::Normal, true}, {"Cancel", nullptr, DialogButton::Cancel}});
         return;
@@ -673,6 +675,8 @@ void WindowManager::ProcessEvent(Rml::Event& e)
         for (const char* id : {"prmenu", "mxmenu", "automenu"}) // the windows' menus: the button toggles, any other click closes
             if (Rml::Element* m = doc_->GetElementById(id)) m->SetClass("open", verb == id && !m->IsClassSet("open"));
         if (verb == "songopen") OpenSongDialog();
+        else if (verb == "settings") ShowWindow("settings", true);
+        else if (verb == "quit") AskQuit(); // as the window's close button: asks to save first
         else if (verb == "songsave") SaveSong();
         else if (verb == "songsaveas") SaveSongDialog();
         if (verb == "menu") {

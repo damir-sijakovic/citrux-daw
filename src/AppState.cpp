@@ -468,6 +468,7 @@ void NewSong(bool quiet)
     eng.Stop();
     eng.AllNotesOff();
     st.song.clear();
+    st.song.bpm = st.newSongBpm; // Settings: the tempo a new song starts with
     st.currentPattern = st.song.patterns[0].id;
     st.songMode = true;
     for (int c = 0; c < kChannels; ++c) {
@@ -942,6 +943,13 @@ void LoadSession()
     auto& v = values();
     AppState& st = State();
     auto geti = [&](const std::string& k, int def) { auto it = v.find(k); return it == v.end() ? def : std::atoi(it->second.c_str()); };
+    auto gets = [&](const std::string& k, const std::string& def) { auto it = v.find(k); return it == v.end() || it->second.empty() ? def : it->second; };
+    // settings first: the audio device starts after this, a new song takes the tempo
+    st.confirmExit = geti("confirm_exit", 1) != 0;
+    st.newSongBpm = std::clamp(geti("new_song_bpm", 120), 20, 300);
+    st.uiScale = std::clamp(geti("ui_scale", 100), 50, 250) / 100.f;
+    Audio().SetDeviceOptions(gets("audio_device", "default"), std::clamp(geti("audio_buffer_ms", 20), 2, 500));
+    Audio().SetMetronomeVolume(std::clamp(geti("metronome_volume", 70), 0, 100) / 100.f);
     NewSong(true);
     st.octave = std::clamp(geti("octave", 4), 0, 8);
     st.velocity = std::clamp(geti("velocity", 100), 1, 127);
@@ -966,6 +974,10 @@ void SaveSession()
     out << "metronome=" << (Audio().Metronome() ? 1 : 0) << "\n";
     out << "auto_nested=" << (st.autoNested ? 1 : 0) << "\n";
     out << "midi_route=" << (Midi().route == MidiIn::Route::Multi ? 1 : 0) << "\n";
+    out << "audio_device=" << Audio().Device() << "\naudio_buffer_ms=" << Audio().BufferMs() << "\n";
+    out << "metronome_volume=" << int(std::lround(Audio().MetronomeVolume() * 100)) << "\n";
+    out << "confirm_exit=" << (st.confirmExit ? 1 : 0) << "\nnew_song_bpm=" << st.newSongBpm << "\n";
+    out << "ui_scale=" << int(std::lround(st.uiScale * 100)) << "\n";
 }
 
 /* ------------------------------------------------------------ song files */

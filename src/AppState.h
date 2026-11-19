@@ -39,6 +39,11 @@ struct AppState {
     bool openEffects = false;    // request: show the Effects window
     bool quit = false;           // request: close the program (after the close dialog)
     size_t savedHash = 0;        // StateHash() when the song was last saved / loaded / created
+    // Settings (saved in the session): ask before exit, the tempo of a new song, the interface scale
+    bool confirmExit = true;
+    int newSongBpm = 120;
+    float uiScale = 1.f;      // on top of the screen's own scale
+    float screenScale = 1.f;  // the monitor's content scale (main.cpp)
     int chooseWavetable = -1;    // request: file dialog for the selected wavetable channel's oscillator 0 / 1 table
     bool chooseSample = false;   // request: file dialog for the selected channel's sample (a Slicer's loop too)
     int slicerSel = 0;           // the Slicer's selected slice (Instrument window)

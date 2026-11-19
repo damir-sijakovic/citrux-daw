@@ -1179,7 +1179,7 @@ void Engine::render(float* out, int frames)
         while (nextClick < nClicks_ && clicks_[nextClick].offset <= i / 2) { // metronome (not in the meter, not muted)
             const bool acc = clicks_[nextClick++].accent;
             clickInc_ = 2 * 3.14159265f * (acc ? 1760.f : 1175.f) / sampleRate_;
-            clickAmp_ = acc ? .45f : .28f;
+            clickAmp_ = (acc ? .45f : .28f) * metronomeVolume_.load(std::memory_order_relaxed) / .7f; // .7 = the old level
             clickPhase_ = 0;
             clickEnv_ = 1;
         }
@@ -1224,8 +1224,12 @@ void Engine::StartDevice()
     if (running_) return;
     snd_pcm_t* pcm = nullptr;
     bool isFloat = true;
-    const unsigned latencyUs = 20000;
-    if (snd_pcm_open(&pcm, "default", SND_PCM_STREAM_PLAYBACK, 0) == 0) {
+    const unsigned latencyUs = unsigned(std::clamp(bufferMs_, 2, 500)) * 1000;
+    if (snd_pcm_open(&pcm, device_.c_str(), SND_PCM_STREAM_PLAYBACK, 0) != 0 && device_ != "default") {
+        std::fprintf(stderr, "audio: can't open %s, using the default device\n", device_.c_str());
+        snd_pcm_open(&pcm, "default", SND_PCM_STREAM_PLAYBACK, 0);
+    }
+    if (pcm) {
         if (snd_pcm_set_params(pcm, SND_PCM_FORMAT_FLOAT_LE, SND_PCM_ACCESS_RW_INTERLEAVED, 2, unsigned(sampleRate_), 1, latencyUs) < 0) {
             isFloat = false;
             if (snd_pcm_set_params(pcm, SND_PCM_FORMAT_S16_LE, SND_PCM_ACCESS_RW_INTERLEAVED, 2, unsigned(sampleRate_), 1, latencyUs) < 0) {
@@ -1240,6 +1244,7 @@ void Engine::StartDevice()
         char b[96];
         std::snprintf(b, sizeof b, "ALSA %d Hz %s %.1f ms", sampleRate_, isFloat ? "F32" : "S16", 1000.0 * buffer / sampleRate_);
         audioInfo_ = b;
+        if (device_ != "default") audioInfo_ += " " + device_;
         audioOk_ = true;
     } else {
         audioInfo_ = "NO AUDIO DEVICE";
@@ -1247,6 +1252,36 @@ void Engine::StartDevice()
     }
     running_ = true;
     thread_ = std::thread([this, pcm, isFloat] { audioThread(pcm, isFloat); });
+}
+
+void Engine::RestartDevice()
+{
+    StopDevice();
+    StartDevice();
+}
+
+std::vector<Engine::AudioDeviceInfo> Engine::OutputDevices()
+{
+    std::vector<AudioDeviceInfo> out = {{"default", "Default output"}};
+    void** hints = nullptr;
+    if (snd_device_name_hint(-1, "pcm", &hints) < 0 || !hints) return out;
+    for (void** h = hints; *h; ++h) {
+        char* name = snd_device_name_get_hint(*h, "NAME");
+        char* desc = snd_device_name_get_hint(*h, "DESC");
+        char* io = snd_device_name_get_hint(*h, "IOID");
+        const bool playback = !io || std::string(io) == "Output"; // no IOID: both directions
+        if (name && playback && std::string(name) != "default" && std::string(name) != "null") {
+            std::string d = desc ? desc : name;
+            for (char& c : d)
+                if (c == '\n') c = ' ';
+            out.push_back({name, d});
+        }
+        std::free(name);
+        std::free(desc);
+        std::free(io);
+    }
+    snd_device_name_free_hint(hints);
+    return out;
 }
 
 void Engine::StopDevice()

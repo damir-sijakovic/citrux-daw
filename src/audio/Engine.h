@@ -16,6 +16,7 @@
 #include "audio/WtSynth.h"
 #include "audio/DexedSynth.h"
 #include "audio/Sampler.h"
+#include <algorithm>
 #include <atomic>
 #include <map>
 #include <memory>
@@ -100,6 +101,13 @@ public:
     // clock-driven thread when no device is available, so everything else still works).
     void StartDevice();
     void StopDevice();
+    // Settings: the ALSA output ("default" or a device name) and its buffer; RestartDevice applies them
+    void SetDeviceOptions(const std::string& device, int bufferMs) { device_ = device.empty() ? "default" : device; bufferMs_ = bufferMs; }
+    const std::string& Device() const { return device_; }
+    int BufferMs() const { return bufferMs_; }
+    void RestartDevice();
+    struct AudioDeviceInfo { std::string name, description; };
+    static std::vector<AudioDeviceInfo> OutputDevices(); // ALSA playback devices ("default" first)
 
     // SoundFonts are per channel (UI thread). A file is loaded once and shared by the channels
     // that use it; the default is what a new SoundFont channel starts with.
@@ -226,6 +234,8 @@ public:
     // Metronome: a click on every beat while playing (higher on the first beat of each 4/4 bar),
     // added after the master fader and effects.
     void SetMetronome(bool on) { metronome_ = on; }
+    void SetMetronomeVolume(float v) { metronomeVolume_ = std::clamp(v, 0.f, 1.f); } // 0..1
+    float MetronomeVolume() const { return metronomeVolume_.load(); }
     bool Metronome() const { return metronome_.load(); }
     bool Recording() const { return recording_.load(); }
     void TakeRecorded(std::vector<RecEvent>& out);
@@ -295,6 +305,9 @@ private:
     std::vector<std::unique_ptr<Effect>> fx_[kFxChains];         // + master + buses; changed under synthMutex_
     std::atomic<int> buses_{0};
     std::atomic<bool> metronome_{false};
+    std::atomic<float> metronomeVolume_{.7f};
+    std::string device_ = "default";
+    int bufferMs_ = 20;
     std::shared_ptr<const SampleData> preview_, uiPreview_; // audio side (under the lock) / UI side
     double previewPos_ = 0;
     std::atomic<bool> previewOn_{false};
