@@ -46,6 +46,7 @@ private:
     int fbW_ = 0, fbH_ = 0;
     float dpr_ = 1.f;
     bool dirty_ = true;
+    int schemeSeen_ = -1; // the color scheme revision drawn
     bool textureDirty_ = true;
     bool geometryDirty_ = true;
     Rml::CallbackTexture texture_;

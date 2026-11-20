@@ -1,0 +1,28 @@
+#pragma once
+// Color schemes (Settings > Interface > Colors): one color mapping for the whole interface. It is
+// applied to every color of the stylesheet (skale.rcss, swapped in at once) and to every color the
+// nanovg views draw (theme::rgb), so all windows follow without each knowing about schemes.
+//   Default: the Skale colors as they are. High contrast: black, white and pure bright accents.
+//   Monokai / Dracula: greys follow the palette's background-to-foreground ramp by lightness,
+//   accents become the palette's nearest accent hue (dark and light variants kept).
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace Rml { class ElementDocument; }
+
+namespace daw {
+
+enum ColorSchemeId { kSchemeDefault, kSchemeHighContrast, kSchemeMonokai, kSchemeDracula, kSchemeCount };
+
+const std::vector<const char*>& ColorSchemeNames(); // "Default", "High contrast", "Monokai", "Dracula"
+int ColorScheme();
+int ColorSchemeRevision();       // changes with the scheme: views redraw
+void SetColorScheme(int scheme); // the drawn views (call ApplyColorScheme for the stylesheet)
+// the stylesheet in this scheme, into the document (reads assets/ui/skale.rcss)
+bool ApplyColorScheme(Rml::ElementDocument* doc, const std::string& root);
+
+// the scheme's color for r, g, b (0..255); identity in Default
+void MapColor(int& r, int& g, int& b);
+
+} // namespace daw

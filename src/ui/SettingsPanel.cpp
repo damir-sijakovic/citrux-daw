@@ -2,6 +2,7 @@
 #include "AppState.h"
 #include "audio/Engine.h"
 #include "audio/MidiIn.h"
+#include "ui/ColorScheme.h"
 #include <RmlUi/Core/Context.h>
 #include <RmlUi/Core/Element.h>
 #include <RmlUi/Core/ElementDocument.h>
@@ -83,6 +84,7 @@ void SettingsPanel::refresh(bool all)
         if (auto* s = select(doc_, "set-buf")) s->SetValue(nearest({5, 10, 20, 40, 80}, eng.BufferMs()));
         if (auto* s = select(doc_, "set-scale")) s->SetValue(nearest({75, 90, 100, 110, 125, 150, 175, 200}, int(std::lround(st.uiScale * 100))));
         if (auto* s = select(doc_, "set-midi")) s->SetValue(Midi().route == MidiIn::Route::Multi ? "multi" : "follow");
+        if (auto* s = select(doc_, "set-colors")) s->SetValue(std::to_string(ColorScheme()));
         if (auto* r = dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById("set-bpm"))) r->SetValue(std::to_string(st.newSongBpm));
         if (auto* r = dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById("set-metro")))
             r->SetValue(std::to_string(int(std::lround(eng.MetronomeVolume() * 100))));
@@ -120,6 +122,9 @@ void SettingsPanel::ProcessEvent(Rml::Event& e)
         else if (id == "set-scale") { // live: the whole interface at the new size
             st.uiScale = std::clamp(std::atoi(v.c_str()), 50, 250) / 100.f;
             if (Rml::Context* c = doc_->GetContext()) c->SetDensityIndependentPixelRatio(st.screenScale * st.uiScale);
+        } else if (id == "set-colors") { // the whole interface at once: the stylesheet and the drawn views
+            SetColorScheme(std::atoi(v.c_str()));
+            ApplyColorScheme(doc_, st.root);
         } else if (id == "set-bpm") st.newSongBpm = std::clamp(std::atoi(v.c_str()), 20, 300);
         else if (id == "set-metro") eng.SetMetronomeVolume(float(std::atof(v.c_str())) / 100.f);
         else return; // the device and buffer wait for Apply

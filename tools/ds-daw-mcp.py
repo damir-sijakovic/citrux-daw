@@ -377,7 +377,7 @@ TOOLS = [
          "drum_pads = {\"<pad 1-48>\": {model: kick|snare|clap|closed hat|open hat|cymbal|tom|rim|cowbell|shaker|clave|zap|"
          "conga|timbale|bell|tambourine|whistle|guiro|wood block|cuica|vibraslap, key: a GM drum key 35-81 or none (or its GM name), "
          "level dB, pan -100..100, tune st, decay ms, tone %, snap % (their meaning depends on the model: pitch drop, brightness, "
-         "click, noise, slap, trill, scrape speed), drive %, velocity %, choke 0-8}}; daw_state lists the pads (pad 1 = key 36 "
+         "click, noise, slap, trill, scrape speed), highpass Hz (20 = off), drive %, velocity %, choke 0-8}}; daw_state lists the pads (pad 1 = key 36 "
          "kick, ..., pads 17-47 the rest of GM). "
          "Or the Mono bass synth (mono=true, mono_params): pitch st, wave % (saw -> pulse), width %, lfotopitch / lfotowave / "
          "lfotowidth %, osclfospeed Free|1/32|1/16|1/8 T|1/8|1/4 T|1/4|1/2|1 bar|2 bars|4 bars, osclforate Hz, subosc %, legato, "
@@ -453,7 +453,7 @@ TOOLS = [
          "(e.g. binaural) take params {\"preset\": \"Studio, near field\"}; other params in the same call apply on top.",
          {"channel": CH0, "bus": {"type": "integer", "minimum": 1, "maximum": 4},
           "action": {"type": "string", "enum": ["add", "set", "remove", "clear", "up", "down"]},
-          "type": {"type": "string", "enum": ["echo", "filter", "reverb", "compressor", "distortion", "chorus", "flanger", "vibrato", "stereo", "analyzer", "oscilloscope", "sidechain", "stereoscope", "squash", "binaural", "geq", "arp", "glide", "curvegate", "guitardelay", "wowflutter", "limiter"]},
+          "type": {"type": "string", "enum": ["echo", "filter", "reverb", "compressor", "distortion", "chorus", "flanger", "vibrato", "stereo", "analyzer", "oscilloscope", "sidechain", "stereoscope", "squash", "binaural", "geq", "arp", "glide", "curvegate", "guitardelay", "wowflutter", "limiter", "highpass", "noterandom"]},
           "index": {"type": "integer"}, "params": {"type": "object", "description": "e.g. {\"sync\": \"1/8 D\", \"feedback\": 40}"},
           "bypass": {"type": "boolean"}},
          ["action"]),

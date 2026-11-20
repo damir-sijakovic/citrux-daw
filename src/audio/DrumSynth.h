@@ -8,7 +8,8 @@
 // each hit varies a little (a few cents, the noise), as real synth drums do.
 //   per pad: Model, Key (a General MIDI drum key, or None), Level, Pan, Tune, Decay, Tone
 //   (brightness / pitch sweep, per model), Snap (click / noise / attack, per model), Drive,
-//   Velocity (how much velocity changes the sound), Choke group (open / closed hats).
+//   Velocity (how much velocity changes the sound), Choke group (open / closed hats), High pass
+//   (12 dB/oct; 20 Hz = off).
 #include "audio/Effects.h" // ParamInfo
 #include <atomic>
 #include <cstdint>
@@ -22,7 +23,9 @@ enum DrumModel { kKick, kSnare, kClap, kClosedHat, kOpenHat, kCymbal, kTom, kRim
                  kConga, kTimbale, kBell, kTambourine, kWhistle, kGuiro, kWoodBlock, kCuica, kVibraslap, kDrumModels };
 
 struct DrumPadParams {
-    enum { kModel, kKey, kLevel, kPan, kTune, kDecay, kTone, kSnap, kDrive, kVelocity, kChoke, kCount };
+    // (new parameters go at the end: songs store them in this order)
+    enum { kModel, kKey, kLevel, kPan, kTune, kDecay, kTone, kSnap, kDrive, kVelocity, kChoke, kHighPass, kCount };
+    static constexpr int kCountV1 = 11; // songs saved before High pass
     static const std::vector<ParamInfo>& Params();
     static int KeyOf(float keyParam);        // the MIDI key of a Key value, -1 = none
     static float KeyParam(int key);          // the Key value of a MIDI key (35..81), 0 = none
@@ -73,7 +76,8 @@ private:
         float vel = 1, tune = 1, decay = .3f, tone = .5f, snap = .5f, drive = 0, gl = 1, gr = 1;
         float fade = 1, fadeStep = 0; // a choke / retrigger fades it out
         double phase[6] = {};
-        Svf f1, f2;
+        Svf f1, f2, hpf;
+        bool hpOn = false;
         uint32_t seed = 1;
     };
     void start(Voice& v, int pad, float velocity);

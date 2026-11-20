@@ -29,6 +29,7 @@
 #include "ui/InstrumentPanel.h"
 #include "ui/QuantizePanel.h"
 #include "ui/SettingsPanel.h"
+#include "ui/ColorScheme.h"
 #include "ui/SampleView.h"
 #include "ui/SlicerView.h"
 #include "ui/CurveGateView.h"
@@ -355,6 +356,7 @@ int main(int argc, char** argv)
     nvgCreateFont(vg, daw::theme::kMonoFont, (jb + "JetBrainsMono-Regular.ttf").c_str());
 
     Rml::ElementDocument* doc = app.context->LoadDocument(st.root + "/assets/ui/main.rml");
+    if (doc && daw::ColorScheme() != daw::kSchemeDefault) daw::ApplyColorScheme(doc, st.root); // Settings > Colors
     if (!doc) { std::fprintf(stderr, "failed to load main.rml\n"); return 1; }
     doc->Show();
     app.wm.Attach(doc);

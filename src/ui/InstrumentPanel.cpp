@@ -151,7 +151,13 @@ void InstrumentPanel::Attach(Rml::ElementDocument* doc)
     // Drum Synth: the pad picker, the selected pad's rows
     {
         std::string dr;
-        for (int i = 0; i < DrumPadParams::kCount; ++i) dr += paramRow(DrumPadParams::Params()[size_t(i)], "drp", i);
+        { // shown in this order (High pass came later; songs keep the stored order)
+            static const int order[] = {DrumPadParams::kModel, DrumPadParams::kKey, DrumPadParams::kLevel, DrumPadParams::kPan, DrumPadParams::kTune,
+                                        DrumPadParams::kDecay, DrumPadParams::kTone, DrumPadParams::kSnap, DrumPadParams::kHighPass,
+                                        DrumPadParams::kDrive, DrumPadParams::kVelocity, DrumPadParams::kChoke};
+            static_assert(sizeof order / sizeof order[0] == DrumPadParams::kCount, "every Drum Synth parameter in the list");
+            for (int i : order) dr += paramRow(DrumPadParams::Params()[size_t(i)], "drp", i);
+        }
         if (Rml::Element* e = doc->GetElementById("drum-params")) e->SetInnerRML(dr);
         drumShown_.assign(size_t(DrumPadParams::kCount), std::string("\x01"));
     }

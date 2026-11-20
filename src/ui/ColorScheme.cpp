@@ -1,0 +1,170 @@
+#include "ui/ColorScheme.h"
+#include <RmlUi/Core/ElementDocument.h>
+#include <RmlUi/Core/Factory.h>
+#include <RmlUi/Core/StyleSheetContainer.h>
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <cstdio>
+#include <fstream>
+#include <sstream>
+#include <unordered_map>
+
+namespace daw {
+
+namespace {
+
+int scheme_ = kSchemeDefault, revision_ = 0;
+std::unordered_map<uint32_t, uint32_t> cache_; // rgb -> mapped rgb (UI thread)
+
+struct Rgb { float r, g, b; };
+struct Stop { float at; uint32_t hex; };
+struct Palette {
+    std::vector<Stop> greys;     // lightness -> color
+    std::vector<uint32_t> accents;
+    uint32_t dark, light;        // what dark / light accents blend toward
+};
+
+Rgb fromHex(uint32_t h) { return {float((h >> 16) & 255) / 255.f, float((h >> 8) & 255) / 255.f, float(h & 255) / 255.f}; }
+Rgb mix(Rgb a, Rgb b, float t) { return {a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t}; }
+
+void toHsl(Rgb c, float& h, float& s, float& l)
+{
+    const float mx = std::max({c.r, c.g, c.b}), mn = std::min({c.r, c.g, c.b});
+    l = (mx + mn) / 2;
+    const float d = mx - mn;
+    if (d < 1e-6f) { h = s = 0; return; }
+    s = l > .5f ? d / (2 - mx - mn) : d / (mx + mn);
+    if (mx == c.r) h = std::fmod((c.g - c.b) / d + 6, 6.f);
+    else if (mx == c.g) h = (c.b - c.r) / d + 2;
+    else h = (c.r - c.g) / d + 4;
+    h *= 60;
+}
+
+float hueDist(float a, float b)
+{
+    const float d = std::fabs(a - b);
+    return std::min(d, 360 - d);
+}
+
+Rgb ramp(const std::vector<Stop>& stops, float l)
+{
+    if (l <= stops.front().at) return fromHex(stops.front().hex);
+    for (size_t i = 1; i < stops.size(); ++i)
+        if (l <= stops[i].at) {
+            const float t = (l - stops[i - 1].at) / std::max(1e-6f, stops[i].at - stops[i - 1].at);
+            return mix(fromHex(stops[i - 1].hex), fromHex(stops[i].hex), t);
+        }
+    return fromHex(stops.back().hex);
+}
+
+const Palette& palette(int s)
+{
+    static const Palette hc = {
+        {{0, 0x000000}, {.22f, 0x000000}, {.34f, 0x141414}, {.45f, 0x404040}, {.55f, 0xa8a8a8}, {.70f, 0xf0f0f0}, {1, 0xffffff}},
+        {0x00ff00, 0xffff00, 0xff9900, 0xff3030, 0xff00ff, 0x00ffff, 0x4d8dff},
+        0x000000, 0xffffff};
+    static const Palette monokai = {
+        {{0, 0x1a1a16}, {.08f, 0x1e1f1c}, {.15f, 0x272822}, {.30f, 0x3e3d32}, {.45f, 0x49483e}, {.60f, 0x75715e}, {.80f, 0xcfcfc2}, {1, 0xf8f8f2}},
+        {0xa6e22e, 0xe6db74, 0xfd971f, 0xf92672, 0x66d9ef, 0xae81ff},
+        0x1e1f1c, 0xf8f8f2};
+    static const Palette dracula = {
+        {{0, 0x15161e}, {.08f, 0x191a21}, {.15f, 0x21222c}, {.25f, 0x282a36}, {.35f, 0x343746}, {.45f, 0x44475a}, {.60f, 0x6272a4}, {.80f, 0xbfc3d9}, {1, 0xf8f8f2}},
+        {0x50fa7b, 0xf1fa8c, 0xffb86c, 0xff5555, 0xff79c6, 0x8be9fd, 0xbd93f9},
+        0x191a21, 0xf8f8f2};
+    return s == kSchemeHighContrast ? hc : s == kSchemeMonokai ? monokai : dracula;
+}
+
+Rgb mapRgb(Rgb c, int s)
+{
+    float h, sat, l;
+    toHsl(c, h, sat, l);
+    const Palette& p = palette(s);
+    if (sat < .22f || l < .03f || l > .97f) return ramp(p.greys, l); // a grey (the Skale greys have a slight tint)
+    // an accent: the palette's nearest hue, as dark / light as the original
+    uint32_t best = p.accents.front();
+    float bd = 1e9f;
+    for (uint32_t a : p.accents) {
+        float ah, as, al;
+        toHsl(fromHex(a), ah, as, al);
+        const float d = hueDist(h, ah);
+        if (d < bd) { bd = d; best = a; }
+    }
+    const Rgb acc = fromHex(best);
+    if (sat < .45f) return mix(fromHex(p.dark), acc, std::clamp(l * 1.1f, .2f, .65f)); // a muted color (title bars): a darker accent, text stays readable
+    if (l < .35f) return mix(fromHex(p.dark), acc, std::max(.15f, l / .35f));
+    if (l > .72f) return mix(acc, fromHex(p.light), std::min(.6f, (l - .72f) / .28f));
+    return acc;
+}
+
+} // namespace
+
+const std::vector<const char*>& ColorSchemeNames()
+{
+    static const std::vector<const char*> n = {"Default", "High contrast", "Monokai", "Dracula"};
+    return n;
+}
+
+int ColorScheme() { return scheme_; }
+int ColorSchemeRevision() { return revision_; }
+
+void SetColorScheme(int scheme)
+{
+    scheme = std::clamp(scheme, 0, kSchemeCount - 1);
+    if (scheme == scheme_) return;
+    scheme_ = scheme;
+    cache_.clear();
+    ++revision_;
+}
+
+void MapColor(int& r, int& g, int& b)
+{
+    if (scheme_ == kSchemeDefault) return;
+    const uint32_t key = (uint32_t(r & 255) << 16) | (uint32_t(g & 255) << 8) | uint32_t(b & 255);
+    auto it = cache_.find(key);
+    if (it == cache_.end()) {
+        const Rgb m = mapRgb({float(r) / 255.f, float(g) / 255.f, float(b) / 255.f}, scheme_);
+        auto to8 = [](float v) { return uint32_t(std::lround(std::clamp(v, 0.f, 1.f) * 255)); };
+        it = cache_.emplace(key, (to8(m.r) << 16) | (to8(m.g) << 8) | to8(m.b)).first;
+    }
+    r = int((it->second >> 16) & 255);
+    g = int((it->second >> 8) & 255);
+    b = int(it->second & 255);
+}
+
+bool ApplyColorScheme(Rml::ElementDocument* doc, const std::string& root)
+{
+    if (!doc) return false;
+    std::ifstream in(root + "/assets/ui/skale.rcss");
+    if (!in) return false;
+    std::stringstream ss;
+    ss << in.rdbuf();
+    std::string src = ss.str(), out;
+    out.reserve(src.size());
+    // every #rrggbb / #rrggbbaa through the scheme (alpha as it was)
+    for (size_t i = 0; i < src.size();) {
+        if (src[i] == '#') {
+            size_t j = i + 1;
+            while (j < src.size() && std::isxdigit(static_cast<unsigned char>(src[j]))) ++j;
+            const size_t n = j - i - 1;
+            if (n == 6 || n == 8) {
+                int r = std::stoi(src.substr(i + 1, 2), nullptr, 16), g = std::stoi(src.substr(i + 3, 2), nullptr, 16),
+                    b = std::stoi(src.substr(i + 5, 2), nullptr, 16);
+                MapColor(r, g, b);
+                char hex[10];
+                std::snprintf(hex, sizeof hex, "#%02x%02x%02x", r, g, b);
+                out += hex;
+                if (n == 8) out += src.substr(i + 7, 2);
+                i = j;
+                continue;
+            }
+        }
+        out += src[i++];
+    }
+    auto sheet = Rml::Factory::InstanceStyleSheetString(out);
+    if (!sheet) return false;
+    doc->SetStyleSheetContainer(sheet);
+    return true;
+}
+
+} // namespace daw

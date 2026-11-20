@@ -61,6 +61,7 @@ const std::vector<ParamInfo>& DrumPadParams::Params()
         {"Drive", K::Linear, 0, 100, 0, "%"},
         {"Velocity", K::Linear, 0, 100, 70, "%"},
         {"Choke", K::Choice, 0, 8, 0, "", {"Off", "Group 1", "Group 2", "Group 3", "Group 4", "Group 5", "Group 6", "Group 7", "Group 8"}},
+        {"High pass", K::Log, 20, 4000, 20, "Hz"},
     };
     return ps;
 }
@@ -223,6 +224,9 @@ void DrumSynth::start(Voice& v, int pad, float velocity)
     v.tone = std::clamp(get(DrumPadParams::kTone) / 100.f + (v.vel - .75f) * .4f * sens, 0.f, 1.f);
     v.snap = std::clamp(get(DrumPadParams::kSnap) / 100.f + (v.vel - .75f) * .3f * sens, 0.f, 1.f);
     v.drive = get(DrumPadParams::kDrive) / 100.f;
+    const float hp = get(DrumPadParams::kHighPass);
+    v.hpOn = hp > 20.5f; // the bottom of the range: off
+    if (v.hpOn) v.hpf.set(hp, .707f, rate_);
     const float amp = std::pow(10.f, get(DrumPadParams::kLevel) / 20.f) * (1 - sens + sens * v.vel * v.vel);
     const float pan = get(DrumPadParams::kPan) / 100.f;
     v.gl = amp * std::cos((pan + 1) * kPi / 4) * 1.41421356f;
@@ -479,7 +483,13 @@ float DrumSynth::sample(Voice& v)
     }
     v.t += dt;
     if (t > v.decay * 1.05f + .06f) v.on = false; // past -60 dB
-    return drive(out * kModelGain[v.model], v.drive);
+    float y = drive(out * kModelGain[v.model], v.drive);
+    if (v.hpOn) { // High pass, last
+        float l2, b2, h2;
+        v.hpf.run(y, l2, b2, h2);
+        y = h2;
+    }
+    return y;
 }
 
 void DrumSynth::Render(float* out, int frames)

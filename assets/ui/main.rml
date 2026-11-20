@@ -233,7 +233,7 @@
 						<div class="btn sq" fxcmd="up" title="Move up (earlier in the chain)">▲</div>
 						<div class="btn sq" fxcmd="down" title="Move down (later in the chain)">▼</div>
 						<div class="btn" id="fx-bypass" fxcmd="bypass" title="Bypass the selected effect">Byp</div>
-						<div class="btn sq" fxcmd="remove" title="Remove the selected effect">×</div>
+						<div class="btn sq fxdel" fxcmd="remove" title="Remove the selected effect">×</div>
 					</div>
 					<div id="fx-chain" class="screen fxlist"></div>
 				</div>
@@ -282,6 +282,8 @@
 					<div class="fmhead">Interface</div>
 					<div class="irow2"><span class="label">Scale</span><select id="set-scale" class="fxsel" title="Everything bigger or smaller">
 						<option value="75">75 %</option><option value="90">90 %</option><option value="100">100 %</option><option value="110">110 %</option><option value="125">125 %</option><option value="150">150 %</option><option value="175">175 %</option><option value="200">200 %</option></select></div>
+					<div class="irow2"><span class="label">Colors</span><select id="set-colors" class="fxsel" title="The color scheme of the whole interface">
+						<option value="0">Default</option><option value="1">High contrast</option><option value="2">Monokai</option><option value="3">Dracula</option></select></div>
 					<div class="irow2"><span class="label">Exit</span><div class="btn fxtog" id="set-confirm" act="set:confirm" title="On: closing asks first. A song with unsaved changes always asks.">Ask before exit</div></div>
 					<div class="fmhead">New songs</div>
 					<div class="irow2"><span class="label">Tempo</span><input type="range" class="fxs" id="set-bpm" min="40" max="240" step="1" value="120"/><div class="fxpv screen" id="set-bpmv">120 BPM</div></div>

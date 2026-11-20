@@ -1,4 +1,5 @@
 #include "ui/NvgView.h"
+#include "ui/ColorScheme.h"
 #include <RmlUi/Core/Context.h>
 #include <RmlUi/Core/ElementDocument.h>
 #include <RmlUi/Core/MeshUtilities.h>
@@ -102,6 +103,7 @@ void NvgView::RenderOffscreen(NVGcontext* vg)
         viewTextures().insert(uintptr_t(fb_->texture));
         textureDirty_ = geometryDirty_ = dirty_ = true;
     }
+    if (schemeSeen_ != ColorSchemeRevision()) { schemeSeen_ = ColorSchemeRevision(); dirty_ = true; } // new colors
     if (!dirty_) return;
     dirty_ = false;
 

@@ -2,6 +2,7 @@
 #include "Automation.h"
 #include "audio/Engine.h"
 #include "audio/MidiIn.h"
+#include "ui/ColorScheme.h"
 #include <memory>
 #include <cstdio>
 #include <cstdlib>
@@ -672,11 +673,13 @@ void applyInstrument(const Values& v, int c, const std::string& n)
     if (auto dv = v.find("drums" + n); dv != v.end()) { // drumsN=the Drum Synth's pads, pad by pad (after the program line)
         DrumKit& kit = eng.drum[c];
         kit.Reset();
+        int stride = DrumPadParams::kCountV1; // drumstrideN: values per pad (older songs: none, 11)
+        if (auto sv = v.find("drumstride" + n); sv != v.end()) stride = std::clamp(std::atoi(sv->second.c_str()), 1, 64);
         std::stringstream ps(dv->second);
         int k = 0;
-        for (std::string x; std::getline(ps, x, ',') && k < DrumKit::kPads * DrumPadParams::kCount; ++k)
-            kit.Set(k / DrumPadParams::kCount, k % DrumPadParams::kCount, float(std::atof(x.c_str())));
-        for (int p = (k + DrumPadParams::kCount - 1) / DrumPadParams::kCount; p < DrumKit::kPads; ++p)
+        for (std::string x; std::getline(ps, x, ',') && k < DrumKit::kPads * stride; ++k)
+            if (k % stride < DrumPadParams::kCount) kit.Set(k / stride, k % stride, float(std::atof(x.c_str())));
+        for (int p = (k + stride - 1) / stride; p < DrumKit::kPads; ++p)
             kit.Set(p, DrumPadParams::kKey, 0); // a song from before there were so many pads: those pads stay silent
         eng.SetDrumSynth(c);
     }
@@ -867,7 +870,7 @@ void writeInstrument(std::ostream& out, int c, const std::string& n, bool withSo
         out << "\n";
     }
     if (eng.IsDrumSynth(c)) { // drumsN=every pad's settings (pad 1 first)
-        out << "drums" << n << "=";
+        out << "drumstride" << n << "=" << DrumPadParams::kCount << "\ndrums" << n << "=";
         for (int p = 0; p < DrumKit::kPads; ++p)
             for (int k = 0; k < DrumPadParams::kCount; ++k) out << (p || k ? "," : "") << eng.drum[c].Get(p, k);
         out << "\n";
@@ -950,6 +953,7 @@ void LoadSession()
     st.uiScale = std::clamp(geti("ui_scale", 100), 50, 250) / 100.f;
     Audio().SetDeviceOptions(gets("audio_device", "default"), std::clamp(geti("audio_buffer_ms", 20), 2, 500));
     Audio().SetMetronomeVolume(std::clamp(geti("metronome_volume", 70), 0, 100) / 100.f);
+    SetColorScheme(geti("color_scheme", kSchemeDefault)); // the stylesheet follows when the window is loaded
     NewSong(true);
     st.octave = std::clamp(geti("octave", 4), 0, 8);
     st.velocity = std::clamp(geti("velocity", 100), 1, 127);
@@ -978,6 +982,7 @@ void SaveSession()
     out << "metronome_volume=" << int(std::lround(Audio().MetronomeVolume() * 100)) << "\n";
     out << "confirm_exit=" << (st.confirmExit ? 1 : 0) << "\nnew_song_bpm=" << st.newSongBpm << "\n";
     out << "ui_scale=" << int(std::lround(st.uiScale * 100)) << "\n";
+    out << "color_scheme=" << ColorScheme() << "\n";
 }
 
 /* ------------------------------------------------------------ song files */

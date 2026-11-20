@@ -1115,6 +1115,126 @@ private:
     int n_ = 0, sounding_ = -1, last_ = -1;
 };
 
+/* ------------------------------------------------------------ note random */
+
+// Note Random: each note has a Chance of moving by a random step (1..Choices) times Interval
+// semitones; Mode Random picks the step at random, Alt goes through the steps in order. Sign:
+// up (Add), down (Sub) or either (Bi; in Alt mode it alternates). A note-off ends the note its
+// key started, wherever it went. The header shows the last move.
+class NoteRandom : public Effect {
+public:
+    enum { kChance, kChoices, kInterval, kMode, kSign };
+
+    NoteRandom() { NotesReset(); }
+    const char* TypeId() const override { return "noterandom"; }
+    const char* Name() const override { return "Note Random"; }
+    bool IsNoteFx() const override { return true; }
+    const std::vector<ParamInfo>& Params() const override
+    {
+        using K = ParamInfo::Kind;
+        static const std::vector<const char*> counts = [] {
+            static std::vector<std::string> n;
+            std::vector<const char*> out;
+            for (int i = 1; i <= 24; ++i) n.push_back(std::to_string(i));
+            for (const auto& s : n) out.push_back(s.c_str());
+            return out;
+        }();
+        static const std::vector<const char*> steps = [] {
+            static std::vector<std::string> n;
+            std::vector<const char*> out;
+            for (int i = 1; i <= 24; ++i) n.push_back(std::to_string(i) + (i == 12 ? " st (octave)" : i == 7 ? " st (fifth)" : " st"));
+            for (const auto& s : n) out.push_back(s.c_str());
+            return out;
+        }();
+        static const std::vector<ParamInfo> ps = {
+            {"Chance", K::Linear, 0, 100, 50, "%"},
+            {"Choices", K::Choice, 0, 23, 0, "", counts},
+            {"Interval", K::Choice, 0, 23, 11, "", steps},
+            {"Mode", K::Choice, 0, 1, 0, "", {"Random", "Alt"}},
+            {"Sign", K::Choice, 0, 2, 0, "", {"Add", "Sub", "Bi"}},
+        };
+        return ps;
+    }
+    const std::vector<FxPreset>& Presets() const override
+    {
+        static const std::vector<FxPreset> pr = {
+            {"Octave up sometimes", {{kChance, 30}, {kChoices, 0}, {kInterval, 11}, {kSign, 0}}},
+            {"Octave jumps both ways", {{kChance, 40}, {kChoices, 0}, {kInterval, 11}, {kSign, 2}}},
+            {"Fifths and octaves", {{kChance, 50}, {kChoices, 1}, {kInterval, 6}, {kSign, 0}}},
+            {"Wide random (2 octaves)", {{kChance, 70}, {kChoices, 23}, {kInterval, 0}, {kSign, 2}}},
+            {"Alternating octave", {{kChance, 100}, {kChoices, 0}, {kInterval, 11}, {kMode, 1}, {kSign, 2}}},
+            {"Climbing steps", {{kChance, 100}, {kChoices, 3}, {kInterval, 1}, {kMode, 1}, {kSign, 0}}},
+            {"Subtle humanize (semitones)", {{kChance, 15}, {kChoices, 1}, {kInterval, 0}, {kSign, 2}}},
+        };
+        return pr;
+    }
+    std::string Status() const override
+    {
+        const int m = last_.load(std::memory_order_relaxed);
+        return m > 0 ? "+" + std::to_string(m) : m < 0 ? "\xe2\x88\x92" + std::to_string(-m) : std::string("0");
+    }
+    void Prepare(int) override { NotesReset(); }
+    void Process(float*, int, const FxContext&) override {}
+    void NotesReset() override
+    {
+        for (int& k : map_) k = -1;
+        step_ = 0;
+        flip_ = false;
+        last_ = 0;
+    }
+
+    void Notes(const NoteBuf& in, NoteBuf& out, int, const FxContext&) override
+    {
+        const float chance = Get(kChance) / 100.f;
+        const int choices = int(Get(kChoices)) + 1, interval = int(Get(kInterval)) + 1;
+        const bool alt = Get(kMode) >= .5f;
+        const int sign = int(Get(kSign));
+        for (int i = 0; i < in.size(); ++i) {
+            const NoteEv& e = in[i];
+            if (e.key < 0 || e.key > 127) { out.push(e); continue; }
+            if (!e.on) { // the note this key started
+                NoteEv o = e;
+                if (map_[e.key] >= 0) o.key = map_[e.key];
+                map_[e.key] = -1;
+                out.push(o);
+                continue;
+            }
+            if (map_[e.key] >= 0) out.push({false, map_[e.key], 0}); // the key again: its last note ends first
+            int move = 0;
+            if (random() < chance) {
+                int k;
+                if (alt) { k = step_ % choices + 1; ++step_; }
+                else k = 1 + int(random() * float(choices)) % choices;
+                int s = sign == 0 ? 1 : sign == 1 ? -1 : 0;
+                if (s == 0) {
+                    if (alt) { s = flip_ ? -1 : 1; flip_ = !flip_; }
+                    else s = random() < .5f ? 1 : -1;
+                }
+                move = s * k * interval;
+                if (e.key + move < 0 || e.key + move > 127) move = 0; // off the keyboard: stays
+            }
+            NoteEv o = e;
+            o.key = e.key + move;
+            o.from = o.from >= 0 ? o.from + move : -1; // a glide comes with it
+            map_[e.key] = o.key;
+            last_.store(move, std::memory_order_relaxed);
+            out.push(o);
+        }
+    }
+
+private:
+    float random()
+    {
+        seed_ = seed_ * 1664525u + 1013904223u;
+        return float(seed_ >> 8) / 16777216.f; // 0..1
+    }
+    int map_[128];
+    int step_ = 0;
+    bool flip_ = false;
+    uint32_t seed_ = 0x9e3779b9u;
+    std::atomic<int> last_{0};
+};
+
 /* ------------------------------------------------------------ graphic eq */
 
 // 10-band graphic EQ: one peaking filter (RBJ, about an octave wide) per ISO octave band, +-12 dB.
@@ -3257,6 +3377,7 @@ std::unique_ptr<Effect> MakeGuitarDelay(); // GuitarDelay.cpp (QDelay port)
 std::unique_ptr<Effect> MakeWowFlutter();
 std::unique_ptr<Effect> MakeCurveGate(); // CurveGate.cpp
 std::unique_ptr<Effect> MakeLimiter();   // Limiter.cpp
+std::unique_ptr<Effect> MakeHighPass();  // HighPass.cpp
 
 namespace {
 
@@ -3267,6 +3388,7 @@ const std::vector<EffectType>& EffectTypes()
     static const std::vector<EffectType> types = {
         {"echo", "Echo", "Delay with feedback, tempo sync, ping-pong", &make<Echo>},
         {"filter", "Filter", "Low/high/band-pass and notch with resonance", &make<Filter>},
+        {"highpass", "High Pass", "Low cut, 6-48 dB/oct, resonance; sides only = mono bass", &MakeHighPass},
         {"reverb", "Reverb", "Room reverb (Freeverb) with pre-delay", &make<Reverb>},
         {"compressor", "Compressor", "Peak compressor, soft knee, parallel mix", &make<Compressor>},
         {"distortion", "Distortion", "Soft/hard clip, fuzz, wavefold with tone", &make<Distortion>},
@@ -3281,6 +3403,7 @@ const std::vector<EffectType>& EffectTypes()
         {"squash", "Squash", "3-band upward + downward compressor (OTT-style)", &make<Squash>},
         {"arp", "Arpeggiator", "Note effect: plays held notes in a pattern, tempo-synced", &make<Arpeggiator>},
         {"glide", "Note Glide", "Note effect: mono, pitch slides between notes", &make<NoteGlide>},
+        {"noterandom", "Note Random", "Note effect: a chance to move notes by random steps (add / sub / both)", &make<NoteRandom>},
         {"geq", "Graphic EQ", "10-band graphic equalizer, 31 Hz - 16 kHz, +-12 dB", &make<GraphicEq>},
         {"binaural", "Binaural Room", "Loudspeakers in a room over headphones (head model, reflections)", &make<BinauralRoom>},
         {"samplereducer", "Sample Reducer", "Lo-fi sample rate reducer (remake of TbT Sample Reducer): 7 modes", &make<SampleReducer>},

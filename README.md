@@ -132,7 +132,8 @@ It is built with plain `make`, with no CMake.
     shows the pad names on their keys and notes.
   - per pad: **Model**, **Key** (a General MIDI drum key 35-81, shown with its GM name, or None;
     two pads on one key play together), **Level**, **Pan**, **Tune**, **Decay**, **Tone**, **Snap**,
-    **Drive**, **Velocity**, **Choke** group (a hit fades the others of its group: open / closed
+    **High pass** (12 dB/oct, 20 Hz = off: thinner snares and claps, no low end in hats and
+    percussion), **Drive**, **Velocity**, **Choke** group (a hit fades the others of its group: open / closed
     hats, mute / open congas, whistles, guiros, cuicas, triangles; 8 groups). Changing the Model sets its usual Decay. Double-click a name: its default; right-click
     it: an automation lane for that pad (all but Model, Key and Choke).
   - models (Tone / Snap mean what fits each):
@@ -180,6 +181,12 @@ It is built with plain `make`, with no CMake.
     Sync, Mode Legato (only overlapping notes) or Always. Releasing the newest key slides back to
     the one still held. HexWave and samples glide per voice (not FM); SoundFont channels glide with the
     pitch wheel (up to +-24 semitones, larger jumps start the new note without a slide)
+  - **Note Random**: each note has a **Chance** of moving by a random step: 1 to **Choices** (1-24)
+    times **Interval** (1-24 semitones). **Mode** Random (any step) or Alt (the steps in order);
+    **Sign** Add (up), Sub (down) or Bi (either; in Alt mode it alternates). A note-off ends the
+    note its key started, wherever it went; the effect's header shows the last move (+7, 0, -7).
+    Presets: octave up sometimes, octave jumps both ways, fifths and octaves, wide random,
+    alternating octave, climbing steps, subtle humanize.
   - Arpeggiator (Gate 100 %) followed by Note Glide (Legato) = a sliding, acid-style arpeggio
 * **Effects per channel.** The *Effects* window (F10) always shows the selected channel.
   The left column lists the available effects (click = add after the selected one), the middle is the
@@ -193,6 +200,11 @@ It is built with plain `make`, with no CMake.
   - **Echo**: time (ms) or tempo sync (1/16 … 1 bar), feedback, wet level, damp (high cut on the
     repeats), ping-pong. The dry signal always passes.
   - **Filter**: low-pass, high-pass, band-pass or notch; cutoff, resonance (state-variable filter).
+  - **High Pass**: a low cut. **Cutoff** 10 Hz - 5 kHz (it glides: automate it for sweeps),
+    **Slope** 6 / 12 / 24 / 36 / 48 dB/oct (Butterworth: -3 dB at the cutoff), **Resonance** (a peak
+    at the cutoff), **Apply to** both channels, the sides only (the lows below the cutoff become mono:
+    "mono bass") or the middle only. Presets: rumble cut, clean low end, leads and vocals, thin out,
+    telephone, mono bass, resonant sweep, gentle 6 dB.
   - **Reverb**: size, damp, width, pre-delay, wet, dry (Freeverb).
   - **Compressor**: threshold, ratio, attack, release, knee, makeup, mix (parallel compression),
     **Sidechain** (Off or one of the song's Sidechain effects by ID); shows the gain reduction.
@@ -443,6 +455,18 @@ The program always starts with a new, empty song (an empty rack); songs are open
 `.dsong` files (each SoundFont channel with its file and envelope; songs from before per-channel
 SoundFonts load with their one SoundFont on every SoundFont channel). Preferences (default SoundFont, octave, velocity, MIDI routing,
 song / pattern mode) are kept in `~/.config/ds-daw2/session.ini`.
+
+## Settings
+
+DS-DAW 2 menu (top left) › **Settings...**: the audio **Output** (the ALSA playback devices;
+**Rescan** after plugging one in) and **Buffer** (5-80 ms: less delay when you play, or no dropouts
+on a busy computer), applied with **Apply** (the audio restarts; **Now** shows what runs); the
+**MIDI** input routing (as the toolbar's switch); the interface **Scale** (75-200 %, at once);
+the **Colors** of the whole interface (Default, High contrast, Monokai, Dracula; at once: one
+color mapping applied to the stylesheet and to every drawn view);
+**Ask before exit** (an unsaved song always asks); the **Tempo** of new songs; the **Metronome**
+volume. They are kept in `~/.config/ds-daw2/session.ini`. **Exit** in the same menu closes the
+program (it asks to save an unsaved song first).
 
 ## Keys
 

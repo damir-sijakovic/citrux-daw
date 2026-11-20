@@ -2,12 +2,18 @@
 // Skale-derived palette and drawing helpers for nanovg views.
 // Colors sampled from skale.sks (Colors/*.tga) and the BGrounds panels.
 #include "Song.h"
+#include "ui/ColorScheme.h"
 #include "ui/Nvg.h"
 #include <cstdint>
 
 namespace daw::theme {
 
-inline NVGcolor rgb(int r, int g, int b, int a = 255) { return nvgRGBA(uint8_t(r), uint8_t(g), uint8_t(b), uint8_t(a)); }
+// every color the views draw goes through the color scheme (Settings > Colors)
+inline NVGcolor rgb(int r, int g, int b, int a = 255)
+{
+    MapColor(r, g, b);
+    return nvgRGBA(uint8_t(r), uint8_t(g), uint8_t(b), uint8_t(a));
+}
 inline NVGcolor col(Color c, int a = 255) { return rgb(c.r, c.g, c.b, a); }
 
 inline const NVGcolor metal()    { return rgb(75, 91, 96); }
