@@ -34,6 +34,7 @@
 #include "ui/SlicerView.h"
 #include "ui/CurveGateView.h"
 #include "ui/LimiterView.h"
+#include "ui/ScaleView.h"
 #include "ui/AutomationView.h"
 #include "ui/AutomationPanel.h"
 #include "ui/IconView.h"
@@ -320,6 +321,7 @@ int main(int argc, char** argv)
     Rml::ElementInstancerGeneric<daw::GeqView> geqInstancer;
     Rml::ElementInstancerGeneric<daw::CurveGateView> curveGateInstancer;
     Rml::ElementInstancerGeneric<daw::LimiterView> limiterInstancer;
+    Rml::ElementInstancerGeneric<daw::ScaleView> scaleInstancer;
     Rml::ElementInstancerGeneric<daw::AutomationView> automationInstancer;
     Rml::ElementInstancerGeneric<daw::SpectralView> spectralInstancer;
     Rml::ElementInstancerGeneric<daw::HexWaveView> hexWaveInstancer;
@@ -340,6 +342,7 @@ int main(int argc, char** argv)
     Rml::Factory::RegisterElementInstancer("fxgeq", &geqInstancer);
     Rml::Factory::RegisterElementInstancer("fxcurvegate", &curveGateInstancer);
     Rml::Factory::RegisterElementInstancer("fxlimiter", &limiterInstancer);
+    Rml::Factory::RegisterElementInstancer("fxscale", &scaleInstancer);
     Rml::Factory::RegisterElementInstancer("automationview", &automationInstancer);
     Rml::Factory::RegisterElementInstancer("fxspectral", &spectralInstancer);
     Rml::Factory::RegisterElementInstancer("hexwaveview", &hexWaveInstancer);

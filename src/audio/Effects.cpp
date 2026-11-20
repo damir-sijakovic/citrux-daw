@@ -3378,6 +3378,7 @@ std::unique_ptr<Effect> MakeWowFlutter();
 std::unique_ptr<Effect> MakeCurveGate(); // CurveGate.cpp
 std::unique_ptr<Effect> MakeLimiter();   // Limiter.cpp
 std::unique_ptr<Effect> MakeHighPass();  // HighPass.cpp
+std::unique_ptr<Effect> MakeScaleFx();   // ScaleFx.cpp
 
 namespace {
 
@@ -3403,6 +3404,7 @@ const std::vector<EffectType>& EffectTypes()
         {"squash", "Squash", "3-band upward + downward compressor (OTT-style)", &make<Squash>},
         {"arp", "Arpeggiator", "Note effect: plays held notes in a pattern, tempo-synced", &make<Arpeggiator>},
         {"glide", "Note Glide", "Note effect: mono, pitch slides between notes", &make<NoteGlide>},
+        {"scale", "Scale", "Note effect: notes onto a scale (root, scale or a custom grid), transpose, fold, range", &MakeScaleFx},
         {"noterandom", "Note Random", "Note effect: a chance to move notes by random steps (add / sub / both)", &make<NoteRandom>},
         {"geq", "Graphic EQ", "10-band graphic equalizer, 31 Hz - 16 kHz, +-12 dB", &make<GraphicEq>},
         {"binaural", "Binaural Room", "Loudspeakers in a room over headphones (head model, reflections)", &make<BinauralRoom>},

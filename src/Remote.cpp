@@ -63,6 +63,7 @@
 //   fx_clear <ch|0>
 //   play [song|pattern] [beat]  |  pause  |  stop
 //   select <ch|0>                          select a channel (0 = master) in the UI
+//   window <name> open|close               show or hide a window (effects, instrument, mixer, ...)
 //   save                                   write the session (autosave) now
 //   songs                                  .dsong files in resources/songs
 //   song_save <name|path>                  save everything to resources/songs/<name>.dsong
@@ -1379,6 +1380,12 @@ std::string RemoteServer::handle(const std::string& line)
         }
         if (cmd == "pause") { eng.Pause(); return OK; }
         if (cmd == "stop") { eng.Stop(); eng.AllNotesOff(); return OK; }
+        if (cmd == "window") { // window <playlist|pianoroll|channels|mixer|effects|instrument|keyboard|automation|quantize|settings> open|close
+            const std::string w = lower(arg(t, 1, "window name")), a = lower(arg(t, 2, "open or close"));
+            if (a != "open" && a != "close") fail("window <name> open|close");
+            (a == "open" ? st.showWindow : st.hideWindow) = w;
+            return OK;
+        }
         if (cmd == "select") {
             const int c = channelArg(arg(t, 1, "channel"), true, false);
             if (c == kMasterFx) st.selectMaster();

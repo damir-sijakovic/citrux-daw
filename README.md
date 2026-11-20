@@ -181,6 +181,14 @@ It is built with plain `make`, with no CMake.
     Sync, Mode Legato (only overlapping notes) or Always. Releasing the newest key slides back to
     the one still held. HexWave and samples glide per voice (not FM); SoundFont channels glide with the
     pitch wheel (up to +-24 semitones, larger jumps start the new note without a slide)
+  - **Scale**: bends notes onto a scale. **Root** and **Scale** (Major, Minor, harmonic / melodic
+    minor, the modes, major / minor pentatonic, blues, whole tone, diminished, Phrygian dominant;
+    Chromatic changes nothing), **Snap** (a note outside the scale goes to the nearest scale note,
+    or up, or down), **Transpose** (+-24 st), **Fold** (no note moves more than half an octave),
+    **Lowest** / **Range** (only those notes change, the others pass). Its view is a 12 x 12 grid:
+    the played note left to right, the note that plays bottom to top (from the root), notes outside
+    the scale darker, the last note outlined; click or drag over cells for your own mapping (the
+    scale becomes Custom). Two keys that land on one note: it ends when both are released.
   - **Note Random**: each note has a **Chance** of moving by a random step: 1 to **Choices** (1-24)
     times **Interval** (1-24 semitones). **Mode** Random (any step) or Alt (the steps in order);
     **Sign** Add (up), Sub (down) or Bi (either; in Alt mode it alternates). A note-off ends the

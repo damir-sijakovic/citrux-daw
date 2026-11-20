@@ -479,6 +479,8 @@ void WindowManager::Update(double dt)
     }
     if (st.openPianoRoll) { st.openPianoRoll = false; ShowWindow("pianoroll", true); }
     if (st.openInstrument) { st.openInstrument = false; ShowWindow("instrument", true); }
+    if (!st.showWindow.empty()) { ShowWindow(st.showWindow, true); st.showWindow.clear(); }
+    if (!st.hideWindow.empty()) { ShowWindow(st.hideWindow, false); st.hideWindow.clear(); }
     if (st.openEffects) { st.openEffects = false; ShowWindow("effects", true); }
     if (st.openAutomation) { st.openAutomation = false; ShowWindow("automation", true); }
     if (auto* m = doc_->GetElementById("mi-autonest")) m->SetClass("on", st.autoNested);

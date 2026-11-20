@@ -44,6 +44,7 @@ struct AppState {
     int newSongBpm = 120;
     float uiScale = 1.f;      // on top of the screen's own scale
     float screenScale = 1.f;  // the monitor's content scale (main.cpp)
+    std::string showWindow, hideWindow; // requests (the remote): a window to open / close
     int chooseWavetable = -1;    // request: file dialog for the selected wavetable channel's oscillator 0 / 1 table
     bool chooseSample = false;   // request: file dialog for the selected channel's sample (a Slicer's loop too)
     int slicerSel = 0;           // the Slicer's selected slice (Instrument window)
