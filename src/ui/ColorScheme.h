@@ -5,6 +5,9 @@
 //   Default: the Skale colors as they are. High contrast: black, white and pure bright accents.
 //   Monokai / Dracula: greys follow the palette's background-to-foreground ramp by lightness,
 //   accents become the palette's nearest accent hue (dark and light variants kept).
+//   M2000: a deep navy-blue ramp up to brushed silver, teal / green / lime blocks, orange icons.
+//   Cactus: deep teal to treasury green greys, soft green / soft teal highlights.
+//   Nightwatch: blood-dark maroon to signal red, pink-white text, orange / gold / green / blue accents.
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -13,9 +16,9 @@ namespace Rml { class ElementDocument; }
 
 namespace daw {
 
-enum ColorSchemeId { kSchemeDefault, kSchemeHighContrast, kSchemeMonokai, kSchemeDracula, kSchemeCount };
+enum ColorSchemeId { kSchemeDefault, kSchemeHighContrast, kSchemeMonokai, kSchemeDracula, kSchemeM2000, kSchemeCactus, kSchemeNightwatch, kSchemeCount };
 
-const std::vector<const char*>& ColorSchemeNames(); // "Default", "High contrast", "Monokai", "Dracula"
+const std::vector<const char*>& ColorSchemeNames(); // "Default", "High contrast", "Monokai", "Dracula", "M2000", "Cactus", "Nightwatch"
 int ColorScheme();
 int ColorSchemeRevision();       // changes with the scheme: views redraw
 void SetColorScheme(int scheme); // the drawn views (call ApplyColorScheme for the stylesheet)

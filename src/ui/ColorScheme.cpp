@@ -23,6 +23,7 @@ struct Palette {
     std::vector<Stop> greys;     // lightness -> color
     std::vector<uint32_t> accents;
     uint32_t dark, light;        // what dark / light accents blend toward
+    uint32_t muted = 0;          // muted colors (title bars) as this color; 0: the nearest accent
 };
 
 Rgb fromHex(uint32_t h) { return {float((h >> 16) & 255) / 255.f, float((h >> 8) & 255) / 255.f, float(h & 255) / 255.f}; }
@@ -72,7 +73,19 @@ const Palette& palette(int s)
         {{0, 0x15161e}, {.08f, 0x191a21}, {.15f, 0x21222c}, {.25f, 0x282a36}, {.35f, 0x343746}, {.45f, 0x44475a}, {.60f, 0x6272a4}, {.80f, 0xbfc3d9}, {1, 0xf8f8f2}},
         {0x50fa7b, 0xf1fa8c, 0xffb86c, 0xff5555, 0xff79c6, 0x8be9fd, 0xbd93f9},
         0x191a21, 0xf8f8f2};
-    return s == kSchemeHighContrast ? hc : s == kSchemeMonokai ? monokai : dracula;
+    static const Palette m2000 = { // navy grid and panels, brighter blue bars, silver bezels
+        {{0, 0x02061a}, {.08f, 0x050c30}, {.15f, 0x0a1650}, {.25f, 0x0f2170}, {.35f, 0x1a2f8c}, {.45f, 0x4a5a90}, {.60f, 0x9aa0b4}, {.80f, 0xd0d4dc}, {1, 0xffffff}},
+        {0x20b080, 0x3cd070, 0xa0f040, 0xf09020, 0xe03030, 0x40c0f0, 0x3060ff},
+        0x050c30, 0xffffff};
+    static const Palette cactus = { // Deep Teal 0a1f1a, Dark Green 113919, Green 32a548, Soft Green 8ed6b6, Soft Teal cfede1
+        {{0, 0x06140f}, {.08f, 0x0a1f1a}, {.15f, 0x0e2b1b}, {.25f, 0x113919}, {.35f, 0x1c5a28}, {.45f, 0x2a7a3a}, {.60f, 0x5fb88a}, {.80f, 0x8ed6b6}, {.92f, 0xcfede1}, {1, 0xf0faf5}},
+        {0x32a548, 0x8ed6b6, 0x3fc1a0, 0xc8e65a, 0xe8a040, 0xe05a4a},
+        0x0a1f1a, 0xcfede1};
+    static const Palette nightwatch = { // a dark maroon editor: red bars, pink-white text, warm syntax accents
+        {{0, 0x160000}, {.08f, 0x220000}, {.15f, 0x2e0000}, {.25f, 0x3c0404}, {.35f, 0x560a0a}, {.45f, 0x8c1a1a}, {.60f, 0xb84a4a}, {.80f, 0xe8c4c4}, {1, 0xfff2f2}},
+        {0x6fd36f, 0xf0c040, 0xff8a3a, 0xff4a4a, 0xff6a9a, 0x4aa8ff, 0x50d0e0},
+        0x220000, 0xfff2f2, 0xa81c1c};
+    return s == kSchemeHighContrast ? hc : s == kSchemeMonokai ? monokai : s == kSchemeDracula ? dracula : s == kSchemeM2000 ? m2000 : s == kSchemeCactus ? cactus : nightwatch;
 }
 
 Rgb mapRgb(Rgb c, int s)
@@ -91,6 +104,7 @@ Rgb mapRgb(Rgb c, int s)
         if (d < bd) { bd = d; best = a; }
     }
     const Rgb acc = fromHex(best);
+    if (sat < .45f && p.muted) return mix(fromHex(p.dark), fromHex(p.muted), std::clamp(l * 1.6f, .3f, 1.f));
     if (sat < .45f) return mix(fromHex(p.dark), acc, std::clamp(l * 1.1f, .2f, .65f)); // a muted color (title bars): a darker accent, text stays readable
     if (l < .35f) return mix(fromHex(p.dark), acc, std::max(.15f, l / .35f));
     if (l > .72f) return mix(acc, fromHex(p.light), std::min(.6f, (l - .72f) / .28f));
@@ -101,7 +115,7 @@ Rgb mapRgb(Rgb c, int s)
 
 const std::vector<const char*>& ColorSchemeNames()
 {
-    static const std::vector<const char*> n = {"Default", "High contrast", "Monokai", "Dracula"};
+    static const std::vector<const char*> n = {"Default", "High contrast", "Monokai", "Dracula", "M2000", "Cactus", "Nightwatch"};
     return n;
 }
 

@@ -502,7 +502,7 @@ DS-DAW 2 menu (top left) › **Settings...**: the audio **Output** (the ALSA pla
 **Rescan** after plugging one in) and **Buffer** (5-80 ms: less delay when you play, or no dropouts
 on a busy computer), applied with **Apply** (the audio restarts; **Now** shows what runs); the
 **MIDI** input routing (as the toolbar's switch); the interface **Scale** (75-200 %, at once);
-the **Colors** of the whole interface (Default, High contrast, Monokai, Dracula; at once: one
+the **Colors** of the whole interface (Default, High contrast, Monokai, Dracula, M2000, Cactus, Nightwatch; at once: one
 color mapping applied to the stylesheet and to every drawn view);
 **Ask before exit** (an unsaved song always asks); the **Tempo** of new songs; the **Metronome**
 volume. They are kept in `~/.config/ds-daw2/session.ini`. **Exit** in the same menu closes the
