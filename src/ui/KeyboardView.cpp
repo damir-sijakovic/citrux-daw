@@ -68,16 +68,19 @@ void KeyboardView::Draw(NVGcontext* vg, float w, float h)
     const AppState& st = State();
     nvgBeginPath(vg); nvgRect(vg, 0, 0, w, h); nvgFillColor(vg, screen()); nvgFill(vg);
 
-    // top strip: computer-keyboard range (Z..M = octave, Q..I = octave+1)
+    // top strip: computer-keyboard range (Default: 29 notes, Z.. / Q..; Alternative: 40, Z to 0)
     const int base = (st.octave + 1) * 12;
     {
         const KeyRect a = keyRect(std::clamp(base, kLo, kHi), w, h);
-        const KeyRect b = keyRect(std::clamp(base + 28, kLo, kHi), w, h);
-        nvgBeginPath(vg); nvgRect(vg, a.x, 3, b.x + b.w - a.x, kTopH - 6);
+        const KeyRect b = keyRect(std::clamp(base + (st.keyLayout == 1 ? 39 : 28), kLo, kHi), w, h);
+        const float boxY = 2.5f, boxH = kTopH - 5;
+        nvgBeginPath(vg); nvgRect(vg, a.x + .5f, boxY, b.x + b.w - a.x - 1, boxH);
         nvgFillColor(vg, rgb(183, 222, 167, 60)); nvgFill(vg);
         nvgStrokeColor(vg, points()); nvgStrokeWidth(vg, 1); nvgStroke(vg);
-        nvgFontFace(vg, kMonoFont); nvgFontSize(vg, 10); nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
-        nvgFillColor(vg, points()); nvgText(vg, a.x + 4, kTopH / 2, "PC KEYS", nullptr);
+        // capitals centred in the box: the baseline from the cap height (ALIGN_MIDDLE centres the whole line, too high)
+        const float fs = 10, cap = fs * .72f;
+        nvgFontFace(vg, kMonoFont); nvgFontSize(vg, fs); nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE);
+        nvgFillColor(vg, points()); nvgText(vg, a.x + 4, std::round(boxY + (boxH + cap) / 2), "PC KEYS", nullptr);
     }
 
     auto pressedColor = [](int vel) { const float t = vel / 127.f; return nvgLerpRGBA(rgb(120, 190, 100), led(), t); };

@@ -607,14 +607,22 @@ void WindowManager::Update(double dt)
     } else setText("pr-title", "Piano roll");
 
     statTimer_ -= dt;
-    if (st.noticeTime > 0) {
-        st.noticeTime -= dt;
-        setText("stat", st.notice);
-        if (st.noticeTime <= 0) statTimer_ = 0;
-    } else if (statTimer_ <= 0) {
-        statTimer_ = .25;
-        std::snprintf(b, sizeof b, "VOX %3d  CPU %3d%%", eng.ActiveVoices(), int(eng.CpuLoad() * 100 + .5f));
-        setText("stat", b);
+    { // VOX / CPU meters; a notice takes their place for a moment
+        const bool notice = st.noticeTime > 0;
+        for (const char* id : {"vox-l", "vox", "cpu-l", "cpu"})
+            if (auto* e = doc_->GetElementById(id)) e->SetClass("toff", notice);
+        if (auto* e = doc_->GetElementById("stat")) e->SetClass("toff", !notice);
+        if (notice) {
+            st.noticeTime -= dt;
+            setText("stat", st.notice);
+            if (st.noticeTime <= 0) statTimer_ = 0;
+        } else if (statTimer_ <= 0) {
+            statTimer_ = .25;
+            const int cpu = int(eng.CpuLoad() * 100 + .5f);
+            setText("vox", std::to_string(eng.ActiveVoices()));
+            setText("cpu", std::to_string(cpu) + "%");
+            if (auto* e = doc_->GetElementById("cpu")) { e->SetClass("warn", cpu > 70 && cpu <= 90); e->SetClass("hot", cpu > 90); }
+        }
     }
 
     const unsigned m = Midi().EventCounter();

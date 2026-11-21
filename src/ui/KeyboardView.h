@@ -28,7 +28,7 @@ private:
     std::array<uint8_t, 128> shown_{};
     int lastChannel_ = -1, lastOctave_ = -1;
     int mouseNote_ = -1, mouseChannel_ = 0;
-    static constexpr float kTopH = 14;
+    static constexpr float kTopH = 18; // the PC KEYS strip
 };
 
 } // namespace daw

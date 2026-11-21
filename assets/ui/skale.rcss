@@ -239,7 +239,12 @@ select selectbox option:hover, select selectbox option:checked { background-colo
 #ch-num, #oct, #vel { width: 34dp; text-align: right; padding: 0 5dp; }
 #ch-preset { width: 160dp; font-size: 12dp; overflow: hidden; white-space: nowrap; }
 #ch-preset:hover { color: #ffffff; }
-.tstat { height: 22dp; padding: 0 6dp; line-height: 20dp; font-family: "JetBrains Mono"; font-weight: normal; font-size: 11dp; color: #9ba4ae; white-space: nowrap; }
+.tstat { height: 22dp; padding: 0 8dp; line-height: 20dp; font-family: "JetBrains Mono"; font-weight: normal; font-size: 11dp; color: #9ba4ae; white-space: nowrap; overflow: hidden; flex-shrink: 1; min-width: 0; } /* notices, in place of VOX / CPU for a moment */
+.tmeter { width: 30dp; text-align: right; } /* VOX / CPU: like OCT, the digits right-aligned (they do not move) */
+.tmeter.wide { width: 46dp; }
+#cpu.warn { color: #e0b040; }
+#cpu.hot { color: #ff5a4a; }
+.toff { display: none; }
 #topbar .grow { flex: 1; }
 #topbar select { width: 70dp; }
 .tbtn.wide { width: auto; padding: 0 7dp; font-size: 9dp; text-transform: uppercase; }
