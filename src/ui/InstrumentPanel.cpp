@@ -148,6 +148,23 @@ void InstrumentPanel::Attach(Rml::ElementDocument* doc)
             if (Rml::Element* e = doc->GetElementById(sbox[k])) e->SetInnerRML(ss[k]);
         stringShown_.assign(size_t(StringParams::kCount), std::string("\x01"));
     }
+    // Acid: rows by section
+    {
+        const auto& aps = AcidParams::Params();
+        std::string as[3];
+        auto section = [](int i) {
+            switch (i) {
+            case AcidParams::kWave: case AcidParams::kTuning: case AcidParams::kVolume: return 0;
+            case AcidParams::kAccent: case AcidParams::kSlide: return 2;
+            default: return 1; // the filter
+            }
+        };
+        for (int i = 0; i < AcidParams::kCount; ++i) as[section(i)] += paramRow(aps[size_t(i)], "acp", i);
+        const char* abox[3] = {"acid-osc", "acid-filter", "acid-play"};
+        for (int k = 0; k < 3; ++k)
+            if (Rml::Element* e = doc->GetElementById(abox[k])) e->SetInnerRML(as[k]);
+        acidShown_.assign(size_t(AcidParams::kCount), std::string("\x01"));
+    }
 
     // Mono: rows by section
     {
@@ -314,6 +331,15 @@ void InstrumentPanel::syncRow(const ParamInfo& p, const std::string& prefix, int
             std::snprintf(b, sizeof b, "%.4f", ParamToNorm(p, v));
             if (in->GetValue() != b) in->SetValue(b);
         }
+}
+
+void InstrumentPanel::refreshAcid(bool sliders)
+{
+    const AcidParams& m = Audio().acid[State().channel];
+    syncing_ = true;
+    const auto& ps = AcidParams::Params();
+    for (int i = 0; i < AcidParams::kCount; ++i) syncRow(ps[size_t(i)], "acp", i, m.Get(i), acidShown_[size_t(i)], sliders);
+    syncing_ = false;
 }
 
 void InstrumentPanel::refreshString(bool sliders)
@@ -519,13 +545,16 @@ void InstrumentPanel::Update()
     const bool stOn = eng.IsString(ch);
     if (stOn) refreshString(ch != stringChannel_);
     stringChannel_ = stOn ? ch : -1;
+    const bool acOn = eng.IsAcid(ch);
+    if (acOn) refreshAcid(ch != acidChannel_);
+    acidChannel_ = acOn ? ch : -1;
     { // automated parameters: their names in green (checked when the lanes or the channel change)
         std::string asig = std::to_string(ch) + "|" + std::to_string(st.songRevision);
         if (asig != autoSig_) {
             autoSig_ = asig;
-            static const std::pair<const char*, const char*> kRows[] = {{"mnp", "mono"}, {"wtp", "wt"}, {"hx", "hex"}, {"dxp", "fm"}, {"sfp", "sfenv"}, {"slp", "slicer"}, {"stp", "string"}};
-            static const int kCounts[] = {MonoParams::kCount, WtParams::kCount, HexParams::kCount, DexedParams::kCount, SfParams::kCount, SlicerParams::kCount, StringParams::kCount};
-            for (int r = 0; r < 7; ++r)
+            static const std::pair<const char*, const char*> kRows[] = {{"mnp", "mono"}, {"wtp", "wt"}, {"hx", "hex"}, {"dxp", "fm"}, {"sfp", "sfenv"}, {"slp", "slicer"}, {"stp", "string"}, {"acp", "acid"}};
+            static const int kCounts[] = {MonoParams::kCount, WtParams::kCount, HexParams::kCount, DexedParams::kCount, SfParams::kCount, SlicerParams::kCount, StringParams::kCount, AcidParams::kCount};
+            for (int r = 0; r < 8; ++r)
                 for (int i = 0; i < kCounts[r]; ++i)
                     if (Rml::Element* n = doc_->GetElementById(std::string(kRows[r].first) + "n" + std::to_string(i)))
                         n->SetClass("auto", IsAutomated(std::string(kRows[r].second) + ":" + AutoChainToken(ch) + ":" + std::to_string(i)));
@@ -572,6 +601,7 @@ void InstrumentPanel::Update()
         show("inst-hex", hx);
         show("inst-mono", mnOn);
         show("inst-string", eng.IsString(ch));
+        show("inst-acid", eng.IsAcid(ch));
         show("inst-slicer", eng.IsSlicer(ch));
         show("inst-drum", eng.IsDrumSynth(ch));
         if (sample) {
@@ -639,7 +669,7 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
                 if (AddAutomationLane(target)) { st.openAutomation = true; st.notify("AUTOMATION: " + DescribeAutoTarget(target).label); }
                 return;
             }
-        static const std::pair<const char*, const char*> kRows[] = {{"mnpdef", "mono"}, {"wtpdef", "wt"}, {"hxdef", "hex"}, {"dxpdef", "fm"}, {"sfpdef", "sfenv"}, {"slpdef", "slicer"}, {"stpdef", "string"}};
+        static const std::pair<const char*, const char*> kRows[] = {{"mnpdef", "mono"}, {"wtpdef", "wt"}, {"hxdef", "hex"}, {"dxpdef", "fm"}, {"sfpdef", "sfenv"}, {"slpdef", "slicer"}, {"stpdef", "string"}, {"acpdef", "acid"}};
         for (Rml::Element* x = t; x; x = x->GetParentNode())
             for (const auto& [attr, token] : kRows)
                 if (x->HasAttribute(attr)) {
@@ -922,6 +952,50 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
                 const int i = g->GetAttribute<int>("stptog", -1);
                 if (i >= 0 && i < StringParams::kCount) eng.strings[ch].Set(i, eng.strings[ch].Get(i) >= .5f ? 0.f : 1.f);
                 refreshString(true);
+                return;
+            }
+    }
+    if (eng.IsAcid(ch)) { // Acid rows
+        if (e.GetId() == Rml::EventId::Change && t->HasAttribute("acp")) {
+            if (syncing_) return;
+            const int i = t->GetAttribute<int>("acp", -1);
+            if (i < 0 || i >= AcidParams::kCount) return;
+            const ParamInfo& p = AcidParams::Params()[size_t(i)];
+            const float raw = float(std::atof(e.GetParameter<Rml::String>("value", "0").c_str()));
+            eng.acid[ch].Set(i, p.kind == ParamInfo::Kind::Choice ? raw : ParamFromNorm(p, raw));
+            refreshAcid(false);
+            return;
+        }
+        if (e.GetId() == Rml::EventId::Dblclick) {
+            Rml::Element* d = t;
+            while (d && !d->HasAttribute("acpdef")) d = d->GetParentNode();
+            if (d) {
+                const int i = d->GetAttribute<int>("acpdef", -1);
+                if (i >= 0 && i < AcidParams::kCount) eng.acid[ch].Set(i, AcidParams::Params()[size_t(i)].def);
+                refreshAcid(true);
+                return;
+            }
+        }
+        if (e.GetId() == Rml::EventId::Mousescroll) {
+            Rml::Element* s = t;
+            while (s && !s->HasAttribute("acp")) s = s->GetParentNode();
+            if (s) {
+                const int i = s->GetAttribute<int>("acp", -1);
+                if (i < 0 || i >= AcidParams::kCount) return;
+                const ParamInfo& p = AcidParams::Params()[size_t(i)];
+                const int dir = e.GetParameter<float>("wheel_delta_y", 0.f) < 0 ? 1 : -1;
+                if (p.kind == ParamInfo::Kind::Choice) eng.acid[ch].Set(i, eng.acid[ch].Get(i) + float(dir));
+                else eng.acid[ch].Set(i, ParamFromNorm(p, ParamToNorm(p, eng.acid[ch].Get(i)) + dir * (e.GetParameter<int>("shift_key", 0) ? .002f : .01f)));
+                refreshAcid(true);
+                e.StopPropagation();
+                return;
+            }
+        }
+        if (e.GetId() == Rml::EventId::Click)
+            if (Rml::Element* g = [&] { Rml::Element* x = t; while (x && !x->HasAttribute("acptog")) x = x->GetParentNode(); return x; }()) {
+                const int i = g->GetAttribute<int>("acptog", -1);
+                if (i >= 0 && i < AcidParams::kCount) eng.acid[ch].Set(i, eng.acid[ch].Get(i) >= .5f ? 0.f : 1.f);
+                refreshAcid(true);
                 return;
             }
     }

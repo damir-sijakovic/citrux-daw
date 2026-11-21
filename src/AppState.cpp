@@ -297,6 +297,10 @@ size_t StateHash()
             o << "string";
             for (int k = 0; k < StringParams::kCount; ++k) o << ',' << eng.strings[c].Get(k);
         }
+        if (eng.IsAcid(c)) {
+            o << "acid";
+            for (int k = 0; k < AcidParams::kCount; ++k) o << ',' << eng.acid[c].Get(k);
+        }
         if (eng.IsDexed(c)) {
             o << eng.dexed[c].name << '|';
             for (uint8_t b : eng.dexed[c].voice) o << int(b) << '.';
@@ -362,6 +366,7 @@ static void setInstrument(int ch, Instrument kind)
     else if (kind == Instrument::HexWave) { eng.hex[ch].Reset(); eng.SetHexSynth(ch); }
     else if (kind == Instrument::Mono) { eng.mono[ch].Reset(); eng.SetMonoSynth(ch); }
     else if (kind == Instrument::String) { eng.strings[ch].Reset(); eng.SetStringSynth(ch); }
+    else if (kind == Instrument::Acid) { eng.acid[ch].Reset(); eng.SetAcidSynth(ch); }
     else if (kind == Instrument::Drums) { eng.drum[ch].Reset(); eng.SetDrumSynth(ch); } // the default kit (GM keys)
     else if (kind == Instrument::Slicer) { eng.slicer[ch].Reset(); eng.SetSlicer(ch); eng.SetSlices(ch, nullptr); }
     else if (kind == Instrument::Wavetable) { eng.wt[ch].Reset(); MakeWavetableSynth(ch); }
@@ -695,6 +700,13 @@ void applyInstrument(const Values& v, int c, const std::string& n)
         for (std::string pv; std::getline(ps, pv, ',') && k < StringParams::kCount; ++k) eng.strings[c].Set(k, float(std::atof(pv.c_str())));
         eng.SetStringSynth(c);
     }
+    if (auto av = v.find("acid" + n); av != v.end()) { // acidN=parameters (after the program line)
+        eng.acid[c].Reset();
+        std::stringstream ps(av->second);
+        int k = 0;
+        for (std::string pv; std::getline(ps, pv, ',') && k < AcidParams::kCount; ++k) eng.acid[c].Set(k, float(std::atof(pv.c_str())));
+        eng.SetAcidSynth(c);
+    }
     if (auto mv = v.find("mono" + n); mv != v.end()) { // monoN=parameters (after the program line)
         eng.mono[c].Reset();
         std::stringstream ps(mv->second);
@@ -890,6 +902,11 @@ void writeInstrument(std::ostream& out, int c, const std::string& n, bool withSo
     if (eng.IsString(c)) { // stringN=all synth parameters
         out << "string" << n << "=";
         for (int k = 0; k < StringParams::kCount; ++k) out << (k ? "," : "") << eng.strings[c].Get(k);
+        out << "\n";
+    }
+    if (eng.IsAcid(c)) { // acidN=all synth parameters
+        out << "acid" << n << "=";
+        for (int k = 0; k < AcidParams::kCount; ++k) out << (k ? "," : "") << eng.acid[c].Get(k);
         out << "\n";
     }
     if (eng.IsMono(c)) { // monoN=all synth parameters

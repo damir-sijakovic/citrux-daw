@@ -63,7 +63,7 @@ icon { display: block; width: 16dp; height: 16dp; }
 .btn.mbtn.default { border-color: #b7dea7; }
 .btn.mbtn.danger { decorator: linear-gradient(180deg, #a04a3e, #7a3226 45%, #6a2820); }
 .btn.mbtn.danger:hover { decorator: linear-gradient(180deg, #b05a4e, #8a4236 45%, #7a3226); }
-.tbtn {
+.tbtn { flex-shrink: 0;
 	width: 26dp; height: 22dp; display: flex; align-items: center; justify-content: center;
 	decorator: linear-gradient(180deg, #74868b, #56676d 45%, #44535a);
 	border-width: 1dp; border-color: #1a2024; border-radius: 2dp;
@@ -74,8 +74,9 @@ icon { display: block; width: 16dp; height: 16dp; }
 .tdisp {
 	height: 22dp; padding: 0 8dp; line-height: 20dp;
 	font-family: "JetBrains Mono"; font-weight: normal; font-size: 15dp; color: #b7dea7;
+	white-space: nowrap; flex-shrink: 0; /* a narrow window must not squeeze the time / BPM (cut off, wrapped) */
 }
-#time { width: 112dp; }
+#time { width: 120dp; }
 #tempo { width: 92dp; text-align: right; drag: drag; cursor: resize; }
 
 /* ---------- main area ---------- */
@@ -202,7 +203,7 @@ pianoroll { display: block; flex: 1 1 0; drag: drag; }
 	height: 18dp; min-width: 24dp; padding: 0 4dp; line-height: 16dp; text-align: right;
 	font-family: "JetBrains Mono"; font-weight: normal; font-size: 13dp; color: #b7dea7;
 }
-.arrows { display: flex; flex-direction: column; gap: 1dp; }
+.arrows { display: flex; flex-direction: column; gap: 1dp; flex-shrink: 0; }
 .abtn {
 	width: 12dp; height: 8dp; line-height: 7dp; text-align: center;
 	font-family: "JetBrains Mono"; font-weight: normal; font-size: 6dp; color: #1e2a22;
@@ -234,10 +235,11 @@ select selectbox option { display: block; padding: 1dp 5dp; color: #d9d9d9; }
 select selectbox option:hover, select selectbox option:checked { background-color: #3c5266; color: #ffffff; }
 
 /* =================================================================== DS-DAW 2 additions */
-.tlabel { color: #9ba4ae; font-size: 8dp; text-transform: uppercase; margin: 0 2dp 0 4dp; }
+.tlabel { color: #9ba4ae; font-size: 8dp; text-transform: uppercase; margin: 0 2dp 0 4dp; flex-shrink: 0; white-space: nowrap; }
+#midi-route { flex-shrink: 0; }
 #sf-name { width: 150dp; font-size: 12dp; overflow: hidden; white-space: nowrap; cursor: pointer; }
 #ch-num, #oct, #vel { width: 34dp; text-align: right; padding: 0 5dp; }
-#ch-preset { width: 160dp; font-size: 12dp; overflow: hidden; white-space: nowrap; }
+#ch-preset { width: 160dp; min-width: 40dp; flex-shrink: 1; font-size: 12dp; overflow: hidden; white-space: nowrap; } /* the one that gives way in a narrow window */
 #ch-preset:hover { color: #ffffff; }
 .tstat { height: 22dp; padding: 0 8dp; line-height: 20dp; font-family: "JetBrains Mono"; font-weight: normal; font-size: 11dp; color: #9ba4ae; white-space: nowrap; overflow: hidden; flex-shrink: 1; min-width: 0; } /* notices, in place of VOX / CPU for a moment */
 .tmeter { width: 30dp; text-align: right; } /* VOX / CPU: like OCT, the digits right-aligned (they do not move) */

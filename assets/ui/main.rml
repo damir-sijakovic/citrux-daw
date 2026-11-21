@@ -182,6 +182,7 @@
 				<div class="mitem" act="rackrep:fm">FM (Dexed)</div>
 				<div class="mitem" act="rackrep:mono">Mono (bass synth)</div>
 				<div class="mitem" act="rackrep:string">String (plucked)</div>
+				<div class="mitem" act="rackrep:acid">Acid (bass line)</div>
 				<div class="mitem" act="rackrep:drums">Drum Synth</div>
 				<div class="mitem" act="rackrep:slicer">Slicer (beat slicer)</div>
 				<div class="mitem" act="rackrep:clip">Audio Clip</div>
@@ -196,6 +197,7 @@
 						<option value="wavetable">Wavetable</option>
 						<option value="mono">Mono (bass synth)</option>
 						<option value="string">String (plucked)</option>
+						<option value="acid">Acid (bass line)</option>
 						<option value="drums">Drum Synth</option>
 						<option value="slicer">Slicer (beat slicer)</option>
 						<option value="clip">Audio Clip</option>
@@ -363,6 +365,14 @@
 				<div id="inst-drum" class="instbody hexbody">
 					<div class="irow2"><span class="label">Pad</span><select id="drum-padsel" class="wttable"></select><div class="btn" dplay="1" title="Hear the pad (hold)">Play</div></div>
 					<div id="drum-params"></div>
+				</div>
+				<div id="inst-acid" class="instbody hexbody">
+					<div class="fmhead">Oscillator</div>
+					<div id="acid-osc"></div>
+					<div class="fmhead">Filter</div>
+					<div id="acid-filter"></div>
+					<div class="fmhead">Accent / slide</div>
+					<div id="acid-play"></div>
 				</div>
 				<div id="inst-string" class="instbody hexbody">
 					<div class="fmhead">String</div>

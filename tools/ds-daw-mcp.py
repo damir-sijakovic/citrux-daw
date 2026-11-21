@@ -178,6 +178,8 @@ def t_instrument(a):
         for pad, settings in (a.get("drum_pads") or {}).items():
             r = daw("drum_pad", ch, pad, *["%s=%s" % (k, value(v)) for k, v in (settings or {}).items()])
         return r
+    if a.get("acid") or a.get("acid_params"): # Acid: a mono bass-line synth (goes with the Pattern effect)
+        return daw("acid", ch, *["%s=%s" % (k, value(v)) for k, v in (a.get("acid_params") or {}).items()])
     if a.get("string") or a.get("string_params"): # String: a plucked string (waveguide)
         return daw("string", ch, *["%s=%s" % (k, value(v)) for k, v in (a.get("string_params") or {}).items()])
     if a.get("mono") or a.get("mono_params"): # Mono bass synth
@@ -381,6 +383,9 @@ TOOLS = [
          "level dB, pan -100..100, tune st, decay ms, tone %, snap % (their meaning depends on the model: pitch drop, brightness, "
          "click, noise, slap, trill, scrape speed), highpass Hz (20 = off), drive %, velocity %, choke 0-8}}; daw_state lists the pads (pad 1 = key 36 "
          "kick, ..., pads 17-47 the rest of GM). "
+         "Or Acid (acid=true, acid_params): a mono bass-line synth: wave saw/square, tuning st, cutoff Hz, resonance %, "
+         "envmod %, decay ms, accent %, slidetime ms, drive %, volume dB; velocity 100+ = accent, overlapping notes "
+         "slide; pair it with the 'pattern' note effect (a 16/32-step bass line). "
          "Or the String (string=true, string_params): a plucked string (waveguide model): decay s, color %, "
          "position % (where it is plucked: low = near the bridge, bright), stiffness % (piano-wire overtones), tension % "
          "(hard plucks start sharp), norm on|off (every note rings Decay), gate on|off (release damps; release ms), velocity %, "
@@ -425,6 +430,7 @@ TOOLS = [
           "wavetable": {"type": "boolean"}, "wavetable_params": {"type": "object"},
           "mono": {"type": "boolean"}, "mono_params": {"type": "object"},
           "string": {"type": "boolean"}, "string_params": {"type": "object"},
+          "acid": {"type": "boolean"}, "acid_params": {"type": "object"},
           "drums": {"type": ["boolean", "string"]}, "drum_pads": {"type": "object"},
           "slicer": {"type": "string"}, "slicer_params": {"type": "object"}, "slicer_dump": {"type": "boolean"}},
          ["channel"]),

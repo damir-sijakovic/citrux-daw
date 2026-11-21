@@ -49,6 +49,14 @@ It is built with plain `make`, with no CMake.
     Half height, Zero wait, or Peak+half (square toward triangle), on A, B or both
   - **LFO** per voice (restarts with each note): sine, triangle, saw, square or random; rate,
     delay (fades in, e.g. a late vibrato); to the shape, pitch (cents), cutoff and volume (tremolo)
+* **Acid (bass line).** *Add instrument… → Acid* adds a simple monophonic bass-line synth in the
+  classic style (our own design), made to go with the **Pattern** note effect: one oscillator (Saw
+  or Square, bandlimited) through a resonant 4-pole low-pass that saturates softly, **Tuning**,
+  **Cutoff**, **Resonance**, **Env mod** (how far each note opens the filter), **Decay** (how fast
+  it closes), **Accent**, **Slide time**, **Drive**, **Volume**. Velocity 100 and up is an
+  **accent**: louder, with a short, strong filter sweep that builds up over accents in a row (Pattern:
+  Accent vel. 127, Velocity 90). A note that starts while the previous one is held (or a Pattern
+  slide) **slides** without a new attack. Presets in `presets/instrument/acid`.
 * **FM (Dexed).** *Add instrument… → FM (Dexed)*: a Yamaha DX7 — it plays DX7 voices with the sound engine of
   [Dexed](vendor/dexed-master) — the msfa engine, tuned against real DX7s, so everything a voice
   holds sounds as on the DX7 (pitch envelope, all LFO shapes and delay, keyboard rate and level

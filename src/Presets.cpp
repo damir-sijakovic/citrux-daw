@@ -155,6 +155,7 @@ void startSynth(int ch, const std::string& kind)
     else if (kind == "mono") eng.SetMonoSynth(ch);
     else if (kind == "drumsynth") eng.SetDrumSynth(ch);
     else if (kind == "string") eng.SetStringSynth(ch);
+    else if (kind == "acid") eng.SetAcidSynth(ch);
 }
 
 } // namespace
@@ -170,6 +171,7 @@ std::string InstrumentKind(int ch)
     if (eng.IsMono(ch)) return "mono";
     if (eng.IsDrumSynth(ch)) return "drumsynth";
     if (eng.IsString(ch)) return "string";
+    if (eng.IsAcid(ch)) return "acid";
     return {};
 }
 
@@ -188,7 +190,9 @@ bool SaveInstrumentPreset(int ch, const std::string& path, std::string& error)
     const std::string kind = InstrumentKind(ch);
     std::ostringstream o;
     o << "kind=" << kind << "\n";
-    if (kind == "string") {
+    if (kind == "acid") {
+        o << paramLines(AcidParams::Params(), [&](int i) { return eng.acid[ch].Get(i); });
+    } else if (kind == "string") {
         o << paramLines(StringParams::Params(), [&](int i) { return eng.strings[ch].Get(i); });
     } else if (kind == "mono") {
         o << paramLines(MonoParams::Params(), [&](int i) { return eng.mono[ch].Get(i); });
@@ -211,7 +215,7 @@ bool SaveInstrumentPreset(int ch, const std::string& path, std::string& error)
         for (uint8_t b : d.voice) { std::snprintf(hx, sizeof hx, "%02x", b); o << hx; }
         o << "\n" << paramLines(DexedParams::Params(), [&](int i) { return d.Get(i); });
     } else {
-        error = "only HexWave, FM, wavetable, Mono, String and Drum Synth channels have presets";
+        error = "only HexWave, FM, wavetable, Mono, String, Acid and Drum Synth channels have presets";
         return false;
     }
     return writeFile(path, o.str(), error);
@@ -223,7 +227,11 @@ bool LoadInstrumentPreset(int ch, const std::string& path, std::string& error)
     if (!readFile(path, v, error)) return false;
     Engine& eng = Audio();
     const std::string kind = v["kind"] == "drums" ? std::string("drumsynth") : v["kind"]; // kits from before the rename
-    if (kind == "string") {
+    if (kind == "acid") {
+        AcidParams& ap = eng.acid[ch];
+        ap.Reset();
+        applyParams(AcidParams::Params(), v, [&](int i, float x) { ap.Set(i, x); });
+    } else if (kind == "string") {
         StringParams& sp = eng.strings[ch];
         sp.Reset();
         applyParams(StringParams::Params(), v, [&](int i, float x) { sp.Set(i, x); });
@@ -275,7 +283,15 @@ void RandomizeInstrument(int ch)
 {
     Engine& eng = Audio();
     const std::string kind = InstrumentKind(ch);
-    if (kind == "string") { // another string: the volume and the body type's amount stay sensible
+    if (kind == "acid") { // another bass line: the volume stays, the filter in a useful range
+        AcidParams& ap = eng.acid[ch];
+        const auto& ps = AcidParams::Params();
+        for (int i = 0; i < AcidParams::kCount; ++i)
+            if (i != AcidParams::kVolume && i != AcidParams::kTuning) ap.Set(i, randomValue(ps[size_t(i)]));
+        ap.Set(AcidParams::kCutoff, ParamFromNorm(ps[AcidParams::kCutoff], rnd(.2f, .6f)));
+        ap.Set(AcidParams::kResonance, rnd(40, 92));
+        ap.Set(AcidParams::kDrive, rnd() < .6f ? 0.f : rnd(10, 60));
+    } else if (kind == "string") { // another string: the volume and the body type's amount stay sensible
         StringParams& sp = eng.strings[ch];
         const auto& ps = StringParams::Params();
         for (int i = 0; i < StringParams::kCount; ++i)
@@ -341,6 +357,7 @@ void ResetInstrument(int ch)
     const std::string kind = InstrumentKind(ch);
     if (kind == "mono") eng.mono[ch].Reset();
     else if (kind == "string") eng.strings[ch].Reset();
+    else if (kind == "acid") eng.acid[ch].Reset();
     else if (kind == "drumsynth") eng.drum[ch].Reset();
     else if (kind == "hexwave") eng.hex[ch].Reset();
     else if (kind == "wavetable") { eng.wt[ch].Reset(); MakeWavetableSynth(ch); }
