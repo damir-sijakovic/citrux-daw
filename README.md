@@ -114,6 +114,22 @@ It is built with plain `make`, with no CMake.
   tempo** (the play speed follows the song tempo against the loop's, like tape), **Attack** /
   **Decay**, **Declick** (short fades at the slice edges), **Play to end** (run on past the slice
   while the key is held), **Gate** (stop on key release; off = the whole slice), **Volume**.
+* **String** (Add instrument… > String): a plucked-string synth, a waveguide string model (our own):
+  the string is a delay line read with cubic interpolation (every note in tune), with a loss
+  filter and a loop gain per round trip; the pluck is a noise burst one period long.
+  - **String**: **Decay** (how long it rings), **Color** (dull / woody to bright / metallic: the
+    pluck and the damping), **Position** (where it is plucked: near the bridge bright and nasal, in
+    the middle round and hollow), **Stiffness** (the overtones go sharp, as on steel and piano wire;
+    the fundamental stays in tune), **Tension** (a hard pluck starts sharp and settles).
+  - **Play**: **Norm** (every note rings for Decay; off: low notes ring longer, high notes shorter),
+    **Gate** (releasing the key damps the string, in **Release**; off: every note rings out),
+    **Velocity** (how much a harder pluck is louder and brighter).
+  - **Sound**: **Widen** (left and right are two strings a little apart), **Body** (None, Guitar,
+    Harp, Koto, Mandolin: the body's resonances on the strings) and **Body amount**, **Volume**.
+  - 16 voices; a key played again plucks its string while it still rings; pitch bend.
+  - Presets in `presets/instrument/string` (nylon guitar, steel guitar, harp, koto, mandolin,
+    pizzicato, classic pluck, piano wire, dark bass pluck, bright bell string); ☰ menu: load /
+    save / randomize / reset.
 * **Mono** (Add instrument… > Mono): a monophonic bass / lead synth, last-note priority, PolyBLEP
   oscillators (clean low notes).
   - **Oscillator**: Pitch, Wave (saw -> pulse), Width (pulse width), an oscillator LFO (synced

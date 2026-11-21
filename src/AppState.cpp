@@ -293,6 +293,10 @@ size_t StateHash()
             o << "mono";
             for (int k = 0; k < MonoParams::kCount; ++k) o << ',' << eng.mono[c].Get(k);
         }
+        if (eng.IsString(c)) {
+            o << "string";
+            for (int k = 0; k < StringParams::kCount; ++k) o << ',' << eng.strings[c].Get(k);
+        }
         if (eng.IsDexed(c)) {
             o << eng.dexed[c].name << '|';
             for (uint8_t b : eng.dexed[c].voice) o << int(b) << '.';
@@ -357,6 +361,7 @@ static void setInstrument(int ch, Instrument kind)
     }
     else if (kind == Instrument::HexWave) { eng.hex[ch].Reset(); eng.SetHexSynth(ch); }
     else if (kind == Instrument::Mono) { eng.mono[ch].Reset(); eng.SetMonoSynth(ch); }
+    else if (kind == Instrument::String) { eng.strings[ch].Reset(); eng.SetStringSynth(ch); }
     else if (kind == Instrument::Drums) { eng.drum[ch].Reset(); eng.SetDrumSynth(ch); } // the default kit (GM keys)
     else if (kind == Instrument::Slicer) { eng.slicer[ch].Reset(); eng.SetSlicer(ch); eng.SetSlices(ch, nullptr); }
     else if (kind == Instrument::Wavetable) { eng.wt[ch].Reset(); MakeWavetableSynth(ch); }
@@ -683,6 +688,13 @@ void applyInstrument(const Values& v, int c, const std::string& n)
             kit.Set(p, DrumPadParams::kKey, 0); // a song from before there were so many pads: those pads stay silent
         eng.SetDrumSynth(c);
     }
+    if (auto sv = v.find("string" + n); sv != v.end()) { // stringN=parameters (after the program line)
+        eng.strings[c].Reset();
+        std::stringstream ps(sv->second);
+        int k = 0;
+        for (std::string pv; std::getline(ps, pv, ',') && k < StringParams::kCount; ++k) eng.strings[c].Set(k, float(std::atof(pv.c_str())));
+        eng.SetStringSynth(c);
+    }
     if (auto mv = v.find("mono" + n); mv != v.end()) { // monoN=parameters (after the program line)
         eng.mono[c].Reset();
         std::stringstream ps(mv->second);
@@ -873,6 +885,11 @@ void writeInstrument(std::ostream& out, int c, const std::string& n, bool withSo
         out << "drumstride" << n << "=" << DrumPadParams::kCount << "\ndrums" << n << "=";
         for (int p = 0; p < DrumKit::kPads; ++p)
             for (int k = 0; k < DrumPadParams::kCount; ++k) out << (p || k ? "," : "") << eng.drum[c].Get(p, k);
+        out << "\n";
+    }
+    if (eng.IsString(c)) { // stringN=all synth parameters
+        out << "string" << n << "=";
+        for (int k = 0; k < StringParams::kCount; ++k) out << (k ? "," : "") << eng.strings[c].Get(k);
         out << "\n";
     }
     if (eng.IsMono(c)) { // monoN=all synth parameters

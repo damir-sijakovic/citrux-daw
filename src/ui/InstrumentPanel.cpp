@@ -135,6 +135,18 @@ void InstrumentPanel::Attach(Rml::ElementDocument* doc)
     if (Rml::Element* box = doc->GetElementById("dexed-params")) box->SetInnerRML(dr);
     dexedShown_.assign(DexedParams::Params().size(), std::string("\x01"));
 
+    // String: rows by section
+    {
+        const auto& sps = StringParams::Params();
+        std::string ss[3];
+        for (int i = 0; i < StringParams::kCount; ++i)
+            ss[i < StringParams::kFirstPlay ? 0 : i < StringParams::kFirstSound ? 1 : 2] += paramRow(sps[size_t(i)], "stp", i);
+        const char* sbox[3] = {"string-str", "string-play", "string-sound"};
+        for (int k = 0; k < 3; ++k)
+            if (Rml::Element* e = doc->GetElementById(sbox[k])) e->SetInnerRML(ss[k]);
+        stringShown_.assign(size_t(StringParams::kCount), std::string("\x01"));
+    }
+
     // Mono: rows by section
     {
         const auto& mps = MonoParams::Params();
@@ -300,6 +312,20 @@ void InstrumentPanel::syncRow(const ParamInfo& p, const std::string& prefix, int
             std::snprintf(b, sizeof b, "%.4f", ParamToNorm(p, v));
             if (in->GetValue() != b) in->SetValue(b);
         }
+}
+
+void InstrumentPanel::refreshString(bool sliders)
+{
+    const StringParams& m = Audio().strings[State().channel];
+    syncing_ = true;
+    const auto& ps = StringParams::Params();
+    for (int i = 0; i < StringParams::kCount; ++i) {
+        syncRow(ps[size_t(i)], "stp", i, m.Get(i), stringShown_[size_t(i)], sliders);
+        if (ps[size_t(i)].disabledBy >= 0) // free-running LFO rate: greyed while synced to the tempo
+            if (Rml::Element* e = doc_->GetElementById("mnps" + std::to_string(i)))
+                if (Rml::Element* row = e->GetParentNode()) row->SetClass("dis", m.Get(ps[size_t(i)].disabledBy) != 0);
+    }
+    syncing_ = false;
 }
 
 void InstrumentPanel::refreshMono(bool sliders)
@@ -485,13 +511,16 @@ void InstrumentPanel::Update()
     const bool smp = eng.IsSampler(ch), hx = eng.IsHexSynth(ch), wtOn = eng.IsWavetable(ch), dxOn = eng.IsDexed(ch), mnOn = eng.IsMono(ch);
     if (mnOn) refreshMono(ch != monoChannel_);
     monoChannel_ = mnOn ? ch : -1;
+    const bool stOn = eng.IsString(ch);
+    if (stOn) refreshString(ch != stringChannel_);
+    stringChannel_ = stOn ? ch : -1;
     { // automated parameters: their names in green (checked when the lanes or the channel change)
         std::string asig = std::to_string(ch) + "|" + std::to_string(st.songRevision);
         if (asig != autoSig_) {
             autoSig_ = asig;
-            static const std::pair<const char*, const char*> kRows[] = {{"mnp", "mono"}, {"wtp", "wt"}, {"hx", "hex"}, {"dxp", "fm"}, {"sfp", "sfenv"}, {"slp", "slicer"}};
-            static const int kCounts[] = {MonoParams::kCount, WtParams::kCount, HexParams::kCount, DexedParams::kCount, SfParams::kCount, SlicerParams::kCount};
-            for (int r = 0; r < 6; ++r)
+            static const std::pair<const char*, const char*> kRows[] = {{"mnp", "mono"}, {"wtp", "wt"}, {"hx", "hex"}, {"dxp", "fm"}, {"sfp", "sfenv"}, {"slp", "slicer"}, {"stp", "string"}};
+            static const int kCounts[] = {MonoParams::kCount, WtParams::kCount, HexParams::kCount, DexedParams::kCount, SfParams::kCount, SlicerParams::kCount, StringParams::kCount};
+            for (int r = 0; r < 7; ++r)
                 for (int i = 0; i < kCounts[r]; ++i)
                     if (Rml::Element* n = doc_->GetElementById(std::string(kRows[r].first) + "n" + std::to_string(i)))
                         n->SetClass("auto", IsAutomated(std::string(kRows[r].second) + ":" + AutoChainToken(ch) + ":" + std::to_string(i)));
@@ -537,6 +566,7 @@ void InstrumentPanel::Update()
         show("inst-smp", smp);
         show("inst-hex", hx);
         show("inst-mono", mnOn);
+        show("inst-string", eng.IsString(ch));
         show("inst-slicer", eng.IsSlicer(ch));
         show("inst-drum", eng.IsDrumSynth(ch));
         if (sample) {
@@ -604,7 +634,7 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
                 if (AddAutomationLane(target)) { st.openAutomation = true; st.notify("AUTOMATION: " + DescribeAutoTarget(target).label); }
                 return;
             }
-        static const std::pair<const char*, const char*> kRows[] = {{"mnpdef", "mono"}, {"wtpdef", "wt"}, {"hxdef", "hex"}, {"dxpdef", "fm"}, {"sfpdef", "sfenv"}, {"slpdef", "slicer"}};
+        static const std::pair<const char*, const char*> kRows[] = {{"mnpdef", "mono"}, {"wtpdef", "wt"}, {"hxdef", "hex"}, {"dxpdef", "fm"}, {"sfpdef", "sfenv"}, {"slpdef", "slicer"}, {"stpdef", "string"}};
         for (Rml::Element* x = t; x; x = x->GetParentNode())
             for (const auto& [attr, token] : kRows)
                 if (x->HasAttribute(attr)) {
@@ -845,6 +875,50 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
                 return;
             }
         }
+    }
+    if (eng.IsString(ch)) { // String rows
+        if (e.GetId() == Rml::EventId::Change && t->HasAttribute("stp")) {
+            if (syncing_) return;
+            const int i = t->GetAttribute<int>("stp", -1);
+            if (i < 0 || i >= StringParams::kCount) return;
+            const ParamInfo& p = StringParams::Params()[size_t(i)];
+            const float raw = float(std::atof(e.GetParameter<Rml::String>("value", "0").c_str()));
+            eng.strings[ch].Set(i, p.kind == ParamInfo::Kind::Choice ? raw : ParamFromNorm(p, raw));
+            refreshString(false);
+            return;
+        }
+        if (e.GetId() == Rml::EventId::Dblclick) {
+            Rml::Element* d = t;
+            while (d && !d->HasAttribute("stpdef")) d = d->GetParentNode();
+            if (d) {
+                const int i = d->GetAttribute<int>("stpdef", -1);
+                if (i >= 0 && i < StringParams::kCount) eng.strings[ch].Set(i, StringParams::Params()[size_t(i)].def);
+                refreshString(true);
+                return;
+            }
+        }
+        if (e.GetId() == Rml::EventId::Mousescroll) {
+            Rml::Element* s = t;
+            while (s && !s->HasAttribute("stp")) s = s->GetParentNode();
+            if (s) {
+                const int i = s->GetAttribute<int>("stp", -1);
+                if (i < 0 || i >= StringParams::kCount) return;
+                const ParamInfo& p = StringParams::Params()[size_t(i)];
+                const int dir = e.GetParameter<float>("wheel_delta_y", 0.f) < 0 ? 1 : -1;
+                if (p.kind == ParamInfo::Kind::Choice) eng.strings[ch].Set(i, eng.strings[ch].Get(i) + float(dir));
+                else eng.strings[ch].Set(i, ParamFromNorm(p, ParamToNorm(p, eng.strings[ch].Get(i)) + dir * (e.GetParameter<int>("shift_key", 0) ? .002f : .01f)));
+                refreshString(true);
+                e.StopPropagation();
+                return;
+            }
+        }
+        if (e.GetId() == Rml::EventId::Click)
+            if (Rml::Element* g = [&] { Rml::Element* x = t; while (x && !x->HasAttribute("stptog")) x = x->GetParentNode(); return x; }()) {
+                const int i = g->GetAttribute<int>("stptog", -1);
+                if (i >= 0 && i < StringParams::kCount) eng.strings[ch].Set(i, eng.strings[ch].Get(i) >= .5f ? 0.f : 1.f);
+                refreshString(true);
+                return;
+            }
     }
     if (eng.IsMono(ch)) { // Mono rows
         if (e.GetId() == Rml::EventId::Change && t->HasAttribute("mnp")) {

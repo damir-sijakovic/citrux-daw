@@ -178,6 +178,8 @@ def t_instrument(a):
         for pad, settings in (a.get("drum_pads") or {}).items():
             r = daw("drum_pad", ch, pad, *["%s=%s" % (k, value(v)) for k, v in (settings or {}).items()])
         return r
+    if a.get("string") or a.get("string_params"): # String: a plucked string (waveguide)
+        return daw("string", ch, *["%s=%s" % (k, value(v)) for k, v in (a.get("string_params") or {}).items()])
     if a.get("mono") or a.get("mono_params"): # Mono bass synth
         return daw("mono", ch, *["%s=%s" % (k, value(v)) for k, v in (a.get("mono_params") or {}).items()])
     if a.get("wavetable") or a.get("wavetable_params"):
@@ -379,6 +381,10 @@ TOOLS = [
          "level dB, pan -100..100, tune st, decay ms, tone %, snap % (their meaning depends on the model: pitch drop, brightness, "
          "click, noise, slap, trill, scrape speed), highpass Hz (20 = off), drive %, velocity %, choke 0-8}}; daw_state lists the pads (pad 1 = key 36 "
          "kick, ..., pads 17-47 the rest of GM). "
+         "Or the String (string=true, string_params): a plucked string (waveguide model): decay s, color %, "
+         "position % (where it is plucked: low = near the bridge, bright), stiffness % (piano-wire overtones), tension % "
+         "(hard plucks start sharp), norm on|off (every note rings Decay), gate on|off (release damps; release ms), velocity %, "
+         "widen %, body none|guitar|harp|koto|mandolin, bodyamount %, volume dB. "
          "Or the Mono bass synth (mono=true, mono_params): pitch st, wave % (saw -> pulse), width %, lfotopitch / lfotowave / "
          "lfotowidth %, osclfospeed Free|1/32|1/16|1/8 T|1/8|1/4 T|1/4|1/2|1 bar|2 bars|4 bars, osclforate Hz, subosc %, legato, "
          "portatime ms, gain dB, ampvelocity %, attack / decay / release ms, sustain %, cutoff Hz, resonance %, filterdrive %, "
@@ -414,6 +420,7 @@ TOOLS = [
           "fm": {"type": "boolean"}, "fm_voice": {"type": "string"}, "fm_params": {"type": "object"},
           "wavetable": {"type": "boolean"}, "wavetable_params": {"type": "object"},
           "mono": {"type": "boolean"}, "mono_params": {"type": "object"},
+          "string": {"type": "boolean"}, "string_params": {"type": "object"},
           "drums": {"type": ["boolean", "string"]}, "drum_pads": {"type": "object"},
           "slicer": {"type": "string"}, "slicer_params": {"type": "object"}, "slicer_dump": {"type": "boolean"}},
          ["channel"]),
