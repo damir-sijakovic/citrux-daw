@@ -121,10 +121,12 @@ struct App {
     std::map<int, std::pair<int, int>> heldKeys; // glfw key -> (channel, note)
 } app;
 
-// Tracker-style computer keyboard: two rows = two octaves from the base octave.
+// The computer keyboard as notes (GLFW key codes are physical positions: Z is Y on QWERTZ).
+// Default: tracker-style piano, two rows = two octaves from the base octave.
+// Alternative (Settings > PC keys): semitones in order from Z, row by row up (full rows, Z to 0).
 int noteForKey(int key)
 {
-    static const std::pair<int, int> map[] = {
+    static const std::pair<int, int> piano[] = {
         {GLFW_KEY_Z, 0}, {GLFW_KEY_S, 1}, {GLFW_KEY_X, 2}, {GLFW_KEY_D, 3}, {GLFW_KEY_C, 4}, {GLFW_KEY_V, 5},
         {GLFW_KEY_G, 6}, {GLFW_KEY_B, 7}, {GLFW_KEY_H, 8}, {GLFW_KEY_N, 9}, {GLFW_KEY_J, 10}, {GLFW_KEY_M, 11},
         {GLFW_KEY_COMMA, 12}, {GLFW_KEY_L, 13}, {GLFW_KEY_PERIOD, 14}, {GLFW_KEY_SEMICOLON, 15}, {GLFW_KEY_SLASH, 16},
@@ -132,7 +134,18 @@ int noteForKey(int key)
         {GLFW_KEY_5, 18}, {GLFW_KEY_T, 19}, {GLFW_KEY_6, 20}, {GLFW_KEY_Y, 21}, {GLFW_KEY_7, 22}, {GLFW_KEY_U, 23},
         {GLFW_KEY_I, 24}, {GLFW_KEY_9, 25}, {GLFW_KEY_O, 26}, {GLFW_KEY_0, 27}, {GLFW_KEY_P, 28},
     };
-    for (const auto& [k, n] : map)
+    static const int chromatic[] = { // 4 full rows of 10 keys: notes 0..39
+        GLFW_KEY_Z, GLFW_KEY_X, GLFW_KEY_C, GLFW_KEY_V, GLFW_KEY_B, GLFW_KEY_N, GLFW_KEY_M, GLFW_KEY_COMMA, GLFW_KEY_PERIOD, GLFW_KEY_SLASH,
+        GLFW_KEY_A, GLFW_KEY_S, GLFW_KEY_D, GLFW_KEY_F, GLFW_KEY_G, GLFW_KEY_H, GLFW_KEY_J, GLFW_KEY_K, GLFW_KEY_L, GLFW_KEY_SEMICOLON,
+        GLFW_KEY_Q, GLFW_KEY_W, GLFW_KEY_E, GLFW_KEY_R, GLFW_KEY_T, GLFW_KEY_Y, GLFW_KEY_U, GLFW_KEY_I, GLFW_KEY_O, GLFW_KEY_P,
+        GLFW_KEY_1, GLFW_KEY_2, GLFW_KEY_3, GLFW_KEY_4, GLFW_KEY_5, GLFW_KEY_6, GLFW_KEY_7, GLFW_KEY_8, GLFW_KEY_9, GLFW_KEY_0,
+    };
+    if (daw::State().keyLayout == 1) {
+        for (int i = 0; i < int(std::size(chromatic)); ++i)
+            if (chromatic[i] == key) return i;
+        return -1;
+    }
+    for (const auto& [k, n] : piano)
         if (k == key) return n;
     return -1;
 }

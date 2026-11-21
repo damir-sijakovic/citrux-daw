@@ -42,6 +42,7 @@ struct AppState {
     // Settings (saved in the session): ask before exit, the tempo of a new song, the interface scale
     bool confirmExit = true;
     int newSongBpm = 120;
+    int keyLayout = 0; // PC keyboard notes: 0 Default (piano rows), 1 Alternative (chromatic, row by row)
     float uiScale = 1.f;      // on top of the screen's own scale
     float screenScale = 1.f;  // the monitor's content scale (main.cpp)
     std::string showWindow, hideWindow; // requests (the remote): a window to open / close

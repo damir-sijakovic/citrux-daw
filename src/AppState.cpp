@@ -968,6 +968,7 @@ void LoadSession()
     st.confirmExit = geti("confirm_exit", 1) != 0;
     st.newSongBpm = std::clamp(geti("new_song_bpm", 120), 20, 300);
     st.uiScale = std::clamp(geti("ui_scale", 100), 50, 250) / 100.f;
+    st.keyLayout = std::clamp(geti("keyboard_layout", 0), 0, 1);
     Audio().SetDeviceOptions(gets("audio_device", "default"), std::clamp(geti("audio_buffer_ms", 20), 2, 500));
     Audio().SetMetronomeVolume(std::clamp(geti("metronome_volume", 70), 0, 100) / 100.f);
     SetColorScheme(geti("color_scheme", kSchemeDefault)); // the stylesheet follows when the window is loaded
@@ -1000,6 +1001,7 @@ void SaveSession()
     out << "confirm_exit=" << (st.confirmExit ? 1 : 0) << "\nnew_song_bpm=" << st.newSongBpm << "\n";
     out << "ui_scale=" << int(std::lround(st.uiScale * 100)) << "\n";
     out << "color_scheme=" << ColorScheme() << "\n";
+    out << "keyboard_layout=" << st.keyLayout << "\n";
 }
 
 /* ------------------------------------------------------------ song files */

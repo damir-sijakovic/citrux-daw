@@ -85,6 +85,7 @@ void SettingsPanel::refresh(bool all)
         if (auto* s = select(doc_, "set-scale")) s->SetValue(nearest({75, 90, 100, 110, 125, 150, 175, 200}, int(std::lround(st.uiScale * 100))));
         if (auto* s = select(doc_, "set-midi")) s->SetValue(Midi().route == MidiIn::Route::Multi ? "multi" : "follow");
         if (auto* s = select(doc_, "set-colors")) s->SetValue(std::to_string(ColorScheme()));
+        if (auto* s = select(doc_, "set-keys")) s->SetValue(std::to_string(st.keyLayout));
         if (auto* r = dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById("set-bpm"))) r->SetValue(std::to_string(st.newSongBpm));
         if (auto* r = dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById("set-metro")))
             r->SetValue(std::to_string(int(std::lround(eng.MetronomeVolume() * 100))));
@@ -125,7 +126,8 @@ void SettingsPanel::ProcessEvent(Rml::Event& e)
         } else if (id == "set-colors") { // the whole interface at once: the stylesheet and the drawn views
             SetColorScheme(std::atoi(v.c_str()));
             ApplyColorScheme(doc_, st.root);
-        } else if (id == "set-bpm") st.newSongBpm = std::clamp(std::atoi(v.c_str()), 20, 300);
+        } else if (id == "set-keys") st.keyLayout = std::clamp(std::atoi(v.c_str()), 0, 1);
+        else if (id == "set-bpm") st.newSongBpm = std::clamp(std::atoi(v.c_str()), 20, 300);
         else if (id == "set-metro") eng.SetMetronomeVolume(float(std::atof(v.c_str())) / 100.f);
         else return; // the device and buffer wait for Apply
         refresh(false);

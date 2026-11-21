@@ -419,7 +419,9 @@ It is built with plain `make`, with no CMake.
   - `Multi` mode: MIDI channel N plays rack channel N (so only channels 1-16 are reachable this way).
     Program change and bank select (CC0) work.
   - You can also play with the computer keyboard (`Z S X D C…` / `Q 2 W 3 E…`, PgUp/PgDn changes
-    the octave) or by clicking the on-screen keyboard.
+    the octave) or by clicking the on-screen keyboard. Settings > PC keys > Alternative plays the
+    keys as semitones in order, row by row: `Z X C V B N M , . /`, then `A S D F G H J K L ;`,
+    `Q W E R T Y U I O P`, `1 2 3 4 5 6 7 8 9 0` (40 notes; keys by position: on QWERTZ it starts at `Y`).
 * **Mixer out per channel.** Each channel renders on its own TinySoundFont instance (they share
   the sample data) and goes through its own strip: fader, pan, mute, solo and a stereo post-fader
   meter. Middle-click a channel's name in the Mixer to open its Instrument window. The strips feed the master bus, which goes to ALSA.
