@@ -34,8 +34,21 @@ It is built with plain `make`, with no CMake.
   - Wave presets Saw, Square, Triangle, Alt saw, Stairs, or a custom shape (Reflect, Peak time,
     Half height, Zero wait; editing them switches the preset to Custom); the Instrument window
     draws one cycle as it sounds
-  - oscillator B (level, octave -2..+2, detune), resonant low-pass filter with its own envelope
-    (amount, decay), amp ADSR, volume; 16 voices, velocity, pitch bend +-2 semitones
+  - oscillator B (its own wave or the same as A, level, octave -2..+2, detune; the picture shows
+    B's own wave dimmer behind A), amp ADSR, volume; 16 voices, velocity, pitch bend +-2 semitones
+  - **Sub / noise**: a sub oscillator (square or sine, -1 or -2 octaves) and white noise with its own
+    decay (the longest: no decay); both go through the filter
+  - **Porta**: Poly off = one voice, the last held key sounds; Legato: overlapping notes slide
+    without a new attack (off: every note attacks and slides); Porta time: the slide
+  - **Unison**: up to 7 detuned copies of A + B per note (random start phases, Unison detune = the
+    total spread in cents); **Width** spreads them across the stereo field (unison off: A left, B right)
+  - **Filter**: low pass 12 / 24 dB, high pass, band pass or notch; cutoff, resonance, key track,
+    velocity to cutoff (soft notes darker), and its own ADSR (Filter env -100..100 %)
+  - **Shape mod**: the wave's shape moves while a note plays (HexWave morphs without clicks or
+    aliasing). A decay envelope (Shape env -100..100 %, Shape decay) and the LFO push Peak time,
+    Half height, Zero wait, or Peak+half (square toward triangle), on A, B or both
+  - **LFO** per voice (restarts with each note): sine, triangle, saw, square or random; rate,
+    delay (fades in, e.g. a late vibrato); to the shape, pitch (cents), cutoff and volume (tremolo)
 * **FM (Dexed).** *Add instrument… → FM (Dexed)*: a Yamaha DX7 — it plays DX7 voices with the sound engine of
   [Dexed](vendor/dexed-master) — the msfa engine, tuned against real DX7s, so everything a voice
   holds sounds as on the DX7 (pitch envelope, all LFO shapes and delay, keyboard rate and level

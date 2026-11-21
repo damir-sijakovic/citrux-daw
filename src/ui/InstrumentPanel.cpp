@@ -83,7 +83,9 @@ void InstrumentPanel::Attach(Rml::ElementDocument* doc)
     // HexWave rows (same look as effect parameters): built once, values refreshed per channel
     std::string rml;
     const auto& ps = HexParams::Params();
-    for (size_t i = 0; i < ps.size(); ++i) {
+    for (const HexParams::Row& row : HexParams::Layout()) { // in sections: Osc A, Osc B, Shape mod, LFO, Filter, Amp
+        if (row.heading) { rml += "<div class=\"fmhead\">" + esc(row.heading) + "</div>"; continue; }
+        const size_t i = size_t(row.param);
         const ParamInfo& p = ps[i];
         const std::string si = std::to_string(i);
         rml += "<div class=\"fxp\"><span class=\"fxpn\" id=\"hxn" + si + "\" hxdef=\"" + si + "\" title=\"Double-click: default. Right-click: automate\">" +
@@ -453,6 +455,9 @@ void InstrumentPanel::refreshHex(bool sliders)
                 std::snprintf(b, sizeof b, "%.4f", ParamToNorm(p, v));
                 if (in->GetValue() != b) in->SetValue(b);
             }
+        if (p.disabledBy >= 0) // Legato / Porta time: greyed while Poly is on
+            if (Rml::Element* e = doc_->GetElementById("hxs" + si))
+                if (Rml::Element* row = e->GetParentNode()) row->SetClass("dis", hp.Get(p.disabledBy) != 0);
     }
     syncing_ = false;
 }

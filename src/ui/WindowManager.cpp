@@ -585,6 +585,18 @@ void WindowManager::Update(double dt)
     setText("vel", std::to_string(st.velocity));
     std::snprintf(b, sizeof b, "Keyboard - CH %02d - %s", st.channel + 1, chName.c_str());
     setText("kb-title", b);
+    { // the last key pressed on the channel (mouse, PC keys, MIDI): a key that is down now and was not before
+        static uint8_t down[128] = {};
+        static int downChannel = -1, last = -1;
+        if (st.channel != downChannel) { downChannel = st.channel; std::fill(std::begin(down), std::end(down), uint8_t(0)); }
+        for (int n = 0; n < 128; ++n) {
+            const uint8_t v = Audio().KeyVelocity(st.channel, n) > 0;
+            if (v && !down[n]) last = n;
+            down[n] = v;
+        }
+        static const char* const names[12] = {"C-", "C#", "D-", "D#", "E-", "F-", "F#", "G-", "G#", "A-", "A#", "B-"}; // tracker style: always 3 characters
+        setText("kb-note", last < 0 ? std::string("---") : names[last % 12] + std::to_string(last / 12 - 1));
+    }
     setText("i-audio", eng.AudioInfo());
 
     if (const Pattern* p = st.pattern()) {

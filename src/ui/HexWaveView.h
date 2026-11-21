@@ -17,7 +17,7 @@ protected:
 
 private:
     std::string sig_;
-    std::vector<float> cycle_;
+    std::vector<float> cycle_, cycleB_; // one cycle of A, of B (when B has its own wave)
 };
 
 } // namespace daw
