@@ -197,6 +197,20 @@ It is built with plain `make`, with no CMake.
     Sync, Mode Legato (only overlapping notes) or Always. Releasing the newest key slides back to
     the one still held. HexWave and samples glide per voice (not FM); SoundFont channels glide with the
     pitch wheel (up to +-24 semitones, larger jumps start the new note without a slide)
+  - **Velocity**: remaps velocities. Incoming velocities in **Lowest** .. Lowest + **Range** go onto
+    **Out Low** .. **Out Hi** through a curve: **Drive** (+ most notes loud, - most notes soft) and
+    **Compand** (+ toward the extremes, - toward the middle); **Random** shifts each note by up to that
+    much, inside the output range. **Operation**: note-on velocity, release velocity or both. **Mode**
+    for velocities outside the input range: Clip (into it), Gate (the note is dropped, with its
+    note-off; the light under the curve flashes) or Fixed (every note gets Out Hi). The view draws
+    the curve, Random as a grey band around it, and the input outside the range darker. With the
+    defaults (1-127 in and out) nothing changes.
+  - **Pitch**: transposes notes by **Pitch**: semitones (+-128; **Scale** Chromatic) or scale degrees
+    (+-30; any other **Scale**, from **Root**; a note outside the scale goes to the scale note below
+    first). Its view: the transposition between **-** and **+**, which step it by **Step width**
+    (1-48); the wheel over it: +-1. **Lowest** / **Range**: the notes allowed out; **Mode** for the
+    others: Block (dropped, the header says BLOCKED), Fold (by octaves into the range) or Limit (to
+    the lowest / highest note). Changing Pitch while notes are held never leaves one hanging.
   - **Scale**: bends notes onto a scale. **Root** and **Scale** (Major, Minor, harmonic / melodic
     minor, the modes, major / minor pentatonic, blues, whole tone, diminished, Phrygian dominant;
     Chromatic changes nothing), **Snap** (a note outside the scale goes to the nearest scale note,
