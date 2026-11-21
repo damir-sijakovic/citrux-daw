@@ -179,10 +179,37 @@ bool handleNoteKey(int key, int action, int mods)
     return true;
 }
 
+// F11: fullscreen on the monitor the window is on, and back to the window as it was.
+void toggleFullscreen(GLFWwindow* w)
+{
+    static int wx = 100, wy = 100, ww = 1440, wh = 900; // the window before fullscreen
+    if (GLFWmonitor* full = glfwGetWindowMonitor(w)) {
+        (void)full;
+        glfwSetWindowMonitor(w, nullptr, wx, wy, ww, wh, 0);
+        return;
+    }
+    glfwGetWindowPos(w, &wx, &wy);
+    glfwGetWindowSize(w, &ww, &wh);
+    int count = 0;
+    GLFWmonitor** monitors = glfwGetMonitors(&count);
+    GLFWmonitor* best = glfwGetPrimaryMonitor();
+    const int cx = wx + ww / 2, cy = wy + wh / 2;
+    for (int i = 0; i < count; ++i) { // the monitor under the window's centre
+        int mx, my;
+        glfwGetMonitorPos(monitors[i], &mx, &my);
+        const GLFWvidmode* m = glfwGetVideoMode(monitors[i]);
+        if (m && cx >= mx && cx < mx + m->width && cy >= my && cy < my + m->height) best = monitors[i];
+    }
+    if (!best) return;
+    const GLFWvidmode* mode = glfwGetVideoMode(best);
+    if (mode) glfwSetWindowMonitor(w, best, 0, 0, mode->width, mode->height, mode->refreshRate);
+}
+
 void setupCallbacks(GLFWwindow* w)
 {
-    glfwSetKeyCallback(w, [](GLFWwindow*, int key, int, int action, int mods) {
+    glfwSetKeyCallback(w, [](GLFWwindow* win, int key, int, int action, int mods) {
         app.glfwMods = mods;
+        if (key == GLFW_KEY_F11 && action == GLFW_PRESS) { toggleFullscreen(win); return; }
         if (daw::Dialog().IsOpen()) { // a message box takes the keyboard: Enter / Esc, nothing plays
             if (action == GLFW_PRESS)
                 daw::Dialog().OnKey(key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER, key == GLFW_KEY_ESCAPE);

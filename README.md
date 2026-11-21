@@ -546,6 +546,7 @@ program (it asks to save an unsaved song first).
 | Ctrl+R | record |
 | Ctrl+S | save song (asks for a name the first time) |
 | F5 / F6 / F7 / F4 / F9 / F10 / F3 | playlist / channel rack / piano roll / keyboard / mixer / effects / instrument |
+| F11 | fullscreen on / off (on the monitor the window is on) |
 | Del, Ctrl+A, Ctrl+Q | piano roll: delete, select all, quantize |
 | Ctrl+↑/↓ (+Shift) | piano roll: transpose selection by a semitone (octave) |
 | F8 | browser |

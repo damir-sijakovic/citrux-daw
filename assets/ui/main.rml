@@ -42,9 +42,9 @@
 	<div class="screen tstat toff" id="stat"></div>
 	<div class="tbtn wide" act="panic" title="All sounds off (Esc)"><span>Panic</span></div>
 	<div class="tsep"/>
+	<div class="tbtn" id="btn-channels" act="win:channels" title="Channel rack (F6)"><icon kind="channels"/></div>
 	<div class="tbtn" id="btn-playlist" act="win:playlist" title="Playlist (F5)"><icon kind="playlist"/></div>
 	<div class="tbtn" id="btn-pianoroll" act="win:pianoroll" title="Piano roll (F7)"><icon kind="pianoroll"/></div>
-	<div class="tbtn" id="btn-channels" act="win:channels" title="Channel rack (F6)"><icon kind="channels"/></div>
 	<div class="tbtn" id="btn-keyboard" act="win:keyboard" title="Keyboard (F4)"><icon kind="keyboard"/></div>
 	<div class="tbtn" id="btn-mixer" act="win:mixer" title="Mixer (F9)"><icon kind="mixer"/></div>
 	<div class="tbtn" id="btn-instrument" act="win:instrument" title="Instrument of the selected channel (F3)"><icon kind="instrument"/></div>

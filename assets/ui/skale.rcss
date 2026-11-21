@@ -76,8 +76,8 @@ icon { display: block; width: 16dp; height: 16dp; }
 	font-family: "JetBrains Mono"; font-weight: normal; font-size: 15dp; color: #b7dea7;
 	white-space: nowrap; flex-shrink: 0; /* a narrow window must not squeeze the time / BPM (cut off, wrapped) */
 }
-#time { width: 120dp; }
-#tempo { width: 92dp; text-align: right; drag: drag; cursor: resize; }
+#time { width: 120dp; text-align: center; }
+#tempo { width: 92dp; text-align: center; drag: drag; cursor: resize; }
 
 /* ---------- main area ---------- */
 #main { flex: 1 1 0; display: flex; flex-direction: row; }
