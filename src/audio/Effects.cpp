@@ -3381,6 +3381,7 @@ std::unique_ptr<Effect> MakeHighPass();  // HighPass.cpp
 std::unique_ptr<Effect> MakeScaleFx();   // ScaleFx.cpp
 std::unique_ptr<Effect> MakePitchFx();   // PitchFx.cpp
 std::unique_ptr<Effect> MakeVelocityFx(); // VelocityFx.cpp
+std::unique_ptr<Effect> MakePatternFx();  // PatternFx.cpp
 
 namespace {
 
@@ -3406,6 +3407,7 @@ const std::vector<EffectType>& EffectTypes()
         {"squash", "Squash", "3-band upward + downward compressor (OTT-style)", &make<Squash>},
         {"arp", "Arpeggiator", "Note effect: plays held notes in a pattern, tempo-synced", &make<Arpeggiator>},
         {"glide", "Note Glide", "Note effect: mono, pitch slides between notes", &make<NoteGlide>},
+        {"pattern", "Pattern", "Note effect: a 16 / 32-step bass line (note, octave, accent, slide, tie / rest) started by a key", &MakePatternFx},
         {"velocity", "Velocity", "Note effect: velocities onto a curve and range (drive, compand, random); clip, gate or fixed", &MakeVelocityFx},
         {"pitch", "Pitch", "Note effect: transpose by semitones or scale degrees; a range: block, fold or limit", &MakePitchFx},
         {"scale", "Scale", "Note effect: notes onto a scale (root, scale or a custom grid), transpose, fold, range", &MakeScaleFx},

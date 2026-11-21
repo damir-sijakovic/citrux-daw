@@ -342,6 +342,7 @@ fxanalyzer, fxscope, fxstereo { display: block; height: 210dp; margin-bottom: 6d
 automationview { display: block; flex: 1 1 0; drag: drag; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }
 fxcurvegate { display: block; height: 180dp; margin-bottom: 6dp; drag: drag; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }
 fxvelocity { display: block; height: 200dp; margin-bottom: 6dp; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }
+fxpattern { display: block; height: 190dp; margin-bottom: 6dp; drag: drag; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }
 fxpitch { display: block; height: 80dp; margin-bottom: 6dp; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }
 fxscale { display: block; height: 240dp; margin-bottom: 6dp; drag: drag; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }
 fxlimiter { display: block; height: 170dp; margin-bottom: 6dp; drag: drag; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }

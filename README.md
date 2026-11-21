@@ -206,6 +206,15 @@ It is built with plain `make`, with no CMake.
   - **Arpeggiator**: Rate 1/4 … 1/32 (with triplets, tempo-synced; on the song's beat grid while it
     plays), Pattern Up / Down / Up-Down / Down-Up / Random / As played / Chord, Octaves 1-4, Gate,
     Swing, Velocity (as played or fixed), Latch (keeps playing after you let go)
+  - **Pattern**: a 16 / 32-step bass-line sequencer. A key starts it from step 1, another key
+    restarts it; letting go stops it at once (**Latch**: it runs on until the next key). **Mode**
+    Transpose: the key is the root (step note C = the key); Fixed: the steps play their own notes
+    from **Base** (C1 .. C6). Each step: **Note** (C .. B, C hi), **Octave** (down / up),
+    **Accent** (Accent vel. instead of Velocity), **Slide** (glides into the next note without a
+    new attack: use a mono / legato instrument, e.g. HexWave with Poly off), **Time** (note, tie,
+    rest). Rate 1/8 .. 1/32 with triplets and Swing (song tempo), Gate, Slide time. The grid: drag
+    a note up / down (or the wheel), click Octave / Time to cycle (right-click: back), click or
+    drag across Accent / Slide; buttons 1-16 / 17-32, Clear, Random, shift < >. Presets: acid lines
   - **Note Glide**: makes the channel monophonic and slides the pitch between notes; Time (ms) or
     Sync, Mode Legato (only overlapping notes) or Always. Releasing the newest key slides back to
     the one still held. HexWave and samples glide per voice (not FM); SoundFont channels glide with the
