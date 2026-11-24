@@ -85,7 +85,11 @@ const Palette& palette(int s)
         {{0, 0x160000}, {.08f, 0x220000}, {.15f, 0x2e0000}, {.25f, 0x3c0404}, {.35f, 0x560a0a}, {.45f, 0x8c1a1a}, {.60f, 0xb84a4a}, {.80f, 0xe8c4c4}, {1, 0xfff2f2}},
         {0x6fd36f, 0xf0c040, 0xff8a3a, 0xff4a4a, 0xff6a9a, 0x4aa8ff, 0x50d0e0},
         0x220000, 0xfff2f2, 0xa81c1c};
-    return s == kSchemeHighContrast ? hc : s == kSchemeMonokai ? monokai : s == kSchemeDracula ? dracula : s == kSchemeM2000 ? m2000 : s == kSchemeCactus ? cactus : nightwatch;
+    static const Palette buzz = { // a hive at sunset: stripe brown-black, honey and amber, wax cream
+        {{0, 0x120a03}, {.08f, 0x1c1006}, {.15f, 0x281708}, {.25f, 0x3a220b}, {.35f, 0x5a3410}, {.45f, 0x8a5016}, {.60f, 0xc8782a}, {.80f, 0xf0cc8c}, {1, 0xfff6e2}},
+        {0xf2b632, 0xffd24d, 0xe8782a, 0xd8481e, 0xa8c04a, 0x7aa8c8},
+        0x1c1006, 0xfff6e2, 0xa8601a};
+    return s == kSchemeHighContrast ? hc : s == kSchemeMonokai ? monokai : s == kSchemeDracula ? dracula : s == kSchemeM2000 ? m2000 : s == kSchemeCactus ? cactus : s == kSchemeNightwatch ? nightwatch : buzz;
 }
 
 Rgb mapRgb(Rgb c, int s)
@@ -115,7 +119,7 @@ Rgb mapRgb(Rgb c, int s)
 
 const std::vector<const char*>& ColorSchemeNames()
 {
-    static const std::vector<const char*> n = {"Default", "High contrast", "Monokai", "Dracula", "M2000", "Cactus", "Nightwatch"};
+    static const std::vector<const char*> n = {"Default", "High contrast", "Monokai", "Dracula", "M2000", "Cactus", "Nightwatch", "Buzz"};
     return n;
 }
 

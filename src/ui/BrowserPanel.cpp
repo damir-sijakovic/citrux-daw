@@ -357,11 +357,26 @@ void BrowserPanel::drop(Rml::Element* target)
     for (Rml::Element* x = target; x; x = x->GetParentNode())
         if (x->IsClassSet("win")) { win = x->GetId(); break; }
     AppState& st = State();
+    if (dragKind_ == "sample" && (win == "win-instrument" || win == "win-channels")) {
+        // a sample on the Instrument window: into the selected channel; on a Channel rack row: into that
+        // channel (a Sampler, or a Slicer slices it, an Audio Clip keeps its settings)
+        int ch = win == "win-instrument" ? st.channel : -1;
+        for (Rml::Element* x = target; x && ch < 0; x = x->GetParentNode())
+            if (x->IsClassSet("crow")) ch = std::atoi(x->GetId().c_str() + 4); // "crow<n>"
+        if (ch < 0 || ch >= kChannels) { st.notify("DROP SAMPLES ON A CHANNEL, THE INSTRUMENT WINDOW OR THE PLAYLIST"); return; }
+        UseChannel(ch);
+        if (AssignSample(ch, dragPath_)) {
+            st.selectChannel(ch);
+            st.touch();
+            st.notify("SAMPLE: " + fs::path(dragPath_).filename().string() + " -> CH " + std::to_string(ch + 1));
+        }
+        return;
+    }
     const std::string want = dragKind_ == "midi" ? "win-pianoroll" : dragKind_ == "effect" ? "win-effects"
                              : dragKind_ == "block" || dragKind_ == "sample" ? "win-playlist" : "win-instrument";
     if (win != want) {
         st.notify(dragKind_ == "midi" ? "DROP MIDI ON THE PIANO ROLL" : dragKind_ == "effect" ? "DROP EFFECT PRESETS ON THE EFFECTS WINDOW"
-                  : dragKind_ == "block" ? "DROP BLOCKS ON THE PLAYLIST" : dragKind_ == "sample" ? "DROP SAMPLES ON THE PLAYLIST (CLICK ONE TO LOAD IT)"
+                  : dragKind_ == "block" ? "DROP BLOCKS ON THE PLAYLIST" : dragKind_ == "sample" ? "DROP SAMPLES ON THE PLAYLIST, A CHANNEL OR THE INSTRUMENT WINDOW"
                   : "DROP INSTRUMENT PRESETS ON THE INSTRUMENT WINDOW");
         return;
     }

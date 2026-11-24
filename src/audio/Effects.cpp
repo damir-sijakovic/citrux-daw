@@ -3382,6 +3382,7 @@ std::unique_ptr<Effect> MakeScaleFx();   // ScaleFx.cpp
 std::unique_ptr<Effect> MakePitchFx();   // PitchFx.cpp
 std::unique_ptr<Effect> MakeVelocityFx(); // VelocityFx.cpp
 std::unique_ptr<Effect> MakePatternFx();  // PatternFx.cpp
+std::unique_ptr<Effect> MakeTempoDelay(); // TempoDelay.cpp
 
 namespace {
 
@@ -3391,6 +3392,7 @@ const std::vector<EffectType>& EffectTypes()
 {
     static const std::vector<EffectType> types = {
         {"echo", "Echo", "Delay with feedback, tempo sync, ping-pong", &make<Echo>},
+        {"tempodelay", "Tempo Delay", "Stereo delay in note steps: offsets, filters and cuts in the loop, cross feed, ducker, gate, mixer", &MakeTempoDelay},
         {"filter", "Filter", "Low/high/band-pass and notch with resonance", &make<Filter>},
         {"highpass", "High Pass", "Low cut, 6-48 dB/oct, resonance; sides only = mono bass", &MakeHighPass},
         {"reverb", "Reverb", "Room reverb (Freeverb) with pre-delay", &make<Reverb>},

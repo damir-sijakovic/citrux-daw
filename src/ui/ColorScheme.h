@@ -8,6 +8,7 @@
 //   M2000: a deep navy-blue ramp up to brushed silver, teal / green / lime blocks, orange icons.
 //   Cactus: deep teal to treasury green greys, soft green / soft teal highlights.
 //   Nightwatch: blood-dark maroon to signal red, pink-white text, orange / gold / green / blue accents.
+//   Buzz: bee-stripe brown-black to honey amber and wax cream, warm honey / orange accents.
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -16,9 +17,9 @@ namespace Rml { class ElementDocument; }
 
 namespace daw {
 
-enum ColorSchemeId { kSchemeDefault, kSchemeHighContrast, kSchemeMonokai, kSchemeDracula, kSchemeM2000, kSchemeCactus, kSchemeNightwatch, kSchemeCount };
+enum ColorSchemeId { kSchemeDefault, kSchemeHighContrast, kSchemeMonokai, kSchemeDracula, kSchemeM2000, kSchemeCactus, kSchemeNightwatch, kSchemeBuzz, kSchemeCount };
 
-const std::vector<const char*>& ColorSchemeNames(); // "Default", "High contrast", "Monokai", "Dracula", "M2000", "Cactus", "Nightwatch"
+const std::vector<const char*>& ColorSchemeNames(); // "Default", "High contrast", "Monokai", "Dracula", "M2000", "Cactus", "Nightwatch", "Buzz"
 int ColorScheme();
 int ColorSchemeRevision();       // changes with the scheme: views redraw
 void SetColorScheme(int scheme); // the drawn views (call ApplyColorScheme for the stylesheet)

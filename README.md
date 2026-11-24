@@ -437,6 +437,13 @@ It is built with plain `make`, with no CMake.
     slope (0-6 dB/oct tilt so a typical mix looks flat), speed, range. The header shows momentary
     and short-term loudness (ITU-R BS.1770 / EBU R128 LUFS) and the sample peak. Put it last on a
     channel or on the master.
+  - **Tempo Delay**: a stereo delay timed in **steps** of a note value (Step 1/4 .. 1/32; Time L / R
+    0.25 .. 32 steps, e.g. 6 x 1/16), at the song tempo or its own (Sync, Tempo); **Offset** L / R
+    (+-8 steps) shifts each side. **Feedback** L / R and **Cross feed** (ping-pong). Inside the loop
+    (every repeat again): a **Filter** per side (HP / BP / LP, freq, reso), **High cut** and **Low
+    cut** (1 or 2 poles). **Ducker** (the echoes duck while the input plays: Range, Speed), **Gate**
+    (echoes under Threshold close: Speed). Mixer: **Delay L / Delay R / Dry** levels, each on / off.
+    The **link** switches make the right side follow the left (feedback, filter, delay level). Presets
   - **Oscilloscope**: passes the audio unchanged and draws the waveform (nanovg). Sync **Pitch**
     detects the note (YIN) and shows 1-8 whole cycles from the same point of the cycle, so a held
     note stands still; **Trigger** shows a fixed time (1-500 ms) from a rising zero crossing;
@@ -532,7 +539,7 @@ DS-DAW 2 menu (top left) › **Settings...**: the audio **Output** (the ALSA pla
 **Rescan** after plugging one in) and **Buffer** (5-80 ms: less delay when you play, or no dropouts
 on a busy computer), applied with **Apply** (the audio restarts; **Now** shows what runs); the
 **MIDI** input routing (as the toolbar's switch); the interface **Scale** (75-200 %, at once);
-the **Colors** of the whole interface (Default, High contrast, Monokai, Dracula, M2000, Cactus, Nightwatch; at once: one
+the **Colors** of the whole interface (Default, High contrast, Monokai, Dracula, M2000, Cactus, Nightwatch, Buzz; at once: one
 color mapping applied to the stylesheet and to every drawn view);
 **Ask before exit** (an unsaved song always asks); the **Tempo** of new songs; the **Metronome**
 volume. They are kept in `~/.config/ds-daw2/session.ini`. **Exit** in the same menu closes the
