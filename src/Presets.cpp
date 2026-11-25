@@ -157,6 +157,7 @@ void startSynth(int ch, const std::string& kind)
     else if (kind == "string") eng.SetStringSynth(ch);
     else if (kind == "acid") eng.SetAcidSynth(ch);
     else if (kind == "oldtimer") eng.SetOldtimer(ch);
+    else if (kind == "noise") eng.SetNoiseGen(ch);
 }
 
 } // namespace
@@ -174,6 +175,7 @@ std::string InstrumentKind(int ch)
     if (eng.IsString(ch)) return "string";
     if (eng.IsAcid(ch)) return "acid";
     if (eng.IsOldtimer(ch)) return "oldtimer";
+    if (eng.IsNoiseGen(ch)) return "noise";
     return {};
 }
 
@@ -192,7 +194,9 @@ bool SaveInstrumentPreset(int ch, const std::string& path, std::string& error)
     const std::string kind = InstrumentKind(ch);
     std::ostringstream o;
     o << "kind=" << kind << "\n";
-    if (kind == "oldtimer") {
+    if (kind == "noise") {
+        o << paramLines(NoiseGenParams::Params(), [&](int i) { return eng.ngen[ch].Get(i); });
+    } else if (kind == "oldtimer") {
         o << paramLines(OldParams::Params(), [&](int i) { return eng.old[ch].Get(i); });
     } else if (kind == "acid") {
         o << paramLines(AcidParams::Params(), [&](int i) { return eng.acid[ch].Get(i); });
@@ -219,7 +223,7 @@ bool SaveInstrumentPreset(int ch, const std::string& path, std::string& error)
         for (uint8_t b : d.voice) { std::snprintf(hx, sizeof hx, "%02x", b); o << hx; }
         o << "\n" << paramLines(DexedParams::Params(), [&](int i) { return d.Get(i); });
     } else {
-        error = "only HexWave, FM, wavetable, Mono, String, Acid, Oldtimer and Drum Synth channels have presets";
+        error = "only HexWave, FM, wavetable, Mono, String, Acid, Oldtimer, Noise Generator and Drum Synth channels have presets";
         return false;
     }
     return writeFile(path, o.str(), error);
@@ -231,7 +235,11 @@ bool LoadInstrumentPreset(int ch, const std::string& path, std::string& error)
     if (!readFile(path, v, error)) return false;
     Engine& eng = Audio();
     const std::string kind = v["kind"] == "drums" ? std::string("drumsynth") : v["kind"]; // kits from before the rename
-    if (kind == "oldtimer") {
+    if (kind == "noise") {
+        NoiseGenParams& np = eng.ngen[ch];
+        np.Reset();
+        applyParams(NoiseGenParams::Params(), v, [&](int i, float x) { np.Set(i, x); });
+    } else if (kind == "oldtimer") {
         OldParams& op = eng.old[ch];
         op.Reset();
         applyParams(OldParams::Params(), v, [&](int i, float x) { op.Set(i, x); });
@@ -291,7 +299,15 @@ void RandomizeInstrument(int ch)
 {
     Engine& eng = Audio();
     const std::string kind = InstrumentKind(ch);
-    if (kind == "oldtimer") { // another patch: the switches and levels in useful places, the output stays
+    if (kind == "noise") { // another noise: the volume stays, the envelope playable
+        NoiseGenParams& np = eng.ngen[ch];
+        const auto& ps = NoiseGenParams::Params();
+        for (int i = 0; i < NoiseGenParams::kCount; ++i)
+            if (i != NoiseGenParams::kVolume) np.Set(i, randomValue(ps[size_t(i)]));
+        np.Set(NoiseGenParams::kCutoff, ParamFromNorm(ps[NoiseGenParams::kCutoff], rnd(.5f, 1.f)));
+        np.Set(NoiseGenParams::kHighPass, ParamFromNorm(ps[NoiseGenParams::kHighPass], rnd(0, .4f)));
+        np.Set(NoiseGenParams::kSustain, rnd(40, 100));
+    } else if (kind == "oldtimer") { // another patch: the switches and levels in useful places, the output stays
         OldParams& op = eng.old[ch];
         const auto& ps = OldParams::Params();
         for (int i = 0; i < OldParams::kCount; ++i)
@@ -382,6 +398,7 @@ void ResetInstrument(int ch)
     else if (kind == "string") eng.strings[ch].Reset();
     else if (kind == "acid") eng.acid[ch].Reset();
     else if (kind == "oldtimer") eng.old[ch].Reset();
+    else if (kind == "noise") eng.ngen[ch].Reset();
     else if (kind == "drumsynth") eng.drum[ch].Reset();
     else if (kind == "hexwave") eng.hex[ch].Reset();
     else if (kind == "wavetable") { eng.wt[ch].Reset(); MakeWavetableSynth(ch); }

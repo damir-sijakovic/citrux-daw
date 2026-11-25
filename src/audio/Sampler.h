@@ -29,7 +29,7 @@ std::shared_ptr<SampleData> LoadWav(const std::string& path, std::string& error)
 // Per-channel settings. Written by the UI, read by the audio thread at note-on / note-off.
 struct SamplerParams {
     std::atomic<int> root{60};          // MIDI key that plays the sample unchanged (60 = C4)
-    std::atomic<bool> oneShot{true};    // true: play to the end, ignore note-off
+    std::atomic<bool> oneShot{false};   // false (default): the note's end stops it (Release); true: play to the end
     std::atomic<bool> reverse{false};
     std::atomic<float> attack{0.f};     // seconds
     std::atomic<float> release{0.05f};  // seconds (gated mode)

@@ -7,10 +7,8 @@
 
 <div id="topbar" class="metal">
 	<span class="logo" id="logo" act="menu" title="Menu">DS·DAW 2<span class="caret">▾</span></span>
-	<div class="tbtn on" id="btn-sidebar" act="sidebar" title="Toggle browser (F8)"><icon kind="sidebar"/></div>
 	<div class="tsep"/>
-	<div class="tbtn" id="btn-play" act="play" title="Play / pause (Space)"><icon kind="play"/></div>
-	<div class="tbtn" id="btn-stop" act="stop" title="Stop"><icon kind="stop"/></div>
+	<div class="tbtn" id="btn-play" act="playstop" title="Play / stop (Space: play / pause)"><icon kind="play"/></div>
 	<div class="tbtn" id="btn-rec" act="rec" title="Record into the current pattern (Ctrl+R)"><icon kind="rec"/></div>
 	<div class="tbtn" id="btn-metro" act="metro" title="Metronome: a click on every beat while playing"><icon kind="metro"/></div>
 	<div class="led" id="beat-led"/>
@@ -42,6 +40,7 @@
 	<div class="screen tstat toff" id="stat"></div>
 	<div class="tbtn wide" act="panic" title="All sounds off (Esc)"><span>Panic</span></div>
 	<div class="tsep"/>
+	<div class="tbtn on" id="btn-sidebar" act="sidebar" title="Toggle browser (F8)"><icon kind="sidebar"/></div>
 	<div class="tbtn" id="btn-channels" act="win:channels" title="Channel rack (F6)"><icon kind="channels"/></div>
 	<div class="tbtn" id="btn-playlist" act="win:playlist" title="Playlist (F5)"><icon kind="playlist"/></div>
 	<div class="tbtn" id="btn-pianoroll" act="win:pianoroll" title="Piano roll (F7)"><icon kind="pianoroll"/></div>
@@ -185,6 +184,7 @@
 				<div class="mitem" act="rackrep:string">String (plucked)</div>
 				<div class="mitem" act="rackrep:acid">Acid (bass line)</div>
 				<div class="mitem" act="rackrep:oldtimer">Oldtimer (3-osc mono)</div>
+				<div class="mitem" act="rackrep:noise">Noise Generator</div>
 				<div class="mitem" act="rackrep:drums">Drum Synth</div>
 				<div class="mitem" act="rackrep:slicer">Slicer (beat slicer)</div>
 				<div class="mitem" act="rackrep:clip">Audio Clip</div>
@@ -201,6 +201,7 @@
 						<option value="string">String (plucked)</option>
 						<option value="acid">Acid (bass line)</option>
 						<option value="oldtimer">Oldtimer (3-osc mono)</option>
+						<option value="noise">Noise Generator</option>
 						<option value="drums">Drum Synth</option>
 						<option value="slicer">Slicer (beat slicer)</option>
 						<option value="clip">Audio Clip</option>
@@ -225,7 +226,8 @@
 					<div class="vnum screen" id="vel">100</div>
 					<div class="arrows"><div class="abtn" act="vel:+">▲</div><div class="abtn" act="vel:-">▼</div></div>
 					<div class="tsep"/>
-					<span class="label" style="color: #d9d9d9;">Z S X D C V … / Q 2 W 3 E R …  ·  PgUp/PgDn octave  ·  Up/Down channel  ·  Left/Right instrument</span>
+					<div class="btn fxtog" id="kb-auto" act="kbauto" title="On: the keys play the selected channel. Off: pick the instrument they play (PC keys, these keys, MIDI in Follow mode)">Auto-switch</div>
+					<select id="kb-target" class="fxsel" style="width: 170dp;" title="The instrument the keys play"></select>
 					<div class="grow"/>
 					<div class="btn" id="btn-hold" act="hold" title="Sustain pedal (CC64)">Hold</div>
 				</div>
@@ -369,6 +371,14 @@
 					<div class="irow2"><span class="label">Pad</span><select id="drum-padsel" class="wttable"></select><div class="btn" dplay="1" title="Hear the pad (hold)">Play</div></div>
 					<div id="drum-params"></div>
 				</div>
+				<div id="inst-noise" class="instbody hexbody">
+					<div class="fmhead">Noise</div>
+					<div id="ngen-noise"></div>
+					<div class="fmhead">Filter</div>
+					<div id="ngen-filter"></div>
+					<div class="fmhead">Envelope</div>
+					<div id="ngen-env"></div>
+				</div>
 				<div id="inst-oldtimer" class="instbody hexbody">
 					<div class="fmhead">Controllers</div>
 					<div id="old-ctrl"></div>
@@ -418,7 +428,7 @@
 					<samplewave id="inst-wave"/>
 					<div class="vtool metal wrap" id="inst-sampler">
 						<div class="pctrl" id="smp-root-c"><span class="label">Root</span><div class="vnum screen smpv" id="smp-root" sv="root" title="Key that plays the sample at its own pitch (wheel)">C4</div><div class="arrows"><div class="abtn" act="smp:root:+">▲</div><div class="abtn" act="smp:root:-">▼</div></div></div>
-						<div class="btn" id="smp-oneshot" act="smp:oneshot" title="On: play to the end. Off: stop on key release">1-Shot</div>
+						<div class="btn" id="smp-oneshot" act="smp:oneshot" title="Off (default): the sample stops when its note ends. On: it plays to its end (drum hits)">1-Shot</div>
 						<div class="btn" id="smp-reverse" act="smp:reverse" title="Play backwards">Rev</div>
 						<div class="pctrl" id="smp-fadein-c"><span class="label">Fade in</span><div class="vnum screen smpv" id="smp-fadein" sv="attack" title="Fade in at the clip's start (wheel)">0ms</div><div class="arrows"><div class="abtn" act="smp:attack:+">▲</div><div class="abtn" act="smp:attack:-">▼</div></div></div>
 						<div class="pctrl" id="smp-fadeout-c"><span class="label">Fade out</span><div class="vnum screen smpv" id="smp-fadeout" sv="fadeout" title="Fade out over the end of the sample (wheel)">0ms</div><div class="arrows"><div class="abtn" act="smp:fadeout:+">▲</div><div class="abtn" act="smp:fadeout:-">▼</div></div></div>

@@ -89,7 +89,7 @@ std::shared_ptr<SampleData> LoadWav(const std::string& path, std::string& error)
 void SamplerParams::Reset()
 {
     root = 60;
-    oneShot = true;
+    oneShot = false; // a sample stops when its note ends (1-Shot: plays to its end, e.g. drum hits)
     reverse = false;
     attack = 0.f;
     release = 0.05f;

@@ -95,6 +95,8 @@ private:
     bool dialogFinished_ = false; // the file dialog closed (result may be empty: cancelled)
     bool closeAfterSave_ = false; // "Save" in the close dialog on an untitled song
     std::string exportPath_;      // an export to do once "EXPORTING" has been drawn
+    std::string kbSig_;           // the Keyboard window's target dropdown (rebuilt when the channels change)
+    bool kbSync_ = false;
     int exportWait_ = 0;
     bool dialogOpen_ = false;
 };

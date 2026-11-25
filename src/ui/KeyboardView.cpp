@@ -53,11 +53,12 @@ int KeyboardView::noteAt(Rml::Vector2f p, int* velocity) const
 void KeyboardView::Tick(double)
 {
     const AppState& st = State();
-    bool changed = st.channel != lastChannel_ || st.octave != lastOctave_;
-    lastChannel_ = st.channel;
+    const int kch = KeyboardChannel();
+    bool changed = kch != lastChannel_ || st.octave != lastOctave_;
+    lastChannel_ = kch;
     lastOctave_ = st.octave;
     for (int n = kLo; n <= kHi; ++n) {
-        const uint8_t v = uint8_t(Audio().KeyVelocity(st.channel, n));
+        const uint8_t v = uint8_t(Audio().KeyVelocity(kch, n));
         if (v != shown_[n]) { shown_[n] = v; changed = true; }
     }
     if (changed) MarkDirty();
@@ -120,7 +121,7 @@ void KeyboardView::press(int note, int vel)
     release();
     if (note < 0) return;
     mouseNote_ = note;
-    mouseChannel_ = State().channel;
+    mouseChannel_ = KeyboardChannel();
     Audio().NoteOn(mouseChannel_, note, vel);
 }
 

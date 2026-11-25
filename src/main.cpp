@@ -174,8 +174,9 @@ bool handleNoteKey(int key, int action, int mods)
     const daw::AppState& st = daw::State();
     const int note = (st.octave + 1) * 12 + off;
     if (note > 127) return true;
-    app.heldKeys[key] = {st.channel, note};
-    daw::Audio().NoteOn(st.channel, note, st.velocity);
+    const int ch = daw::KeyboardChannel(); // the selected channel, or the Keyboard window's pick
+    app.heldKeys[key] = {ch, note};
+    daw::Audio().NoteOn(ch, note, st.velocity);
     return true;
 }
 

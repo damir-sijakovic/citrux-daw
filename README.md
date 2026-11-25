@@ -49,6 +49,14 @@ It is built with plain `make`, with no CMake.
     Half height, Zero wait, or Peak+half (square toward triangle), on A, B or both
   - **LFO** per voice (restarts with each note): sine, triangle, saw, square or random; rate,
     delay (fades in, e.g. a late vibrato); to the shape, pitch (cents), cutoff and volume (tremolo)
+* **Noise Generator.** *Add instrument… → Noise Generator*: noise as a playable instrument (8 voices,
+  ADSR, velocity). **Type**: White (flat), Pink (-3 dB / octave), Brown (-6), Blue (+3), Violet (+6),
+  Grey (equally loud to the ear), Velvet (sparse random impulses: **Density**), Crackle (vinyl
+  clicks and hiss), Digital (sample-and-hold steps at the note's pitch: playable lo-fi buzz), Pitched
+  (a resonant band at the note: **Resonance**), Wind (a drifting band, gusts: **Speed**), Ocean
+  (slow swelling waves), Rain (droplets on a soft hiss). Then a resonant low pass (Cutoff, Filter
+  reso, Key track) and a High pass; **Width** (one noise in the middle .. independent left / right),
+  Volume. Presets in `presets/instrument/noise`.
 * **Oldtimer (3-osc mono).** *Add instrument… → Oldtimer* adds a monophonic synth with the controls
   and wiring of the classic 1970s portable three-oscillator mono synth (our own implementation):
   - **Controllers**: Tune, Glide (+ Glide on), Mod mix (oscillator 3 ↔ noise), Mod wheel (how much
@@ -219,7 +227,8 @@ It is built with plain `make`, with no CMake.
   window; it goes to the selected channel. (FLAC is decoded by our own reader, `src/audio/Flac.cpp`:
   every standard FLAC, 4-32 bit, mono / stereo.) The Instrument window shows the sampler settings:
   - **Root**: the key that plays the sample at its own pitch (default C4); other keys repitch it
-  - **1-Shot**: on = play to the end (drums), off = stop on key release
+  - **1-Shot**: off (default) = the sample stops when its note ends (it fades over Release), on = it
+    plays to its end whatever the note length (drum hits)
   - **Rev** (reverse), **Att** / **Rel** (attack / release), **Start** / **End** (trim, Shift+wheel = fine)
   - ←/→ (or the ▲▼ arrows) step to the previous / next WAV in the same folder
   The sampler reads 8/16/24/32-bit PCM and 32/64-bit float WAVs, mono or stereo.
@@ -481,7 +490,9 @@ It is built with plain `make`, with no CMake.
   - `Multi` mode: MIDI channel N plays rack channel N (so only channels 1-16 are reachable this way).
     Program change and bank select (CC0) work.
   - You can also play with the computer keyboard (`Z S X D C…` / `Q 2 W 3 E…`, PgUp/PgDn changes
-    the octave) or by clicking the on-screen keyboard. Settings > PC keys > Alternative plays the
+    the octave) or by clicking the on-screen keyboard. **Auto-switch** (Keyboard window, on by
+    default): the keys play the selected channel; off: a dropdown picks the instrument they play
+    (PC keys, the on-screen keys and MIDI in Follow mode) while you select and edit other channels. Settings > PC keys > Alternative plays the
     keys as semitones in order, row by row: `Z X C V B N M , . /`, then `A S D F G H J K L ;`,
     `Q W E R T Y U I O P`, `1 2 3 4 5 6 7 8 9 0` (40 notes; keys by position: on QWERTZ it starts at `Y`).
 * **Mixer out per channel.** Each channel renders on its own TinySoundFont instance (they share

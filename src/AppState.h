@@ -17,6 +17,8 @@ struct AppState {
     int fxTarget() const;  // effect chain shown in the effects window: channel or kMasterFx
     int octave = 4;        // computer keyboard base octave (Z = C<octave>)
     int velocity = 100;    // computer keyboard / click velocity
+    bool kbAuto = true;    // Keyboard window "Auto-switch": the keys play the selected channel
+    int kbChannel = 0;     // ... off: they play this channel (PC keys, on-screen keys, MIDI in Follow mode)
     int sfRevision = 0;    // bumped when a channel's SoundFont changes
     std::string root;      // project root (assets/, resources/)
     std::string pendingSf; // SoundFont for the selected channel, loaded at the start of the next frame
@@ -96,9 +98,13 @@ void AssignPreset(int ch, int bank, int program);
 
 // Rack channels in use (slot numbers stay fixed, so MIDI and saved songs keep their channels).
 bool ChannelUsed(int ch);
+// The channel the keyboard plays: the selected one (Auto-switch) or the one picked in the Keyboard
+// window (while it is in use); MIDI in Follow mode goes there too.
+int KeyboardChannel();
+void SetKeyboardTarget(bool autoSwitch, int ch);
 std::vector<int> UsedChannels();
 void UseChannel(int ch);         // show a slot in the rack (e.g. when something gives it an instrument)
-enum class Instrument { SoundFont, Sample, HexWave, Wavetable, Dexed, Mono, Slicer, PlaylistSample, Drums, String, Acid, Oldtimer }; // Dexed = "FM (Dexed)"
+enum class Instrument { SoundFont, Sample, HexWave, Wavetable, Dexed, Mono, Slicer, PlaylistSample, Drums, String, Acid, Oldtimer, NoiseGen }; // Dexed = "FM (Dexed)"
 int AddInstrument(Instrument kind); // lowest free slot: SoundFont piano, empty sampler or HexWave synth; -1 if full
 void ReplaceInstrument(int ch, Instrument kind); // a new instrument on the channel; its patterns, mixer and effects stay
 // Blocks (resources/presets/block): a pattern with its channel's instrument and effects (no

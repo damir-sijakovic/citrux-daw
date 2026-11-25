@@ -592,7 +592,7 @@ void WindowManager::Update(double dt)
     if (auto* b = doc_->GetElementById("btn-play")) {
         if (b->IsClassSet("on") != playing) {
             b->SetClass("on", playing);
-            if (auto* icon = b->GetFirstChild()) { icon->SetAttribute("kind", playing ? "pause" : "play"); static_cast<NvgView*>(icon)->MarkDirty(); }
+            if (auto* icon = b->GetFirstChild()) { icon->SetAttribute("kind", playing ? "stop" : "play"); static_cast<NvgView*>(icon)->MarkDirty(); } // one button: play / stop
         }
     }
     if (auto* b = doc_->GetElementById("btn-rec")) b->SetClass("on", eng.Recording());
@@ -608,14 +608,36 @@ void WindowManager::Update(double dt)
     setText("oct", std::to_string(st.octave));
     setText("tb-oct", std::to_string(st.octave)); // the toolbar's copy
     setText("vel", std::to_string(st.velocity));
-    std::snprintf(b, sizeof b, "Keyboard - CH %02d - %s", st.channel + 1, chName.c_str());
+    const int kch = KeyboardChannel(); // the selected channel, or the Keyboard window's pick
+    std::snprintf(b, sizeof b, "Keyboard - CH %02d - %s", kch + 1, eng.ChannelName(kch).c_str());
     setText("kb-title", b);
+    { // Auto-switch, and the instrument dropdown while it is off
+        std::string sig = std::string(st.kbAuto ? "A" : "M") + std::to_string(kch);
+        for (int c : UsedChannels()) sig += "|" + std::to_string(c) + eng.ChannelName(c);
+        if (sig != kbSig_) {
+            kbSig_ = sig;
+            kbSync_ = true;
+            if (Rml::Element* e = doc_->GetElementById("kb-auto")) e->SetClass("on", st.kbAuto);
+            if (auto* sel = dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("kb-target"))) {
+                sel->RemoveAll();
+                char nb[96];
+                for (int c : UsedChannels()) {
+                    std::snprintf(nb, sizeof nb, "%02d %s", c + 1, eng.ChannelName(c).c_str());
+                    sel->Add(esc(nb), std::to_string(c));
+                }
+                sel->SetValue(std::to_string(kch));
+                if (st.kbAuto) sel->SetProperty("display", "none");
+                else sel->RemoveProperty("display");
+            }
+            kbSync_ = false;
+        }
+    }
     { // the last key pressed on the channel (mouse, PC keys, MIDI): a key that is down now and was not before
         static uint8_t down[128] = {};
         static int downChannel = -1, last = -1;
-        if (st.channel != downChannel) { downChannel = st.channel; std::fill(std::begin(down), std::end(down), uint8_t(0)); }
+        if (kch != downChannel) { downChannel = kch; std::fill(std::begin(down), std::end(down), uint8_t(0)); }
         for (int n = 0; n < 128; ++n) {
-            const uint8_t v = Audio().KeyVelocity(st.channel, n) > 0;
+            const uint8_t v = Audio().KeyVelocity(kch, n) > 0;
             if (v && !down[n]) last = n;
             down[n] = v;
         }
@@ -757,6 +779,7 @@ void WindowManager::ProcessEvent(Rml::Event& e)
         else if (verb == "close") ShowWindow(arg, false);
         else if (verb == "show") ShowWindow(arg, true); // open, or bring to the front (never closes)
         else if (verb == "play") TogglePlay();
+        else if (verb == "playstop") { if (Audio().Playing()) Stop(); else Audio().Play(); } // the toolbar's one transport button
         else if (verb == "stop") Stop();
         else if (verb == "rec") ToggleRecord();
         else if (verb == "mode") SetSongMode(arg == "song");
@@ -764,11 +787,15 @@ void WindowManager::ProcessEvent(Rml::Event& e)
         else if (verb == "panic") Audio().Panic();
         else if (verb == "ch") StepChannel(arg == "+" ? 1 : -1);
         else if (verb == "oct") SetOctave(st.octave + (arg == "+" ? 1 : -1));
+        else if (verb == "kbauto") { // off: the keys stay on the channel selected now (the dropdown changes it)
+            SetKeyboardTarget(!st.kbAuto, st.kbAuto ? st.channel : st.kbChannel);
+            SaveSession();
+        }
         else if (verb == "vel" && !arg.empty()) st.velocity = std::clamp(st.velocity + (arg == "+" ? 5 : -5), 1, 127);
         else if (verb == "hold") {
             hold_ = !hold_;
             actEl->SetClass("on", hold_);
-            Audio().Controller(st.channel, 64, hold_ ? 127 : 0);
+            Audio().Controller(KeyboardChannel(), 64, hold_ ? 127 : 0);
         } else if (verb == "tool") {
             st.playlistTool = arg == "erase" ? EditTool::Erase : arg == "mute" ? EditTool::Mute : EditTool::Draw;
             setTool("tool:");
@@ -857,6 +884,9 @@ void WindowManager::ProcessEvent(Rml::Event& e)
         const std::string id = t->GetId();
         const Rml::String v = e.GetParameter<Rml::String>("value", "");
         if (id == "midi-route") Midi().route = v == "multi" ? MidiIn::Route::Multi : MidiIn::Route::Follow;
+        else if (id == "kb-target") { // the instrument the keys play (Auto-switch off)
+            if (!kbSync_ && !v.empty()) { SetKeyboardTarget(false, std::atoi(v.c_str())); SaveSession(); }
+        }
         else if (id == "pl-snap") st.snap = std::atof(v.c_str());
         else if (id == "pr-snap") st.pianoSnap = std::atof(v.c_str());
         else if (id == "pl-pat" || id == "pr-pat") {

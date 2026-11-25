@@ -178,6 +178,8 @@ def t_instrument(a):
         for pad, settings in (a.get("drum_pads") or {}).items():
             r = daw("drum_pad", ch, pad, *["%s=%s" % (k, value(v)) for k, v in (settings or {}).items()])
         return r
+    if a.get("noise") or a.get("noise_params"): # Noise Generator
+        return daw("noise", ch, *["%s=%s" % (k, value(v)) for k, v in (a.get("noise_params") or {}).items()])
     if a.get("oldtimer") or a.get("oldtimer_params"): # Oldtimer: a classic three-oscillator mono synth
         return daw("oldtimer", ch, *["%s=%s" % (k, value(v)) for k, v in (a.get("oldtimer_params") or {}).items()])
     if a.get("acid") or a.get("acid_params"): # Acid: a mono bass-line synth (goes with the Pattern effect)
@@ -389,6 +391,10 @@ TOOLS = [
          "level dB, pan -100..100, tune st, decay ms, tone %, snap % (their meaning depends on the model: pitch drop, brightness, "
          "click, noise, slap, trill, scrape speed), highpass Hz (20 = off), drive %, velocity %, choke 0-8}}; daw_state lists the pads (pad 1 = key 36 "
          "kick, ..., pads 17-47 the rest of GM). "
+         "Or the Noise Generator (noise=true, noise_params): type white|pink|brown|blue|violet|grey|velvet|crackle|"
+         "digital (sample-and-hold at the note's pitch)|pitched (a resonant band at the note)|wind|ocean|rain, density %, "
+         "speed % (wind / ocean), resonance % (pitched / wind), width %, cutoff Hz, filterreso %, keytrack %, highpass Hz, "
+         "attack / decay / release ms, sustain %, velocity %, volume dB (risers, hats, textures, ambience). "
          "Or Oldtimer (oldtimer=true, oldtimer_params): a classic 1970s-style three-oscillator mono synth: tune ct, glide ms, "
          "glideon, modmix % (osc 3 <-> noise), modwheel %, oscmod, filtermod, osc3control (off: osc 3 is a free "
          "LFO), keyboard1 / keyboard2 (filter key tracking 1/3, 2/3), decayswitch (release = decay), notepriority low|last|high, "
@@ -446,6 +452,7 @@ TOOLS = [
           "string": {"type": "boolean"}, "string_params": {"type": "object"},
           "acid": {"type": "boolean"}, "acid_params": {"type": "object"},
           "oldtimer": {"type": "boolean"}, "oldtimer_params": {"type": "object"},
+          "noise": {"type": "boolean"}, "noise_params": {"type": "object"},
           "drums": {"type": ["boolean", "string"]}, "drum_pads": {"type": "object"},
           "slicer": {"type": "string"}, "slicer_params": {"type": "object"}, "slicer_dump": {"type": "boolean"}},
          ["channel"]),

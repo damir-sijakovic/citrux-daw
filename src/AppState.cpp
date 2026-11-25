@@ -37,7 +37,21 @@ void AppState::selectChannel(int ch)
     master = false;
     bus = -1;
     channel = std::clamp(ch, 0, kChannels - 1);
-    Midi().selectedChannel = channel;
+    Midi().selectedChannel = KeyboardChannel();
+}
+
+int KeyboardChannel()
+{
+    const AppState& st = State();
+    return !st.kbAuto && ChannelUsed(st.kbChannel) ? st.kbChannel : st.channel;
+}
+
+void SetKeyboardTarget(bool autoSwitch, int ch)
+{
+    AppState& st = State();
+    st.kbAuto = autoSwitch;
+    st.kbChannel = std::clamp(ch, 0, kChannels - 1);
+    Midi().selectedChannel = KeyboardChannel();
 }
 
 void AppState::notify(const std::string& msg)
@@ -305,6 +319,10 @@ size_t StateHash()
             o << "oldtimer";
             for (int k = 0; k < OldParams::kCount; ++k) o << ',' << eng.old[c].Get(k);
         }
+        if (eng.IsNoiseGen(c)) {
+            o << "noise";
+            for (int k = 0; k < NoiseGenParams::kCount; ++k) o << ',' << eng.ngen[c].Get(k);
+        }
         if (eng.IsDexed(c)) {
             o << eng.dexed[c].name << '|';
             for (uint8_t b : eng.dexed[c].voice) o << int(b) << '.';
@@ -372,6 +390,7 @@ static void setInstrument(int ch, Instrument kind)
     else if (kind == Instrument::String) { eng.strings[ch].Reset(); eng.SetStringSynth(ch); }
     else if (kind == Instrument::Acid) { eng.acid[ch].Reset(); eng.SetAcidSynth(ch); }
     else if (kind == Instrument::Oldtimer) { eng.old[ch].Reset(); eng.SetOldtimer(ch); }
+    else if (kind == Instrument::NoiseGen) { eng.ngen[ch].Reset(); eng.SetNoiseGen(ch); }
     else if (kind == Instrument::Drums) { eng.drum[ch].Reset(); eng.SetDrumSynth(ch); } // the default kit (GM keys)
     else if (kind == Instrument::Slicer) { eng.slicer[ch].Reset(); eng.SetSlicer(ch); eng.SetSlices(ch, nullptr); }
     else if (kind == Instrument::Wavetable) { eng.wt[ch].Reset(); MakeWavetableSynth(ch); }
@@ -741,6 +760,13 @@ void applyInstrument(const Values& v, int c, const std::string& n)
         for (std::string pv; std::getline(ps, pv, ',') && k < OldParams::kCount; ++k) eng.old[c].Set(k, float(std::atof(pv.c_str())));
         eng.SetOldtimer(c);
     }
+    if (auto nv = v.find("noise" + n); nv != v.end()) { // noiseN=parameters (after the program line)
+        eng.ngen[c].Reset();
+        std::stringstream ps(nv->second);
+        int k = 0;
+        for (std::string pv; std::getline(ps, pv, ',') && k < NoiseGenParams::kCount; ++k) eng.ngen[c].Set(k, float(std::atof(pv.c_str())));
+        eng.SetNoiseGen(c);
+    }
     if (auto mv = v.find("mono" + n); mv != v.end()) { // monoN=parameters (after the program line)
         eng.mono[c].Reset();
         std::stringstream ps(mv->second);
@@ -949,6 +975,11 @@ void writeInstrument(std::ostream& out, int c, const std::string& n, bool withSo
         for (int k = 0; k < OldParams::kCount; ++k) out << (k ? "," : "") << eng.old[c].Get(k);
         out << "\n";
     }
+    if (eng.IsNoiseGen(c)) { // noiseN=all parameters
+        out << "noise" << n << "=";
+        for (int k = 0; k < NoiseGenParams::kCount; ++k) out << (k ? "," : "") << eng.ngen[c].Get(k);
+        out << "\n";
+    }
     if (eng.IsMono(c)) { // monoN=all synth parameters
         out << "mono" << n << "=";
         for (int k = 0; k < MonoParams::kCount; ++k) out << (k ? "," : "") << eng.mono[c].Get(k);
@@ -1032,6 +1063,8 @@ void LoadSession()
     NewSong(true);
     st.octave = std::clamp(geti("octave", 4), 0, 8);
     st.velocity = std::clamp(geti("velocity", 100), 1, 127);
+    st.kbAuto = geti("kb_auto", 1) != 0;
+    st.kbChannel = std::clamp(geti("kb_channel", 1) - 1, 0, kChannels - 1);
     Midi().route = geti("midi_route", 0) ? MidiIn::Route::Multi : MidiIn::Route::Follow;
     st.songMode = geti("song_mode", 1) != 0;
     Audio().SetMetronome(geti("metronome", 0) != 0);
@@ -1049,6 +1082,7 @@ void SaveSession()
     out << "# DS-DAW 2 preferences (songs are .dsong files: Open / Save Song)\n";
     out << "soundfont=" << Audio().DefaultSoundFont() << "\n"; // the default for new SoundFont channels
     out << "octave=" << st.octave << "\nvelocity=" << st.velocity << "\n";
+    out << "kb_auto=" << (st.kbAuto ? 1 : 0) << "\nkb_channel=" << st.kbChannel + 1 << "\n";
     out << "song_mode=" << (st.songMode ? 1 : 0) << "\n";
     out << "metronome=" << (Audio().Metronome() ? 1 : 0) << "\n";
     out << "auto_nested=" << (st.autoNested ? 1 : 0) << "\n";

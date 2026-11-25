@@ -15,6 +15,7 @@
 #include "audio/StringSynth.h"
 #include "audio/AcidSynth.h"
 #include "audio/OldtimerSynth.h"
+#include "audio/NoiseGen.h"
 #include "audio/Slicer.h"
 #include "audio/WtSynth.h"
 #include "audio/DexedSynth.h"
@@ -78,7 +79,7 @@ struct SeqNote {
 };
 // An automation lane, resolved for the audio thread (see Automation.h).
 struct SeqLane {
-    enum Kind : uint8_t { Volume, Pan, Send, Fx, Mono, Wavetable, Hex, Fm, SfEnv, Slicer, Drums, String, Acid, Oldtimer } kind = Volume;
+    enum Kind : uint8_t { Volume, Pan, Send, Fx, Mono, Wavetable, Hex, Fm, SfEnv, Slicer, Drums, String, Acid, Oldtimer, NoiseGen } kind = Volume;
     int ch = 0;          // channel (Volume / Pan: -1 master, kBusFx + b a bus); Fx: the chain
     int index = 0;       // Fx: effect index in the chain; Send: the bus
     int param = 0;
@@ -180,6 +181,10 @@ public:
     void SetOldtimer(int ch);
     bool IsOldtimer(int ch) const { return ch >= 0 && ch < kChannels && oldMode_[ch].load(std::memory_order_relaxed); }
     OldParams old[kChannels];
+    // Noise Generator channel, settings in ngen[ch]
+    void SetNoiseGen(int ch);
+    bool IsNoiseGen(int ch) const { return ch >= 0 && ch < kChannels && ngenMode_[ch].load(std::memory_order_relaxed); }
+    NoiseGenParams ngen[kChannels];
     // Drum Synth channel: 16 synthesized pads, their settings in drum[ch] (read live by the audio thread)
     void SetDrumSynth(int ch);
     bool IsDrumSynth(int ch) const { return ch >= 0 && ch < kChannels && drumMode_[ch].load(std::memory_order_relaxed); }
@@ -192,7 +197,7 @@ public:
     SlicerParams slicer[kChannels];
     void SetSlices(int ch, std::shared_ptr<const SliceSet> set); // UI thread; the audio side gets it under the lock
     std::shared_ptr<const SliceSet> Slices(int ch) const { return ch >= 0 && ch < kChannels ? uiSlices_[ch] : nullptr; }
-    bool IsSynth(int ch) const { return IsHexSynth(ch) || IsWavetable(ch) || IsDexed(ch) || IsMono(ch) || IsSlicer(ch) || IsDrumSynth(ch) || IsString(ch) || IsAcid(ch) || IsOldtimer(ch); }
+    bool IsSynth(int ch) const { return IsHexSynth(ch) || IsWavetable(ch) || IsDexed(ch) || IsMono(ch) || IsSlicer(ch) || IsDrumSynth(ch) || IsString(ch) || IsAcid(ch) || IsOldtimer(ch) || IsNoiseGen(ch); }
     // Wavetable synth channel (settings in wt[ch]); the tables are loaded by the caller (WavetableGet).
     void SetWavetableSynth(int ch);
     void SetWavetable(int ch, int osc, std::shared_ptr<const Wavetable> t); // osc 0 = A, 1 = B
@@ -322,7 +327,9 @@ private:
     std::atomic<bool> acidMode_[kChannels] = {};                // Acid channel
     AcidSynth acidSynths_[kChannels];
     std::atomic<bool> oldMode_[kChannels] = {};                 // Oldtimer channel
-    OldSynth oldSynths_[kChannels];                       // audio side (delay lines made on first use)
+    OldSynth oldSynths_[kChannels];
+    std::atomic<bool> ngenMode_[kChannels] = {};                // Noise Generator channel
+    NoiseGenSynth ngenSynths_[kChannels];                       // audio side (delay lines made on first use)
     std::atomic<bool> drumMode_[kChannels] = {};                // Drum Synth channel
     std::unique_ptr<DrumSynth> drumSynths_[kChannels];          // made on first use; audio side, guarded by synthMutex_
     std::atomic<bool> slicerMode_[kChannels] = {};              // Slicer channel
