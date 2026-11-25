@@ -98,7 +98,7 @@ void AssignPreset(int ch, int bank, int program);
 bool ChannelUsed(int ch);
 std::vector<int> UsedChannels();
 void UseChannel(int ch);         // show a slot in the rack (e.g. when something gives it an instrument)
-enum class Instrument { SoundFont, Sample, HexWave, Wavetable, Dexed, Mono, Slicer, PlaylistSample, Drums, String, Acid }; // Dexed = "FM (Dexed)"
+enum class Instrument { SoundFont, Sample, HexWave, Wavetable, Dexed, Mono, Slicer, PlaylistSample, Drums, String, Acid, Oldtimer }; // Dexed = "FM (Dexed)"
 int AddInstrument(Instrument kind); // lowest free slot: SoundFont piano, empty sampler or HexWave synth; -1 if full
 void ReplaceInstrument(int ch, Instrument kind); // a new instrument on the channel; its patterns, mixer and effects stay
 // Blocks (resources/presets/block): a pattern with its channel's instrument and effects (no
@@ -142,5 +142,8 @@ bool LoadSongFile(const std::string& path, std::string& error);
 
 // Compile the song (or the current pattern in pattern mode) and hand it to the sequencer.
 void PublishSequence();
+// The playlist (everything in it, start to end, once; then up to 4 s of tails) into a 24-bit WAV.
+bool ExportWav(const std::string& path, std::string& error, double* seconds = nullptr);
+std::string ExportsDir(); // resources/exports
 
 } // namespace daw

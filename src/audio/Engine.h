@@ -14,6 +14,7 @@
 #include "audio/DrumSynth.h"
 #include "audio/StringSynth.h"
 #include "audio/AcidSynth.h"
+#include "audio/OldtimerSynth.h"
 #include "audio/Slicer.h"
 #include "audio/WtSynth.h"
 #include "audio/DexedSynth.h"
@@ -63,8 +64,11 @@ struct Strip {
     std::atomic<float> pan{0.f};   // -1..1
     std::atomic<bool> mute{false}, solo{false};
     std::atomic<float> peakL{0.f}, peakR{0.f}; // post-fader, decaying (audio thread)
-    // channels: a post-fader send to each send bus (linear 0..1, 0 = off)
+    // channels: a send to each send bus (linear 0..1, 0 = off); post-fader, or with pre: taken
+    // after the channel's effects, before the fader, pan and mute (a muted channel still feeds its
+    // buses; another channel's solo still silences them)
     std::atomic<float> send[kMaxBuses] = {};
+    std::atomic<bool> pre{false};
 };
 
 // Compiled song for the sequencer: note-ons sorted by beat, plus the loop end.
@@ -74,7 +78,7 @@ struct SeqNote {
 };
 // An automation lane, resolved for the audio thread (see Automation.h).
 struct SeqLane {
-    enum Kind : uint8_t { Volume, Pan, Send, Fx, Mono, Wavetable, Hex, Fm, SfEnv, Slicer, Drums, String, Acid } kind = Volume;
+    enum Kind : uint8_t { Volume, Pan, Send, Fx, Mono, Wavetable, Hex, Fm, SfEnv, Slicer, Drums, String, Acid, Oldtimer } kind = Volume;
     int ch = 0;          // channel (Volume / Pan: -1 master, kBusFx + b a bus); Fx: the chain
     int index = 0;       // Fx: effect index in the chain; Send: the bus
     int param = 0;
@@ -140,6 +144,12 @@ public:
     // PANIC: all notes off and every audio effect silenced (delay lines, reverb tails, feedback
     // loops cleared; settings kept). Stop and the like use AllNotesOff, so tails ring out there.
     void Panic();
+    // Renders `seq` from beat 0 to endBeat (then up to tailSeconds of release / echoes, trailing
+    // silence trimmed) into a 24-bit stereo WAV, faster than real time: the audio device pauses
+    // meanwhile; the metronome is off; the position, transport and device come back as they were.
+    // UI thread. seconds: the length written.
+    bool ExportWav(const std::string& path, std::shared_ptr<const Sequence> seq, double endBeat, double tailSeconds,
+                   std::string& error, double* seconds = nullptr);
     // Sample preview (the browser): plays a file once at its own rate, straight to the output
     // (no channel, no effects). A new preview replaces the playing one; Panic stops it.
     bool PlayPreview(const std::string& path, std::string& error);
@@ -166,6 +176,10 @@ public:
     void SetAcidSynth(int ch);
     bool IsAcid(int ch) const { return ch >= 0 && ch < kChannels && acidMode_[ch].load(std::memory_order_relaxed); }
     AcidParams acid[kChannels];
+    // Oldtimer (three-oscillator mono synth) channel, settings in old[ch]
+    void SetOldtimer(int ch);
+    bool IsOldtimer(int ch) const { return ch >= 0 && ch < kChannels && oldMode_[ch].load(std::memory_order_relaxed); }
+    OldParams old[kChannels];
     // Drum Synth channel: 16 synthesized pads, their settings in drum[ch] (read live by the audio thread)
     void SetDrumSynth(int ch);
     bool IsDrumSynth(int ch) const { return ch >= 0 && ch < kChannels && drumMode_[ch].load(std::memory_order_relaxed); }
@@ -178,7 +192,7 @@ public:
     SlicerParams slicer[kChannels];
     void SetSlices(int ch, std::shared_ptr<const SliceSet> set); // UI thread; the audio side gets it under the lock
     std::shared_ptr<const SliceSet> Slices(int ch) const { return ch >= 0 && ch < kChannels ? uiSlices_[ch] : nullptr; }
-    bool IsSynth(int ch) const { return IsHexSynth(ch) || IsWavetable(ch) || IsDexed(ch) || IsMono(ch) || IsSlicer(ch) || IsDrumSynth(ch) || IsString(ch) || IsAcid(ch); }
+    bool IsSynth(int ch) const { return IsHexSynth(ch) || IsWavetable(ch) || IsDexed(ch) || IsMono(ch) || IsSlicer(ch) || IsDrumSynth(ch) || IsString(ch) || IsAcid(ch) || IsOldtimer(ch); }
     // Wavetable synth channel (settings in wt[ch]); the tables are loaded by the caller (WavetableGet).
     void SetWavetableSynth(int ch);
     void SetWavetable(int ch, int osc, std::shared_ptr<const Wavetable> t); // osc 0 = A, 1 = B
@@ -306,7 +320,9 @@ private:
     std::atomic<bool> stringMode_[kChannels] = {};              // String channel
     StringSynth stringSynths_[kChannels];
     std::atomic<bool> acidMode_[kChannels] = {};                // Acid channel
-    AcidSynth acidSynths_[kChannels];                       // audio side (delay lines made on first use)
+    AcidSynth acidSynths_[kChannels];
+    std::atomic<bool> oldMode_[kChannels] = {};                 // Oldtimer channel
+    OldSynth oldSynths_[kChannels];                       // audio side (delay lines made on first use)
     std::atomic<bool> drumMode_[kChannels] = {};                // Drum Synth channel
     std::unique_ptr<DrumSynth> drumSynths_[kChannels];          // made on first use; audio side, guarded by synthMutex_
     std::atomic<bool> slicerMode_[kChannels] = {};              // Slicer channel
@@ -358,6 +374,8 @@ private:
     std::atomic<int> voices_{0};
     std::atomic<float> cpu_{0.f};
     std::vector<float> chBuf_;
+    std::vector<float> tap_[kChannels];          // each channel's audio after its effects (FxContext::taps)
+    const float* tapPtr_[kChannels] = {};
 
     // sequencer
     std::mutex seqMutex_;

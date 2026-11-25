@@ -16,7 +16,9 @@ namespace daw {
 struct ParamInfo {
     // Hidden: stored and saved but not shown (e.g. a Sidechain's ID).
     // SidechainRef: the ID of a Sidechain effect (0 = off); the UI lists the live Sidechains.
-    enum class Kind { Linear, Log, Choice, Toggle, Hidden, SidechainRef };
+    // ChannelRef: a rack channel 1..32 whose audio the effect hears (0 = none); the UI lists the
+    // channels in use. Neither is automated nor set by presets.
+    enum class Kind { Linear, Log, Choice, Toggle, Hidden, SidechainRef, ChannelRef };
     const char* name;
     Kind kind;
     float min, max, def;
@@ -37,6 +39,10 @@ struct FxContext {
     uint64_t block = 0; // audio block counter (sidechain values carry the block they were made in)
     bool playing = false; // transport running
     double beat = 0;      // song position at the start of this block (beats)
+    // every channel's audio of this block after its effects, before its fader / pan / mute
+    // (interleaved stereo, `frames` long); a channel an effect listens to (SourceChannel) is rendered
+    // before the others, so its tap is this block's
+    const float* const* taps = nullptr;
 };
 
 // A note travelling through a channel's note effects to its instrument. `from` >= 0 asks the
@@ -104,6 +110,7 @@ public:
     // block (`in`) into the notes for the next stage (`out`); called once per block, also with no
     // input, so they can generate notes over time. Process() is not used for them.
     virtual bool IsNoteFx() const { return false; }
+    virtual int SourceChannel() const { return -1; } // a channel (0-based) whose audio this effect hears
     virtual void Notes(const NoteBuf& in, NoteBuf& out, int frames, const FxContext& ctx) {}
     virtual void NotesReset() {} // forget held / sounding notes (panic, chain changes)
 

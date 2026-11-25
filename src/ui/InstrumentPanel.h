@@ -27,6 +27,7 @@ private:
     void refreshMono(bool sliders);
     void refreshString(bool sliders);
     void refreshAcid(bool sliders);
+    void refreshOld(bool sliders);
     void refreshSlicer(bool sliders);
     void refreshDrum(bool sliders); // Drum Synth: pads, the selected pad's rows
     void fillDexedVoices(int bank);
@@ -54,8 +55,8 @@ private:
     int slicerChannel_ = -1;
     std::string autoSig_; // automated-name marks: for this channel / song revision
     int monoChannel_ = -1;
-    std::vector<std::string> stringShown_, acidShown_;
-    int stringChannel_ = -1, acidChannel_ = -1;
+    std::vector<std::string> stringShown_, acidShown_, oldShown_;
+    int stringChannel_ = -1, acidChannel_ = -1, oldChannel_ = -1;
     std::vector<std::string> drumShown_;
     std::string drumSig_, drumAutoSig_;
     int drumChannel_ = -1, drumShownPad_ = -1, drumHeld_ = -1; // drumHeld_: the key a pad mousedown plays

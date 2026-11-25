@@ -33,6 +33,7 @@ public:
     void OpenSoundFontDialog(); // async zenity file chooser
     void OpenSongDialog();
     void SaveSongDialog();
+    void ExportWavDialog();
     void SaveSong();            // to the current file, or ask for one
     void AskQuit();             // the window's close button: "save changes?" / "close?"
 
@@ -93,6 +94,8 @@ private:
     std::string dialogResult_, dialogKind_;
     bool dialogFinished_ = false; // the file dialog closed (result may be empty: cancelled)
     bool closeAfterSave_ = false; // "Save" in the close dialog on an untitled song
+    std::string exportPath_;      // an export to do once "EXPORTING" has been drawn
+    int exportWait_ = 0;
     bool dialogOpen_ = false;
 };
 

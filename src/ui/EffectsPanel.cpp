@@ -94,6 +94,7 @@ void EffectsPanel::Update()
     std::string sig = std::to_string(ch) + "|" + std::to_string(eng.FxRevision()) + "|" + std::to_string(s) + "|" + title;
     for (const auto& sc : eng.Sidechains()) // the Sidechain dropdowns list them (with their channel names)
         sig += "|" + std::to_string(sc.id) + "@" + std::to_string(sc.chain) + (sc.chain >= kMasterFx ? "" : eng.ChannelName(sc.chain));
+    for (int c : UsedChannels()) sig += "|u" + std::to_string(c) + eng.ChannelName(c); // the channel dropdowns (Vocoder carrier)
     if (sig != sig_) {
         sig_ = sig;
         if (Rml::Element* t = doc_->GetElementById("fx-title")) t->SetInnerRML(esc(title));
@@ -196,6 +197,20 @@ void EffectsPanel::renderOptions()
             }
             if (!found) rml += "<option value=\"" + std::to_string(cur) + "\">#" + std::to_string(cur) + " (missing)</option>";
             rml += "</select><div class=\"grow\"/>";
+        } else if (p.kind == ParamInfo::Kind::ChannelRef) { // the channels in use, by name
+            Engine& eng = Audio();
+            const int cur = int(fx->Get(int(i)));
+            bool found = cur == 0;
+            rml += "<select class=\"fxsel fxscsel\" id=\"fxs" + si + "\" pi=\"" + si + "\"><option value=\"0\">None</option>";
+            for (int c : UsedChannels()) {
+                if (c == State().channel && !State().master && State().bus < 0) continue; // not itself
+                char b[96];
+                std::snprintf(b, sizeof b, "CH%02d %s", c + 1, eng.ChannelName(c).c_str());
+                rml += "<option value=\"" + std::to_string(c + 1) + "\">" + esc(b) + "</option>";
+                found |= c + 1 == cur;
+            }
+            if (!found) rml += "<option value=\"" + std::to_string(cur) + "\">CH" + std::to_string(cur) + " (not in use)</option>";
+            rml += "</select><div class=\"grow\"/>";
         } else if (p.kind == ParamInfo::Kind::Choice) {
             rml += "<select class=\"fxsel\" id=\"fxs" + si + "\" pi=\"" + si + "\">";
             for (size_t k = 0; k < p.choices.size(); ++k)
@@ -233,7 +248,7 @@ void EffectsPanel::refreshValues(bool sliders)
         const std::string text = FormatParam(p, v);
         if (text != shownVals_[i]) {
             shownVals_[i] = text;
-            if (p.kind == ParamInfo::Kind::Choice || p.kind == ParamInfo::Kind::SidechainRef) {
+            if (p.kind == ParamInfo::Kind::Choice || p.kind == ParamInfo::Kind::SidechainRef || p.kind == ParamInfo::Kind::ChannelRef) {
                 if (auto* s = dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("fxs" + si))) s->SetValue(std::to_string(int(v)));
             } else if (p.kind == ParamInfo::Kind::Toggle) {
                 if (Rml::Element* b = doc_->GetElementById("fxs" + si)) b->SetClass("on", v >= .5f);
@@ -305,7 +320,7 @@ void EffectsPanel::ProcessEvent(Rml::Event& e)
         if (!fx || i < 0 || i >= int(fx->Params().size())) return;
         const float raw = float(std::atof(e.GetParameter<Rml::String>("value", "0").c_str()));
         const ParamInfo& p = fx->Params()[size_t(i)];
-        const bool direct = p.kind == ParamInfo::Kind::Choice || p.kind == ParamInfo::Kind::SidechainRef;
+        const bool direct = p.kind == ParamInfo::Kind::Choice || p.kind == ParamInfo::Kind::SidechainRef || p.kind == ParamInfo::Kind::ChannelRef;
         userParam_ = i; // the user moves this one: leave its slider alone for a moment
         userTime_ = std::chrono::steady_clock::now();
         setParam(i, direct ? raw : ParamFromNorm(p, raw), false);
@@ -319,7 +334,7 @@ void EffectsPanel::ProcessEvent(Rml::Event& e)
         if (i < 0 || i >= int(fx->Params().size())) return;
         const ParamInfo& p = fx->Params()[size_t(i)];
         const int dir = e.GetParameter<float>("wheel_delta_y", 0.f) < 0 ? 1 : -1;
-        if (p.kind == ParamInfo::Kind::SidechainRef) break; // IDs are not a range to scroll through
+        if (p.kind == ParamInfo::Kind::SidechainRef || p.kind == ParamInfo::Kind::ChannelRef) break; // IDs / channels: not a range to scroll through
         if (p.kind == ParamInfo::Kind::Choice) setParam(i, fx->Get(i) + dir, false);
         else {
             const float step = e.GetParameter<int>("shift_key", 0) ? .002f : .01f;

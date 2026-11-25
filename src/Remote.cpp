@@ -33,7 +33,9 @@
 //   new [bpm]                              empty song, GM rack, no effects, mixer reset
 //   channel_add soundfont|sample|hexwave|fm|wavetable -> new channel in the next free slot
 //   string <ch> [param=value ...]          make the channel a String (plucked string) and set it
+//   export_wav [path]                      the playlist into a WAV (default resources/exports/<song>.wav)
 //   acid <ch> [param=value ...]            make the channel an Acid (bass line) synth and set it
+//   oldtimer <ch> [param=value ...]        make the channel an Oldtimer (three-oscillator mono synth) and set it
 //   drums <ch> [reset]                     make the channel a Drum Synth (the default kit: every GM drum, pads 1-47)
 //   drum_pad <ch> <1-48> [model=] [key=36|none|clap] [level=] [pan=] [tune=] [decay=] [tone=] [snap=] [drive=] [velocity=] [choke=]
 //   hexwave <ch> [param=value ...]         make the channel a HexWave synth and set its parameters
@@ -392,6 +394,11 @@ std::string channelJson(int c)
             o += "}";
         }
         o += "]";
+    } else if (eng.IsOldtimer(c)) {
+        o += ",\"type\":\"oldtimer\",\"params\":{";
+        const auto& ps = OldParams::Params();
+        for (size_t k = 0; k < ps.size(); ++k) o += std::string(k ? "," : "") + q(squash(ps[k].name)) + ":" + q(FormatParam(ps[k], eng.old[c].Get(int(k))));
+        o += "}";
     } else if (eng.IsAcid(c)) {
         o += ",\"type\":\"acid\",\"params\":{";
         const auto& ps = AcidParams::Params();
@@ -431,7 +438,7 @@ std::string channelJson(int c)
 std::string stripJson(const Strip& s)
 {
     return ",\"volume_db\":" + num(std::round(GainToDb(s.gain.load()) * 10) / 10) + ",\"pan\":" + num(s.pan.load()) +
-           ",\"mute\":" + (s.mute ? "true" : "false") + ",\"solo\":" + (s.solo ? "true" : "false") +
+           ",\"mute\":" + (s.mute ? "true" : "false") + ",\"solo\":" + (s.solo ? "true" : "false") + ",\"pre\":" + (s.pre ? "true" : "false") +
            [&] { // the channel's sends: {"1": percent, ...} (buses it sends to)
                std::string o;
                for (int b = 0; b < Audio().Buses(); ++b)
@@ -491,6 +498,13 @@ void setFxParams(Effect* fx, const std::map<std::string, std::string>& opts)
         const ParamInfo& p = ps[size_t(idx)];
         float v;
         if (p.kind == ParamInfo::Kind::Hidden) fail(std::string(p.name) + " is set automatically");
+        if (p.kind == ParamInfo::Kind::ChannelRef) { // "3", "ch3" or "off" / "none"
+            std::string s = squash(val);
+            if (s.rfind("ch", 0) == 0) s = s.substr(2);
+            v = s == "off" || s == "none" || s == "0" ? 0.f : float(std::clamp(toInt(s, p.name), 0, kChannels));
+            fx->Set(idx, v);
+            continue;
+        }
         if (p.kind == ParamInfo::Kind::SidechainRef) { // "3", "#3" or "off"
             const std::string s = squash(val);
             v = s == "off" || s == "0" ? 0.f : float(toInt(s[0] == '#' ? s.substr(1) : s, p.name));
@@ -741,18 +755,18 @@ std::string RemoteServer::handle(const std::string& line)
         if (cmd == "channel_replace") { // channel_replace <ch> soundfont|sample|hexwave|fm|wavetable|mono|slicer: patterns, mixer, effects stay
             const int c = channelArg(arg(t, 1, "channel"), false, false);
             const std::string kind = lower(arg(t, 2, "instrument kind"));
-            if (kind != "soundfont" && kind != "sample" && kind != "hexwave" && kind != "fm" && kind != "dexed" && kind != "wavetable" && kind != "mono" && kind != "slicer" && kind != "drums" && kind != "string" && kind != "acid")
-                fail("channel_replace takes soundfont, sample, hexwave, fm, wavetable, mono, slicer, drums, string or acid");
-            ReplaceInstrument(c, kind == "sample" ? Instrument::Sample : kind == "hexwave" ? Instrument::HexWave : kind == "mono" ? Instrument::Mono : kind == "drums" ? Instrument::Drums : kind == "string" ? Instrument::String : kind == "acid" ? Instrument::Acid
+            if (kind != "soundfont" && kind != "sample" && kind != "hexwave" && kind != "fm" && kind != "dexed" && kind != "wavetable" && kind != "mono" && kind != "slicer" && kind != "drums" && kind != "string" && kind != "acid" && kind != "oldtimer")
+                fail("channel_replace takes soundfont, sample, hexwave, fm, wavetable, mono, slicer, drums, string, acid or oldtimer");
+            ReplaceInstrument(c, kind == "sample" ? Instrument::Sample : kind == "hexwave" ? Instrument::HexWave : kind == "mono" ? Instrument::Mono : kind == "drums" ? Instrument::Drums : kind == "string" ? Instrument::String : kind == "acid" ? Instrument::Acid : kind == "oldtimer" ? Instrument::Oldtimer
                                  : kind == "slicer" ? Instrument::Slicer : kind == "wavetable" ? Instrument::Wavetable
                                  : kind == "fm" || kind == "dexed" ? Instrument::Dexed : Instrument::SoundFont);
             return "{\"ok\":true," + channelJson(c).substr(1) + "}";
         }
         if (cmd == "channel_add") { // channel_add soundfont|sample|hexwave -> the new channel
             const std::string kind = lower(arg(t, 1, "soundfont, sample or hexwave"));
-            if (kind != "soundfont" && kind != "sample" && kind != "hexwave" && kind != "fm" && kind != "wavetable" && kind != "dexed" && kind != "mono" && kind != "slicer" && kind != "clip" && kind != "drums" && kind != "string" && kind != "acid")
-                fail("channel_add takes soundfont, sample, hexwave, fm (Dexed), wavetable, mono, slicer, clip (Audio Clip), drums (Drum Synth), string or acid");
-            const int c = AddInstrument(kind == "sample" ? Instrument::Sample : kind == "hexwave" ? Instrument::HexWave : kind == "mono" ? Instrument::Mono : kind == "drums" ? Instrument::Drums : kind == "string" ? Instrument::String : kind == "acid" ? Instrument::Acid : kind == "slicer" ? Instrument::Slicer : kind == "clip" ? Instrument::PlaylistSample
+            if (kind != "soundfont" && kind != "sample" && kind != "hexwave" && kind != "fm" && kind != "wavetable" && kind != "dexed" && kind != "mono" && kind != "slicer" && kind != "clip" && kind != "drums" && kind != "string" && kind != "acid" && kind != "oldtimer")
+                fail("channel_add takes soundfont, sample, hexwave, fm (Dexed), wavetable, mono, slicer, clip (Audio Clip), drums (Drum Synth), string, acid or oldtimer");
+            const int c = AddInstrument(kind == "sample" ? Instrument::Sample : kind == "hexwave" ? Instrument::HexWave : kind == "mono" ? Instrument::Mono : kind == "drums" ? Instrument::Drums : kind == "string" ? Instrument::String : kind == "acid" ? Instrument::Acid : kind == "oldtimer" ? Instrument::Oldtimer : kind == "slicer" ? Instrument::Slicer : kind == "clip" ? Instrument::PlaylistSample
                                         : kind == "wavetable" ? Instrument::Wavetable : kind == "dexed" || kind == "fm" ? Instrument::Dexed
                                         : Instrument::SoundFont);
             if (c < 0) fail("all " + std::to_string(kChannels) + " channels are in use");
@@ -1051,6 +1065,48 @@ std::string RemoteServer::handle(const std::string& line)
                 else v = float(toNum(val, p.name));
                 if (v < p.min || v > p.max) fail(std::string(p.name) + " must be " + num(p.min) + ".." + num(p.max));
                 eng.acid[c].Set(idx, v);
+            }
+            st.touch();
+            return "{\"ok\":true," + channelJson(c).substr(1) + "}";
+        }
+        if (cmd == "export_wav") { // export_wav [path]: the playlist into a 24-bit WAV
+            std::string path = t.size() > 1 ? t[1] : "";
+            for (size_t i = 2; i < t.size(); ++i) path += " " + t[i]; // a path with spaces
+            if (path.empty()) {
+                std::error_code ec;
+                std::filesystem::create_directories(ExportsDir(), ec);
+                path = ExportsDir() + "/" + (st.songFile.empty() ? std::string("untitled") : std::filesystem::path(st.songFile).stem().string()) + ".wav";
+            }
+            if (std::filesystem::path(path).extension() != ".wav") path += ".wav";
+            std::string err;
+            double sec = 0;
+            if (!ExportWav(path, err, &sec)) fail(err);
+            return "{\"ok\":true,\"path\":" + q(path) + ",\"seconds\":" + num(sec) + "}";
+        }
+        if (cmd == "oldtimer") { // oldtimer <ch> [param=value ...]: the Oldtimer synth
+            const int c = channelArg(arg(t, 1, "channel"), false);
+            if (!eng.IsOldtimer(c)) ReplaceInstrument(c, Instrument::Oldtimer);
+            const auto& ps = OldParams::Params();
+            for (const auto& [key, val] : options(t, 2)) {
+                int idx = -1;
+                for (size_t k = 0; k < ps.size(); ++k)
+                    if (squash(ps[k].name) == key) idx = int(k);
+                if (idx < 0) {
+                    std::string names;
+                    for (const auto& p : ps) names += std::string(names.empty() ? "" : ", ") + squash(p.name);
+                    fail("Oldtimer has no parameter '" + key + "' (has: " + names + ")");
+                }
+                const ParamInfo& p = ps[size_t(idx)];
+                float v;
+                if (p.kind == ParamInfo::Kind::Choice) {
+                    v = -1;
+                    for (size_t k = 0; k < p.choices.size(); ++k)
+                        if (squash(p.choices[k]) == squash(val)) v = float(k);
+                    if (v < 0) v = float(toInt(val, p.name));
+                } else if (p.kind == ParamInfo::Kind::Toggle) v = toBool(val) ? 1.f : 0.f;
+                else v = float(toNum(val, p.name));
+                if (v < p.min || v > p.max) fail(std::string(p.name) + " must be " + num(p.min) + ".." + num(p.max));
+                eng.old[c].Set(idx, v);
             }
             st.touch();
             return "{\"ok\":true," + channelJson(c).substr(1) + "}";
@@ -1396,7 +1452,8 @@ std::string RemoteServer::handle(const std::string& line)
                 else if (k == "pan") s.pan = std::clamp(float(toNum(v, "pan")), -1.f, 1.f);
                 else if (k == "mute") s.mute = toBool(v);
                 else if (k == "solo") s.solo = toBool(v);
-                else fail("unknown mixer option '" + k + "' (volume, pan, mute, solo, send1..send4 = percent to that bus)");
+                else if (k == "pre") s.pre = toBool(v);
+                else fail("unknown mixer option '" + k + "' (volume, pan, mute, solo, pre, send1..send4 = percent to that bus)");
             }
             return "{\"ok\":true" + stripJson(s) + "}";
         }

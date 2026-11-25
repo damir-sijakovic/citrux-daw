@@ -66,6 +66,7 @@ MixerView::StripLayout MixerView::layout(int i) const
     const int rows = std::max(1, Audio().Buses());
     if (i < kChannels) {
         L.sendArea = {x, y, sw, kSendTitleH + rows * kSendRowH};
+        L.pre = {x + sw - 4 - 26, y + 1, 26, kSendTitleH - 1}; // PRE: the sends before the fader / pan / mute
         const float nw = 14;
         for (int b = 0; b < Audio().Buses(); ++b) {
             const float ry = y + kSendTitleH + b * kSendRowH;
@@ -136,7 +137,7 @@ void MixerView::Tick(double dt)
     for (int i = 0; i < kBus0 + Audio().Buses(); ++i) {
         const Strip& s = strip(i);
         char b[96];
-        std::snprintf(b, sizeof b, "%.4f,%.3f,%d%d,%.3f,%.3f,%.3f,%.3f", s.gain.load(), s.pan.load(), int(s.mute.load()), int(s.solo.load()),
+        std::snprintf(b, sizeof b, "%.4f,%.3f,%d%d%d,%.3f,%.3f,%.3f,%.3f", s.gain.load(), s.pan.load(), int(s.mute.load()), int(s.solo.load()), int(s.pre.load()),
                       s.send[0].load(), s.send[1].load(), s.send[2].load(), s.send[3].load());
         sig += b;
         if (i < kChannels) sig += Audio().ChannelName(i);
@@ -244,8 +245,21 @@ void MixerView::drawStrip(NVGcontext* vg, int i)
     // sends: "SEND", then per send bus a level bar and its number
     if (L.sendArea.w > 0) {
         const int nb = Audio().Buses();
-        nvgFontFace(vg, kLabelFont); nvgFontSize(vg, 9); nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
-        nvgFillColor(vg, nb ? text() : text3()); nvgText(vg, x + sw / 2, L.sendArea.y + kSendTitleH / 2 + 1, nb ? "SEND" : "NO SEND BUS", nullptr);
+        nvgFontFace(vg, kLabelFont); nvgFontSize(vg, 9);
+        if (nb) { // "SEND" on the left, the PRE button on the right
+            nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
+            if (sw >= 62) { nvgFillColor(vg, text()); nvgText(vg, x + 5, L.sendArea.y + kSendTitleH / 2 + 1, "SEND", nullptr); } // narrow: PRE only
+            const Rect& P = L.pre;
+            const bool on = s.pre.load();
+            nvgBeginPath(vg); nvgRoundedRect(vg, P.x, P.y, P.w, P.h, 2);
+            nvgFillColor(vg, on ? rgb(70, 150, 200) : rgb(48, 60, 64)); nvgFill(vg);
+            nvgStrokeColor(vg, rgb(26, 32, 36)); nvgStrokeWidth(vg, 1); nvgStroke(vg);
+            nvgFontSize(vg, 8); nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+            nvgFillColor(vg, on ? rgb(255, 255, 255) : text3()); nvgText(vg, P.x + P.w / 2, P.y + P.h / 2 + .5f, "PRE", nullptr);
+        } else {
+            nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+            nvgFillColor(vg, text3()); nvgText(vg, x + sw / 2, L.sendArea.y + kSendTitleH / 2 + 1, "NO SEND BUS", nullptr);
+        }
         for (int b = 0; b < nb; ++b) {
             const Rect& B = L.send[b];
             nvgBeginPath(vg); nvgRect(vg, B.x, B.y, B.w, B.h); nvgFillColor(vg, rgb(10, 12, 13)); nvgFill(vg);
@@ -389,6 +403,11 @@ void MixerView::ProcessDefaultAction(Rml::Event& e)
         }
         const int sb = sendAt(L, p);
         if (L.sendArea.hit(p) && Audio().Buses() == 0) State().notify("NO SEND BUS: MIXER MENU > CREATE SEND BUS");
+        else if (L.pre.w > 0 && L.pre.hit(p)) { // pre / post-fader sends
+            s.pre = !s.pre.load();
+            State().notify(s.pre.load() ? "SENDS: PRE FADER (MUTE KEEPS THEM)" : "SENDS: POST FADER");
+            State().touch();
+        }
         else if (sb >= 0) { // the level of the send to bus sb: jump there, then drag
             mode_ = Mode::Send; dragStrip_ = i; dragSend_ = sb;
             s.send[sb] = std::clamp((p.x - L.send[sb].x) / L.send[sb].w, 0.f, 1.f);

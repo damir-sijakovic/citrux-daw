@@ -49,6 +49,22 @@ It is built with plain `make`, with no CMake.
     Half height, Zero wait, or Peak+half (square toward triangle), on A, B or both
   - **LFO** per voice (restarts with each note): sine, triangle, saw, square or random; rate,
     delay (fades in, e.g. a late vibrato); to the shape, pitch (cents), cutoff and volume (tremolo)
+* **Oldtimer (3-osc mono).** *Add instrument… → Oldtimer* adds a monophonic synth with the controls
+  and wiring of the classic 1970s portable three-oscillator mono synth (our own implementation):
+  - **Controllers**: Tune, Glide (+ Glide on), Mod mix (oscillator 3 ↔ noise), Mod wheel (how much
+    of it goes through), Osc mod (pitch of oscillators 1 + 2), Filter mod, Osc 3
+    control (off: oscillator 3 ignores the keys, a free LFO or drone), Keyboard 1 / 2 (the filter
+    follows the keys by 1/3, 2/3, both: fully), Decay switch (release = decay), Note priority (Low as
+    the original, Last, High), Bend range. Single triggering: while a key is held, new keys change the
+    pitch without restarting the contours
+  - **Oscillator bank**: Range LO / 32' / 16' / 8' / 4' / 2', Freq 2 / 3 (+-7 st), waveforms
+    triangle, tri-saw (oscillator 3: reverse saw), saw, square, wide and narrow pulse; a little drift
+  - **Mixer**: three oscillators (on + 0-10), **Feedback** (the output fed back into the mixer like
+    the famous patch cable: overdrive), Noise (white / pink); pushed hard, the mixer overdrives the filter
+  - **Modifiers**: a 4-pole transistor-ladder low-pass (nonlinear, 2x oversampled; Emphasis 10
+    self-oscillates; the bass thins as Emphasis rises), Contour amount, filter and loudness contours
+    (attack, decay, sustain)
+  - **Output**: Volume, A-440 (a tuning tone). Presets in `presets/instrument/oldtimer`
 * **Acid (bass line).** *Add instrument… → Acid* adds a simple monophonic bass-line synth in the
   classic style (our own design), made to go with the **Pattern** note effect: one oscillator (Saw
   or Square, bandlimited) through a resonant 4-pole low-pass that saturates softly, **Tuning**,
@@ -437,6 +453,15 @@ It is built with plain `make`, with no CMake.
     slope (0-6 dB/oct tilt so a typical mix looks flat), speed, range. The header shows momentary
     and short-term loudness (ITU-R BS.1770 / EBU R128 LUFS) and the sample peak. Put it last on a
     channel or on the master.
+  - **Vocoder**: goes on the **voice** channel (the modulator: a vocal sample, an Audio Clip, any
+    sound); **Carrier** picks an instrument channel (e.g. HexWave or Oldtimer playing chords). The
+    vocoder hears the carrier after its effects but before its fader and mute: **mute the carrier
+    channel** to hear only the vocoded sound. A bank of **Bands** (8 / 12 / 16 / 24 / 32, **Low** ..
+    **High**) measures the voice in each band (**Attack**, **Release**) and shapes the carrier's same
+    band. **Formant** shifts the carrier's bands (+ smaller, - bigger: chipmunk / monster), **Width**
+    (narrow, resonant .. wide), **Sibilance** (the voice's s / t / f let noise through, so words stay
+    clear), **Tilt** (highs up / down). Mixer: **Vocoded**, **Carrier mix**, **Voice mix**; **Input
+    flip** swaps the roles. No carrier picked: the voice passes unchanged. Presets
   - **Tempo Delay**: a stereo delay timed in **steps** of a note value (Step 1/4 .. 1/32; Time L / R
     0.25 .. 32 steps, e.g. 6 x 1/16), at the song tempo or its own (Sync, Tempo); **Offset** L / R
     (+-8 steps) shifts each side. **Feedback** L / R and **Cross feed** (ping-pong). Inside the loop
@@ -466,8 +491,11 @@ It is built with plain `make`, with no CMake.
   (the last one). A bus strip sits on the right next to the master, with pan, mute, fader and its
   own effect chain (click its name to select it, double-click for the Effects window): e.g. one
   reverb for several channels. Every channel strip has a **SEND** row per bus, stacked in bus
-  order (number on the right): the green bar is the post-fader send level to that bus (drag,
-  wheel, double-click = 0).
+  order (number on the right): the green bar is the send level to that bus (drag, wheel,
+  double-click = 0). **PRE** (next to SEND) makes the channel's sends pre-fader: they are taken
+  after its effects but before its fader, pan and mute, so muting or pulling down the dry channel
+  leaves the reverb / delay on the bus playing (a solo on another channel still silences them).
+  Off (default): post-fader, the sends follow the fader, pan and mute.
 
 * **Playlist + piano roll (MIDI sequencer).**
   - A pattern is MIDI for one rack channel. Clips of patterns go on the playlist tracks; a pattern
@@ -512,6 +540,11 @@ It is built with plain `make`, with no CMake.
 * **Song files.** The logo menu has *Open Song…*, *Save Song* (Ctrl+S) and *Save Song As…*. A `.dsong`
   file (text) holds everything: patterns, arrangement, instruments, samples, effects and mixer. They go
   to `resources/songs` by default; paths inside the project are stored relative to it.
+* **Export as WAV.** *Export as WAV…* in the logo menu renders everything in the playlist, from the
+  start to the end of the last clip (whatever PAT / SONG and the loop are set to), plus up to 4 s for
+  reverbs and echoes to ring out (silence at the very end is left out), into a 24-bit stereo WAV at
+  the audio device's rate, faster than real time (the window waits a moment). The metronome is not
+  in it; the transport carries on as it was. Default: `resources/exports/<song name>.wav`.
 * **Confirmations.** Destructive actions ask in a message box (Enter = the highlighted button,
   Esc = Cancel): New Song, removing a channel, deleting a pattern, opening a song over unsaved
   changes, and closing the window ("Save changes to …?" with Save / Don't save / Cancel when the

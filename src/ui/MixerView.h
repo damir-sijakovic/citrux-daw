@@ -25,7 +25,7 @@ private:
         float x = 0, y = 0, w = 0, h = 0;
         bool hit(Rml::Vector2f p) const { return p.x >= x && p.x < x + w && p.y >= y && p.y < y + h; }
     };
-    struct StripLayout { Rect all, head, knob, sendArea, send[kMaxBuses], sendNum[kMaxBuses], mute, solo, fader, meter, readout; };
+    struct StripLayout { Rect all, head, knob, sendArea, pre, send[kMaxBuses], sendNum[kMaxBuses], mute, solo, fader, meter, readout; };
     static constexpr int kMaster = kChannels;   // strip index of the master bus
     static constexpr int kBus0 = kChannels + 1; // strip index of send bus 0 (kBus0 + b)
     static constexpr int kStrips = kBus0 + kMaxBuses;

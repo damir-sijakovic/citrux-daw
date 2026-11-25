@@ -178,6 +178,8 @@ def t_instrument(a):
         for pad, settings in (a.get("drum_pads") or {}).items():
             r = daw("drum_pad", ch, pad, *["%s=%s" % (k, value(v)) for k, v in (settings or {}).items()])
         return r
+    if a.get("oldtimer") or a.get("oldtimer_params"): # Oldtimer: a classic three-oscillator mono synth
+        return daw("oldtimer", ch, *["%s=%s" % (k, value(v)) for k, v in (a.get("oldtimer_params") or {}).items()])
     if a.get("acid") or a.get("acid_params"): # Acid: a mono bass-line synth (goes with the Pattern effect)
         return daw("acid", ch, *["%s=%s" % (k, value(v)) for k, v in (a.get("acid_params") or {}).items()])
     if a.get("string") or a.get("string_params"): # String: a plucked string (waveguide)
@@ -261,7 +263,7 @@ def t_mixer(a):
             return r
         a = dict(a, bus=r["bus"])
     sends = ["send%s=%s" % (b, value(v)) for b, v in (a.get("sends") or {}).items()]
-    return daw("mixer", target(a), *(opts(a, {"volume_db": "volume", "pan": "pan", "mute": "mute", "solo": "solo"}) + sends))
+    return daw("mixer", target(a), *(opts(a, {"volume_db": "volume", "pan": "pan", "mute": "mute", "solo": "solo", "pre": "pre"}) + sends))
 
 
 def t_effect(a):
@@ -330,6 +332,10 @@ def t_save_song(a):
     return daw("song_save", a["name"])
 
 
+def t_export_wav(a):
+    return daw("export_wav", *([a["path"]] if a.get("path") else []))
+
+
 def t_load_song(a):
     return daw("song_load", a["name"])
 
@@ -383,6 +389,14 @@ TOOLS = [
          "level dB, pan -100..100, tune st, decay ms, tone %, snap % (their meaning depends on the model: pitch drop, brightness, "
          "click, noise, slap, trill, scrape speed), highpass Hz (20 = off), drive %, velocity %, choke 0-8}}; daw_state lists the pads (pad 1 = key 36 "
          "kick, ..., pads 17-47 the rest of GM). "
+         "Or Oldtimer (oldtimer=true, oldtimer_params): a classic 1970s-style three-oscillator mono synth: tune ct, glide ms, "
+         "glideon, modmix % (osc 3 <-> noise), modwheel %, oscmod, filtermod, osc3control (off: osc 3 is a free "
+         "LFO), keyboard1 / keyboard2 (filter key tracking 1/3, 2/3), decayswitch (release = decay), notepriority low|last|high, "
+         "bendrange st; range1..3 LO|32'|16'|8'|4'|2', wave1/2 triangle|trisaw|saw|square|widepulse|narrowpulse (wave3: "
+         "reversesaw instead of trisaw), freq2 / freq3 -7..7 st; osc1on..osc3on and osc1..osc3 0-10, feedbackon / feedback 0-10 "
+         "(the output fed back: overdrive), noiseon / noise 0-10, noisecolor white|pink; cutoff Hz, emphasis 0-10 (10: "
+         "self-oscillation), contouramount 0-10, filterattack / filterdecay ms, filtersustain 0-10, loudattack / louddecay ms, "
+         "loudsustain 0-10; volume dB, a440, drift %. "
          "Or Acid (acid=true, acid_params): a mono bass-line synth: wave saw/square, tuning st, cutoff Hz, resonance %, "
          "envmod %, decay ms, accent %, slidetime ms, drive %, volume dB; velocity 100+ = accent, overlapping notes "
          "slide; pair it with the 'pattern' note effect (a 16/32-step bass line). "
@@ -431,6 +445,7 @@ TOOLS = [
           "mono": {"type": "boolean"}, "mono_params": {"type": "object"},
           "string": {"type": "boolean"}, "string_params": {"type": "object"},
           "acid": {"type": "boolean"}, "acid_params": {"type": "object"},
+          "oldtimer": {"type": "boolean"}, "oldtimer_params": {"type": "object"},
           "drums": {"type": ["boolean", "string"]}, "drum_pads": {"type": "object"},
           "slicer": {"type": "string"}, "slicer_params": {"type": "object"}, "slicer_dump": {"type": "boolean"}},
          ["channel"]),
@@ -462,6 +477,7 @@ TOOLS = [
          "daw_effect bus=N and send several channels to it.",
          {"channel": CH0, "bus": {"type": "integer", "minimum": 1, "maximum": 4}, "add_bus": {"type": "boolean"},
           "volume_db": {"type": "number"}, "pan": {"type": "number"}, "mute": {"type": "boolean"}, "solo": {"type": "boolean"},
+          "pre": {"type": "boolean", "description": "the channel's sends pre-fader: taken before its fader, pan and mute (mute the dry channel, keep the reverb / delay)"},
           "sends": {"type": "object", "description": "send level per bus, e.g. {\"1\": 40, \"2\": 15} (percent)"}}),
     tool("daw_effect", t_effect,
          "Insert effects on a channel, the master (channel 0) or a send bus (bus=N): add (type + params), set (index + params/bypass), remove, clear, "
@@ -470,7 +486,7 @@ TOOLS = [
          "(e.g. binaural) take params {\"preset\": \"Studio, near field\"}; other params in the same call apply on top.",
          {"channel": CH0, "bus": {"type": "integer", "minimum": 1, "maximum": 4},
           "action": {"type": "string", "enum": ["add", "set", "remove", "clear", "up", "down"]},
-          "type": {"type": "string", "enum": ["echo", "filter", "reverb", "compressor", "distortion", "chorus", "flanger", "vibrato", "stereo", "analyzer", "oscilloscope", "sidechain", "stereoscope", "squash", "binaural", "geq", "arp", "glide", "curvegate", "guitardelay", "wowflutter", "limiter", "highpass", "noterandom", "scale", "pitch", "velocity", "pattern", "tempodelay"]},
+          "type": {"type": "string", "enum": ["echo", "filter", "reverb", "compressor", "distortion", "chorus", "flanger", "vibrato", "stereo", "analyzer", "oscilloscope", "sidechain", "stereoscope", "squash", "binaural", "geq", "arp", "glide", "curvegate", "guitardelay", "wowflutter", "limiter", "highpass", "noterandom", "scale", "pitch", "velocity", "pattern", "tempodelay", "vocoder"]},
           "index": {"type": "integer"}, "params": {"type": "object", "description": "e.g. {\"sync\": \"1/8 D\", \"feedback\": 40}"},
           "bypass": {"type": "boolean"}},
          ["action"]),
@@ -509,6 +525,10 @@ TOOLS = [
          {"name": {"type": "string", "description": "song name, e.g. 'night drive'"}}, ["name"]),
     tool("daw_load_song", t_load_song, "Open a saved song (replaces the current one without asking).",
          {"name": {"type": "string"}}, ["name"]),
+    tool("daw_export_wav", t_export_wav,
+         "Render everything in the playlist (start to the end of the last clip, plus up to 4 s of reverb / echo tails) "
+         "into a 24-bit stereo WAV, faster than real time. Default path: resources/exports/<song name>.wav.",
+         {"path": {"type": "string", "description": "a .wav path (optional)"}}),
 ]
 BY_NAME = {t["name"]: t for t in TOOLS}
 

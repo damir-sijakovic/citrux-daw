@@ -59,7 +59,7 @@ std::string paramLines(const std::vector<ParamInfo>& ps, const P& get)
 {
     std::ostringstream o;
     for (size_t i = 0; i < ps.size(); ++i) {
-        if (ps[i].kind == ParamInfo::Kind::Hidden || ps[i].kind == ParamInfo::Kind::SidechainRef) continue;
+        if (ps[i].kind == ParamInfo::Kind::Hidden || ps[i].kind == ParamInfo::Kind::SidechainRef || ps[i].kind == ParamInfo::Kind::ChannelRef) continue;
         o << key(ps[i].name) << "=" << get(int(i)) << "\n";
     }
     return o.str();
@@ -70,7 +70,7 @@ template <class S>
 void applyParams(const std::vector<ParamInfo>& ps, const Values& v, const S& set)
 {
     for (size_t i = 0; i < ps.size(); ++i) {
-        if (ps[i].kind == ParamInfo::Kind::Hidden || ps[i].kind == ParamInfo::Kind::SidechainRef) continue;
+        if (ps[i].kind == ParamInfo::Kind::Hidden || ps[i].kind == ParamInfo::Kind::SidechainRef || ps[i].kind == ParamInfo::Kind::ChannelRef) continue;
         if (auto it = v.find(key(ps[i].name)); it != v.end()) set(int(i), float(std::atof(it->second.c_str())));
     }
 }
@@ -156,6 +156,7 @@ void startSynth(int ch, const std::string& kind)
     else if (kind == "drumsynth") eng.SetDrumSynth(ch);
     else if (kind == "string") eng.SetStringSynth(ch);
     else if (kind == "acid") eng.SetAcidSynth(ch);
+    else if (kind == "oldtimer") eng.SetOldtimer(ch);
 }
 
 } // namespace
@@ -172,6 +173,7 @@ std::string InstrumentKind(int ch)
     if (eng.IsDrumSynth(ch)) return "drumsynth";
     if (eng.IsString(ch)) return "string";
     if (eng.IsAcid(ch)) return "acid";
+    if (eng.IsOldtimer(ch)) return "oldtimer";
     return {};
 }
 
@@ -190,7 +192,9 @@ bool SaveInstrumentPreset(int ch, const std::string& path, std::string& error)
     const std::string kind = InstrumentKind(ch);
     std::ostringstream o;
     o << "kind=" << kind << "\n";
-    if (kind == "acid") {
+    if (kind == "oldtimer") {
+        o << paramLines(OldParams::Params(), [&](int i) { return eng.old[ch].Get(i); });
+    } else if (kind == "acid") {
         o << paramLines(AcidParams::Params(), [&](int i) { return eng.acid[ch].Get(i); });
     } else if (kind == "string") {
         o << paramLines(StringParams::Params(), [&](int i) { return eng.strings[ch].Get(i); });
@@ -215,7 +219,7 @@ bool SaveInstrumentPreset(int ch, const std::string& path, std::string& error)
         for (uint8_t b : d.voice) { std::snprintf(hx, sizeof hx, "%02x", b); o << hx; }
         o << "\n" << paramLines(DexedParams::Params(), [&](int i) { return d.Get(i); });
     } else {
-        error = "only HexWave, FM, wavetable, Mono, String, Acid and Drum Synth channels have presets";
+        error = "only HexWave, FM, wavetable, Mono, String, Acid, Oldtimer and Drum Synth channels have presets";
         return false;
     }
     return writeFile(path, o.str(), error);
@@ -227,7 +231,11 @@ bool LoadInstrumentPreset(int ch, const std::string& path, std::string& error)
     if (!readFile(path, v, error)) return false;
     Engine& eng = Audio();
     const std::string kind = v["kind"] == "drums" ? std::string("drumsynth") : v["kind"]; // kits from before the rename
-    if (kind == "acid") {
+    if (kind == "oldtimer") {
+        OldParams& op = eng.old[ch];
+        op.Reset();
+        applyParams(OldParams::Params(), v, [&](int i, float x) { op.Set(i, x); });
+    } else if (kind == "acid") {
         AcidParams& ap = eng.acid[ch];
         ap.Reset();
         applyParams(AcidParams::Params(), v, [&](int i, float x) { ap.Set(i, x); });
@@ -283,7 +291,22 @@ void RandomizeInstrument(int ch)
 {
     Engine& eng = Audio();
     const std::string kind = InstrumentKind(ch);
-    if (kind == "acid") { // another bass line: the volume stays, the filter in a useful range
+    if (kind == "oldtimer") { // another patch: the switches and levels in useful places, the output stays
+        OldParams& op = eng.old[ch];
+        const auto& ps = OldParams::Params();
+        for (int i = 0; i < OldParams::kCount; ++i)
+            if (i != OldParams::kVolume && i != OldParams::kA440 && i != OldParams::kTune && i != OldParams::kBendRange && i != OldParams::kPriority)
+                op.Set(i, randomValue(ps[size_t(i)]));
+        op.Set(OldParams::kOn1, 1);
+        op.Set(OldParams::kVol1, rnd(6, 10));
+        op.Set(OldParams::kOsc3Ctrl, rnd() < .8f ? 1.f : 0.f);
+        op.Set(OldParams::kFbOn, rnd() < .3f ? 1.f : 0.f);
+        op.Set(OldParams::kNoiseOn, rnd() < .2f ? 1.f : 0.f);
+        op.Set(OldParams::kCutoff, ParamFromNorm(ps[OldParams::kCutoff], rnd(.25f, .7f)));
+        op.Set(OldParams::kEmphasis, rnd(0, 8));
+        op.Set(OldParams::kASustain, rnd(4, 10));
+        op.Set(OldParams::kModWheel, rnd() < .5f ? 0.f : rnd(0, 40));
+    } else if (kind == "acid") { // another bass line: the volume stays, the filter in a useful range
         AcidParams& ap = eng.acid[ch];
         const auto& ps = AcidParams::Params();
         for (int i = 0; i < AcidParams::kCount; ++i)
@@ -358,6 +381,7 @@ void ResetInstrument(int ch)
     if (kind == "mono") eng.mono[ch].Reset();
     else if (kind == "string") eng.strings[ch].Reset();
     else if (kind == "acid") eng.acid[ch].Reset();
+    else if (kind == "oldtimer") eng.old[ch].Reset();
     else if (kind == "drumsynth") eng.drum[ch].Reset();
     else if (kind == "hexwave") eng.hex[ch].Reset();
     else if (kind == "wavetable") { eng.wt[ch].Reset(); MakeWavetableSynth(ch); }
@@ -391,7 +415,7 @@ bool ApplyEffectPreset(Effect& fx, const std::string& path, std::string& error)
     // defaults first (a preset from before a newer parameter leaves it at its default)
     for (size_t i = 0; i < fx.Params().size(); ++i) {
         const auto k = fx.Params()[i].kind;
-        if (k != ParamInfo::Kind::Hidden && k != ParamInfo::Kind::SidechainRef) fx.Set(int(i), fx.Params()[i].def);
+        if (k != ParamInfo::Kind::Hidden && k != ParamInfo::Kind::SidechainRef && k != ParamInfo::Kind::ChannelRef) fx.Set(int(i), fx.Params()[i].def);
     }
     applyParams(fx.Params(), v, [&](int i, float x) { fx.Set(i, x); });
     State().touch();

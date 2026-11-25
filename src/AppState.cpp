@@ -263,7 +263,7 @@ size_t StateHash()
     std::ostringstream o;
     st.song.save(o);
     auto strip = [&](const Strip& s) {
-        o << s.gain.load() << ',' << s.pan.load() << ',' << s.mute.load() << ',' << s.solo.load();
+        o << s.gain.load() << ',' << s.pan.load() << ',' << s.mute.load() << ',' << s.solo.load() << ',' << s.pre.load();
         for (const auto& x : s.send) o << ',' << x.load();
         o << ';';
     };
@@ -300,6 +300,10 @@ size_t StateHash()
         if (eng.IsAcid(c)) {
             o << "acid";
             for (int k = 0; k < AcidParams::kCount; ++k) o << ',' << eng.acid[c].Get(k);
+        }
+        if (eng.IsOldtimer(c)) {
+            o << "oldtimer";
+            for (int k = 0; k < OldParams::kCount; ++k) o << ',' << eng.old[c].Get(k);
         }
         if (eng.IsDexed(c)) {
             o << eng.dexed[c].name << '|';
@@ -367,6 +371,7 @@ static void setInstrument(int ch, Instrument kind)
     else if (kind == Instrument::Mono) { eng.mono[ch].Reset(); eng.SetMonoSynth(ch); }
     else if (kind == Instrument::String) { eng.strings[ch].Reset(); eng.SetStringSynth(ch); }
     else if (kind == Instrument::Acid) { eng.acid[ch].Reset(); eng.SetAcidSynth(ch); }
+    else if (kind == Instrument::Oldtimer) { eng.old[ch].Reset(); eng.SetOldtimer(ch); }
     else if (kind == Instrument::Drums) { eng.drum[ch].Reset(); eng.SetDrumSynth(ch); } // the default kit (GM keys)
     else if (kind == Instrument::Slicer) { eng.slicer[ch].Reset(); eng.SetSlicer(ch); eng.SetSlices(ch, nullptr); }
     else if (kind == Instrument::Wavetable) { eng.wt[ch].Reset(); MakeWavetableSynth(ch); }
@@ -396,7 +401,7 @@ int AddInstrument(Instrument kind)
     if (ch < 0) { st.notify("ALL 32 CHANNELS IN USE"); return -1; }
     eng.ClearFx(ch);
     Strip& s = eng.strip[ch];
-    s.gain = 1.f; s.pan = 0.f; s.mute = false; s.solo = false;
+    s.gain = 1.f; s.pan = 0.f; s.mute = false; s.solo = false; s.pre = false;
     setInstrument(ch, kind);
     st.used[size_t(ch)] = true;
     st.selectChannel(ch);
@@ -447,7 +452,7 @@ bool RemoveChannel(int ch)
     eng.ClearFx(ch);
     eng.sampler[ch].Reset();
     Strip& s = eng.strip[ch];
-    s.gain = 1.f; s.pan = 0.f; s.mute = false; s.solo = false;
+    s.gain = 1.f; s.pan = 0.f; s.mute = false; s.solo = false; s.pre = false;
     st.used[size_t(ch)] = false;
     const int first = UsedChannels().empty() ? ch : UsedChannels().front(); // an empty rack keeps the slot selected
     if (st.channel == ch) st.selectChannel(first);
@@ -496,6 +501,7 @@ void NewSong(bool quiet)
         s.pan = 0.f;
         s.mute = false;
         s.solo = false;
+        s.pre = false;
         for (auto& x : s.send) x = 0.f;
     }
     eng.ClearFx(kMasterFx);
@@ -520,7 +526,8 @@ void AppState::selectPattern(int id)
     touch();
 }
 
-void PublishSequence()
+// The notes and automation the engine plays: the playlist (Song mode) or the current pattern.
+static std::shared_ptr<Sequence> buildSequence(bool songMode)
 {
     AppState& st = State();
     Song& song = st.song;
@@ -536,7 +543,7 @@ void PublishSequence()
                 seq->notes.push_back({b, std::max(l, 1.0 / 64), uint8_t(p.channel), uint8_t(n.key), uint8_t(std::clamp(n.velocity, 1, 127))});
             }
     };
-    if (st.songMode) {
+    if (songMode) {
         for (const Clip& c : song.clips) {
             if (c.muted || c.track < 0 || c.track >= int(song.tracks.size()) || song.tracks[c.track].muted) continue;
             if (const Pattern* p = song.findPattern(c.patternId)) addPattern(*p, c.start, c.length);
@@ -554,8 +561,28 @@ void PublishSequence()
         seq->loopEnd = p->length;
     }
     std::sort(seq->notes.begin(), seq->notes.end(), [](const SeqNote& a, const SeqNote& b) { return a.beat < b.beat; });
-    Audio().SetSequence(std::move(seq));
-    Audio().SetBpm(song.bpm);
+    return seq;
+}
+
+void PublishSequence()
+{
+    Audio().SetSequence(buildSequence(State().songMode));
+    Audio().SetBpm(State().song.bpm);
+}
+
+bool ExportWav(const std::string& path, std::string& error, double* seconds)
+{
+    // the whole playlist, from the start to the end of the last clip, once (whatever PAT / SONG and
+    // the loop are set to); then the sequence of the transport again
+    AppState& st = State();
+    auto seq = buildSequence(true);
+    const double end = st.song.endBeat();
+    seq->loopStart = 0;
+    seq->loopEnd = end + 1e6; // never wraps
+    Audio().SetBpm(st.song.bpm);
+    const bool ok = Audio().ExportWav(path, std::move(seq), end, 4.0, error, seconds);
+    PublishSequence();
+    return ok;
 }
 
 namespace {
@@ -707,6 +734,13 @@ void applyInstrument(const Values& v, int c, const std::string& n)
         for (std::string pv; std::getline(ps, pv, ',') && k < AcidParams::kCount; ++k) eng.acid[c].Set(k, float(std::atof(pv.c_str())));
         eng.SetAcidSynth(c);
     }
+    if (auto ov = v.find("oldtimer" + n); ov != v.end()) { // oldtimerN=parameters (after the program line)
+        eng.old[c].Reset();
+        std::stringstream ps(ov->second);
+        int k = 0;
+        for (std::string pv; std::getline(ps, pv, ',') && k < OldParams::kCount; ++k) eng.old[c].Set(k, float(std::atof(pv.c_str())));
+        eng.SetOldtimer(c);
+    }
     if (auto mv = v.find("mono" + n); mv != v.end()) { // monoN=parameters (after the program line)
         eng.mono[c].Reset();
         std::stringstream ps(mv->second);
@@ -797,12 +831,13 @@ void applyRack(const Values& v)
         auto it = v.find(key);
         if (it == v.end()) return;
         float g = 1, p = 0;
-        int m = 0, so = 0;
-        if (std::sscanf(it->second.c_str(), "%f,%f,%d,%d", &g, &p, &m, &so) >= 2) {
+        int m = 0, so = 0, pr = 0;
+        if (std::sscanf(it->second.c_str(), "%f,%f,%d,%d,%d", &g, &p, &m, &so, &pr) >= 2) {
             s.gain = std::clamp(g, 0.f, 2.f);
             s.pan = std::clamp(p, -1.f, 1.f);
             s.mute = m != 0;
             s.solo = so != 0;
+            s.pre = pr != 0; // pre-fader sends (older songs: off)
         }
     };
     for (int c = 0; c < kChannels; ++c) {
@@ -909,6 +944,11 @@ void writeInstrument(std::ostream& out, int c, const std::string& n, bool withSo
         for (int k = 0; k < AcidParams::kCount; ++k) out << (k ? "," : "") << eng.acid[c].Get(k);
         out << "\n";
     }
+    if (eng.IsOldtimer(c)) { // oldtimerN=all synth parameters
+        out << "oldtimer" << n << "=";
+        for (int k = 0; k < OldParams::kCount; ++k) out << (k ? "," : "") << eng.old[c].Get(k);
+        out << "\n";
+    }
     if (eng.IsMono(c)) { // monoN=all synth parameters
         out << "mono" << n << "=";
         for (int k = 0; k < MonoParams::kCount; ++k) out << (k ? "," : "") << eng.mono[c].Get(k);
@@ -947,7 +987,7 @@ void writeRack(std::ostream& out)
     Engine& eng = Audio();
     auto strip = [&](const Strip& s) {
         char b[96];
-        std::snprintf(b, sizeof b, "%.4f,%.3f,%d,%d", s.gain.load(), s.pan.load(), s.mute ? 1 : 0, s.solo ? 1 : 0);
+        std::snprintf(b, sizeof b, "%.4f,%.3f,%d,%d,%d", s.gain.load(), s.pan.load(), s.mute ? 1 : 0, s.solo ? 1 : 0, s.pre ? 1 : 0);
         return std::string(b);
     };
     out << "channels=";
@@ -1024,6 +1064,7 @@ void SaveSession()
 /* ------------------------------------------------------------ song files */
 
 std::string SongsDir() { return State().root + "/resources/songs"; }
+std::string ExportsDir() { return State().root + "/resources/exports"; }
 
 std::string SongFilePath(const std::string& nameOrPath)
 {
@@ -1120,7 +1161,7 @@ bool LoadBlockFile(const std::string& path, int track, double beat, std::string&
     eng.AllNotesOff();
     eng.ClearFx(ch);
     Strip& s = eng.strip[ch];
-    s.gain = 1.f; s.pan = 0.f; s.mute = false; s.solo = false;
+    s.gain = 1.f; s.pan = 0.f; s.mute = false; s.solo = false; s.pre = false;
     for (auto& x : s.send) x = 0.f;
     eng.sampler[ch].Reset();
     eng.ClearSample(ch);
@@ -1171,7 +1212,7 @@ bool AddPlaylistSample(const std::string& path, int track, double beat, std::str
     if (ch < 0) { error = "all 32 channels are in use"; return false; }
     eng.ClearFx(ch);
     Strip& s = eng.strip[ch];
-    s.gain = 1.f; s.pan = 0.f; s.mute = false; s.solo = false;
+    s.gain = 1.f; s.pan = 0.f; s.mute = false; s.solo = false; s.pre = false;
     for (auto& x : s.send) x = 0.f;
     setInstrument(ch, Instrument::PlaylistSample);
     if (!eng.LoadSample(ch, path, error)) return false;

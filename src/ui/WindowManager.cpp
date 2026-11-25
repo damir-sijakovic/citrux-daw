@@ -373,6 +373,15 @@ void WindowManager::SaveSongDialog()
     fileDialog("save", "--save --confirm-overwrite --title='Save song as' --file-filter='DS-DAW song (*.dsong) | *.dsong' --filename=" + shq(start));
 }
 
+void WindowManager::ExportWavDialog()
+{
+    const std::string name = State().songFile.empty() ? "untitled" : std::filesystem::path(State().songFile).stem().string();
+    std::error_code ec;
+    std::filesystem::create_directories(ExportsDir(), ec);
+    fileDialog("exportwav", "--save --confirm-overwrite --title='Export as WAV' --file-filter='WAV audio (*.wav) | *.wav' --filename=" +
+                                shq(ExportsDir() + "/" + name + ".wav"));
+}
+
 void WindowManager::SaveSong()
 {
     if (State().songFile.empty()) { SaveSongDialog(); return; }
@@ -428,6 +437,17 @@ void WindowManager::setText(const char* id, const std::string& text)
 
 void WindowManager::Update(double dt)
 {
+    if (!exportPath_.empty() && --exportWait_ <= 0) { // the export (blocks for a moment: rendered faster than real time)
+        std::string err;
+        double sec = 0;
+        const std::string name = std::filesystem::path(exportPath_).filename().string();
+        if (ExportWav(exportPath_, err, &sec)) {
+            char b[32];
+            std::snprintf(b, sizeof b, " (%d:%02d)", int(sec) / 60, int(sec) % 60);
+            State().notify("EXPORTED " + name + b);
+        } else Dialog().Ask("Export failed", err, {{"OK", nullptr, DialogButton::Cancel, true}});
+        exportPath_.clear();
+    }
     AppState& st = State();
     Engine& eng = Audio();
 
@@ -455,6 +475,11 @@ void WindowManager::Update(double dt)
             else if (dialogKind_ == "sample") {
                 UseChannel(st.channel);
                 if (AssignSample(st.channel, dialogResult_)) st.openInstrument = true;
+            } else if (dialogKind_ == "exportwav") { // drawn first ("EXPORTING"), done a moment later
+                exportPath_ = dialogResult_;
+                if (std::filesystem::path(exportPath_).extension() != ".wav") exportPath_ += ".wav";
+                exportWait_ = 2;
+                st.notify("EXPORTING " + std::filesystem::path(exportPath_).filename().string() + " ...");
             } else if (dialogKind_ == "save") {
                 std::string path = dialogResult_;
                 if (std::filesystem::path(path).extension() != ".dsong") path += ".dsong";
@@ -701,6 +726,7 @@ void WindowManager::ProcessEvent(Rml::Event& e)
         else if (verb == "quit") AskQuit(); // as the window's close button: asks to save first
         else if (verb == "songsave") SaveSong();
         else if (verb == "songsaveas") SaveSongDialog();
+        else if (verb == "exportwav") ExportWavDialog();
         if (verb == "menu") {
             Rml::Element* m = doc_->GetElementById("appmenu");
             ShowMenu(!(m && m->IsClassSet("open")));

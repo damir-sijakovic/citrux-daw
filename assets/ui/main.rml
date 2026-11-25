@@ -56,6 +56,7 @@
 	<div class="mitem" act="songopen" title="Open a .dsong file (resources/songs)">Open Song...</div>
 	<div class="mitem" act="songsave" title="Save to the current song file (Ctrl+S)">Save Song</div>
 	<div class="mitem" act="songsaveas" title="Save to a new .dsong file">Save Song As...</div>
+	<div class="mitem" act="exportwav" title="Render everything in the playlist (start to end, with the tails of reverbs and echoes) into a 24-bit WAV file">Export as WAV...</div>
 	<div class="msep"/>
 	<div class="mitem" id="mi-new" act="newsong" title="Empty the song, reset the rack and mixer">New Song</div>
 	<div class="msep"/>
@@ -183,6 +184,7 @@
 				<div class="mitem" act="rackrep:mono">Mono (bass synth)</div>
 				<div class="mitem" act="rackrep:string">String (plucked)</div>
 				<div class="mitem" act="rackrep:acid">Acid (bass line)</div>
+				<div class="mitem" act="rackrep:oldtimer">Oldtimer (3-osc mono)</div>
 				<div class="mitem" act="rackrep:drums">Drum Synth</div>
 				<div class="mitem" act="rackrep:slicer">Slicer (beat slicer)</div>
 				<div class="mitem" act="rackrep:clip">Audio Clip</div>
@@ -198,6 +200,7 @@
 						<option value="mono">Mono (bass synth)</option>
 						<option value="string">String (plucked)</option>
 						<option value="acid">Acid (bass line)</option>
+						<option value="oldtimer">Oldtimer (3-osc mono)</option>
 						<option value="drums">Drum Synth</option>
 						<option value="slicer">Slicer (beat slicer)</option>
 						<option value="clip">Audio Clip</option>
@@ -365,6 +368,18 @@
 				<div id="inst-drum" class="instbody hexbody">
 					<div class="irow2"><span class="label">Pad</span><select id="drum-padsel" class="wttable"></select><div class="btn" dplay="1" title="Hear the pad (hold)">Play</div></div>
 					<div id="drum-params"></div>
+				</div>
+				<div id="inst-oldtimer" class="instbody hexbody">
+					<div class="fmhead">Controllers</div>
+					<div id="old-ctrl"></div>
+					<div class="fmhead">Oscillator bank</div>
+					<div id="old-osc"></div>
+					<div class="fmhead">Mixer</div>
+					<div id="old-mixer"></div>
+					<div class="fmhead">Modifiers</div>
+					<div id="old-mod"></div>
+					<div class="fmhead">Output</div>
+					<div id="old-out"></div>
 				</div>
 				<div id="inst-acid" class="instbody hexbody">
 					<div class="fmhead">Oscillator</div>
