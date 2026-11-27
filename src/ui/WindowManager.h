@@ -96,6 +96,11 @@ private:
     bool closeAfterSave_ = false; // "Save" in the close dialog on an untitled song
     std::string exportPath_;      // an export to do once "EXPORTING" has been drawn
     std::string kbSig_;           // the Keyboard window's target dropdown (rebuilt when the channels change)
+    bool recDrag_ = false;        // the recorder's file icon being dragged
+    double uiTime_ = 0;           // seconds (the Rec button's blink)
+    float recX_ = 0, recY_ = 0;   // the drag's last mouse position
+    std::string recSig_;          // its buttons as shown
+    void dropRecording();         // the recording onto the piano roll (where the mouse is)
     bool kbSync_ = false;
     int exportWait_ = 0;
     bool dialogOpen_ = false;

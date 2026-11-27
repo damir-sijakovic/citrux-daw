@@ -48,6 +48,11 @@ private:
     float xOfBeat(double b) const { return kKeysW + float(b * ppb_) - scrollX_; }
     float yOfKey(int key) const { return kRulerH + (127 - key) * rowH_ - scrollY_; }
     double beatAtX(float x) const { return std::max(0.0, double(x - kKeysW + scrollX_) / ppb_); }
+
+public:
+    double BeatAtWindowX(float wx, float wy) const { return beatAtX(LocalPoint(wx, wy).x); } // a drop's beat
+
+private:
     int keyAtY(float y) const;
     double snapped(double beat, bool floor) const;
     double snapLen() const;

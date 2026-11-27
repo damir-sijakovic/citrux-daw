@@ -277,7 +277,7 @@ size_t StateHash()
     std::ostringstream o;
     st.song.save(o);
     auto strip = [&](const Strip& s) {
-        o << s.gain.load() << ',' << s.pan.load() << ',' << s.mute.load() << ',' << s.solo.load() << ',' << s.pre.load();
+        o << s.gain.load() << ',' << s.pan.load() << ',' << s.mute.load() << ',' << s.solo.load() << ',' << s.pre.load() << ',' << s.route.load();
         for (const auto& x : s.send) o << ',' << x.load();
         o << ';';
     };
@@ -319,9 +319,14 @@ size_t StateHash()
             o << "oldtimer";
             for (int k = 0; k < OldParams::kCount; ++k) o << ',' << eng.old[c].Get(k);
         }
+        if (eng.IsEmptyChannel(c)) o << "empty";
         if (eng.IsNoiseGen(c)) {
             o << "noise";
             for (int k = 0; k < NoiseGenParams::kCount; ++k) o << ',' << eng.ngen[c].Get(k);
+        }
+        if (eng.IsChip(c)) {
+            o << "chip";
+            for (int k = 0; k < ChipParams::kCount; ++k) o << ',' << eng.chip[c].Get(k);
         }
         if (eng.IsDexed(c)) {
             o << eng.dexed[c].name << '|';
@@ -363,6 +368,22 @@ std::vector<int> UsedChannels()
     return out;
 }
 
+std::vector<int> RackChannels()
+{
+    std::vector<int> out;
+    for (int c : UsedChannels())
+        if (!IsClipChannel(c)) out.push_back(c);
+    return out;
+}
+
+std::vector<int> ClipChannels()
+{
+    std::vector<int> out;
+    for (int c : UsedChannels())
+        if (IsClipChannel(c)) out.push_back(c);
+    return out;
+}
+
 void UseChannel(int ch)
 {
     if (ch >= 0 && ch < kChannels) State().used[size_t(ch)] = true;
@@ -374,6 +395,7 @@ static void setInstrument(int ch, Instrument kind)
     Engine& eng = Audio();
     eng.AllNotesOff();
     eng.sampler[ch].Reset();
+    eng.strip[ch].route = -1; // its own mixer strip (an Audio Clip sets its route below)
     if (kind != Instrument::Slicer) eng.SetSlices(ch, nullptr);     // a Slicer's loop goes
     if (kind != Instrument::SoundFont) eng.ClearChannelSoundFont(ch); // and a SoundFont file
     if (kind == Instrument::Sample) { eng.ClearSample(ch); eng.SetEmptySampler(ch); }
@@ -384,6 +406,7 @@ static void setInstrument(int ch, Instrument kind)
         sp.clip = true;
         sp.oneShot = false;
         sp.release = .01f;
+        eng.strip[ch].route = 0; // into the master (the Audio Clips window picks a mixer channel)
     }
     else if (kind == Instrument::HexWave) { eng.hex[ch].Reset(); eng.SetHexSynth(ch); }
     else if (kind == Instrument::Mono) { eng.mono[ch].Reset(); eng.SetMonoSynth(ch); }
@@ -391,6 +414,8 @@ static void setInstrument(int ch, Instrument kind)
     else if (kind == Instrument::Acid) { eng.acid[ch].Reset(); eng.SetAcidSynth(ch); }
     else if (kind == Instrument::Oldtimer) { eng.old[ch].Reset(); eng.SetOldtimer(ch); }
     else if (kind == Instrument::NoiseGen) { eng.ngen[ch].Reset(); eng.SetNoiseGen(ch); }
+    else if (kind == Instrument::Chip) { eng.chip[ch].Reset(); eng.SetChip(ch); }
+    else if (kind == Instrument::Empty) eng.SetEmptyChannel(ch); // no instrument (its SoundFont went above)
     else if (kind == Instrument::Drums) { eng.drum[ch].Reset(); eng.SetDrumSynth(ch); } // the default kit (GM keys)
     else if (kind == Instrument::Slicer) { eng.slicer[ch].Reset(); eng.SetSlicer(ch); eng.SetSlices(ch, nullptr); }
     else if (kind == Instrument::Wavetable) { eng.wt[ch].Reset(); MakeWavetableSynth(ch); }
@@ -420,7 +445,7 @@ int AddInstrument(Instrument kind)
     if (ch < 0) { st.notify("ALL 32 CHANNELS IN USE"); return -1; }
     eng.ClearFx(ch);
     Strip& s = eng.strip[ch];
-    s.gain = 1.f; s.pan = 0.f; s.mute = false; s.solo = false; s.pre = false;
+    s.gain = 1.f; s.pan = 0.f; s.mute = false; s.solo = false; s.pre = false; s.route = -1;
     setInstrument(ch, kind);
     st.used[size_t(ch)] = true;
     st.selectChannel(ch);
@@ -471,7 +496,7 @@ bool RemoveChannel(int ch)
     eng.ClearFx(ch);
     eng.sampler[ch].Reset();
     Strip& s = eng.strip[ch];
-    s.gain = 1.f; s.pan = 0.f; s.mute = false; s.solo = false; s.pre = false;
+    s.gain = 1.f; s.pan = 0.f; s.mute = false; s.solo = false; s.pre = false; s.route = -1;
     st.used[size_t(ch)] = false;
     const int first = UsedChannels().empty() ? ch : UsedChannels().front(); // an empty rack keeps the slot selected
     if (st.channel == ch) st.selectChannel(first);
@@ -521,6 +546,7 @@ void NewSong(bool quiet)
         s.mute = false;
         s.solo = false;
         s.pre = false;
+        s.route = -1;
         for (auto& x : s.send) x = 0.f;
     }
     eng.ClearFx(kMasterFx);
@@ -760,6 +786,18 @@ void applyInstrument(const Values& v, int c, const std::string& n)
         for (std::string pv; std::getline(ps, pv, ',') && k < OldParams::kCount; ++k) eng.old[c].Set(k, float(std::atof(pv.c_str())));
         eng.SetOldtimer(c);
     }
+    if (v.count("empty" + n)) { // emptyN=1: no instrument
+        eng.ClearChannelSoundFont(c);
+        eng.SetEmptyChannel(c);
+        return;
+    }
+    if (auto cv = v.find("chip" + n); cv != v.end()) { // chipN=parameters (after the program line)
+        eng.chip[c].Reset();
+        std::stringstream ps(cv->second);
+        int k = 0;
+        for (std::string pv; std::getline(ps, pv, ',') && k < ChipParams::kCount; ++k) eng.chip[c].Set(k, float(std::atof(pv.c_str())));
+        eng.SetChip(c);
+    }
     if (auto nv = v.find("noise" + n); nv != v.end()) { // noiseN=parameters (after the program line)
         eng.ngen[c].Reset();
         std::stringstream ps(nv->second);
@@ -857,8 +895,9 @@ void applyRack(const Values& v)
         auto it = v.find(key);
         if (it == v.end()) return;
         float g = 1, p = 0;
-        int m = 0, so = 0, pr = 0;
-        if (std::sscanf(it->second.c_str(), "%f,%f,%d,%d,%d", &g, &p, &m, &so, &pr) >= 2) {
+        int m = 0, so = 0, pr = 0, ro = -1;
+        if (std::sscanf(it->second.c_str(), "%f,%f,%d,%d,%d,%d", &g, &p, &m, &so, &pr, &ro) >= 2) {
+            s.route = std::clamp(ro, -1, kChannels); // an Audio Clip's mixer channel (older songs: -1)
             s.gain = std::clamp(g, 0.f, 2.f);
             s.pan = std::clamp(p, -1.f, 1.f);
             s.mute = m != 0;
@@ -916,7 +955,9 @@ void applyRack(const Values& v)
         }
     }
     ++st.sfRevision;
-    if (!UsedChannels().empty() && !ChannelUsed(st.channel)) st.selectChannel(UsedChannels().front());
+    for (int c : ClipChannels()) // Audio Clips of older songs (their own strip before): into the master
+        if (eng.strip[c].route.load() < 0) eng.strip[c].route = 0;
+    if (!RackChannels().empty() && !ChannelUsed(st.channel)) st.selectChannel(RackChannels().front());
 }
 
 // One channel's instrument as values with keys suffixed n (see applyInstrument).
@@ -924,6 +965,7 @@ void writeInstrument(std::ostream& out, int c, const std::string& n, bool withSo
 {
     Engine& eng = Audio();
     out << "program" << n << "=" << eng.ChannelBank(c) << "," << eng.ChannelProgram(c) << "\n";
+    if (eng.IsEmptyChannel(c)) { out << "empty" << n << "=1\n"; return; } // no instrument
     if (eng.HasSoundFont(c) && withSoundFont) { // sfN=the channel's SoundFont, sfenvN=its envelope
         out << "sf" << n << "=" << storePath(eng.ChannelSoundFont(c)) << "\nsfenv" << n << "=";
         for (int k = 0; k < SfParams::kCount; ++k) out << (k ? "," : "") << eng.sf[c].Get(k);
@@ -975,6 +1017,11 @@ void writeInstrument(std::ostream& out, int c, const std::string& n, bool withSo
         for (int k = 0; k < OldParams::kCount; ++k) out << (k ? "," : "") << eng.old[c].Get(k);
         out << "\n";
     }
+    if (eng.IsChip(c)) { // chipN=all parameters
+        out << "chip" << n << "=";
+        for (int k = 0; k < ChipParams::kCount; ++k) out << (k ? "," : "") << eng.chip[c].Get(k);
+        out << "\n";
+    }
     if (eng.IsNoiseGen(c)) { // noiseN=all parameters
         out << "noise" << n << "=";
         for (int k = 0; k < NoiseGenParams::kCount; ++k) out << (k ? "," : "") << eng.ngen[c].Get(k);
@@ -1018,7 +1065,7 @@ void writeRack(std::ostream& out)
     Engine& eng = Audio();
     auto strip = [&](const Strip& s) {
         char b[96];
-        std::snprintf(b, sizeof b, "%.4f,%.3f,%d,%d,%d", s.gain.load(), s.pan.load(), s.mute ? 1 : 0, s.solo ? 1 : 0, s.pre ? 1 : 0);
+        std::snprintf(b, sizeof b, "%.4f,%.3f,%d,%d,%d,%d", s.gain.load(), s.pan.load(), s.mute ? 1 : 0, s.solo ? 1 : 0, s.pre ? 1 : 0, s.route.load());
         return std::string(b);
     };
     out << "channels=";
@@ -1057,6 +1104,7 @@ void LoadSession()
     st.newSongBpm = std::clamp(geti("new_song_bpm", 120), 20, 300);
     st.uiScale = std::clamp(geti("ui_scale", 100), 50, 250) / 100.f;
     st.keyLayout = std::clamp(geti("keyboard_layout", 0), 0, 1);
+    st.keyReverse = geti("keyboard_reverse", 0) != 0;
     Audio().SetDeviceOptions(gets("audio_device", "default"), std::clamp(geti("audio_buffer_ms", 20), 2, 500));
     Audio().SetMetronomeVolume(std::clamp(geti("metronome_volume", 70), 0, 100) / 100.f);
     SetColorScheme(geti("color_scheme", kSchemeDefault)); // the stylesheet follows when the window is loaded
@@ -1065,6 +1113,11 @@ void LoadSession()
     st.velocity = std::clamp(geti("velocity", 100), 1, 127);
     st.kbAuto = geti("kb_auto", 1) != 0;
     st.kbChannel = std::clamp(geti("kb_channel", 1) - 1, 0, kChannels - 1);
+    st.recLen = std::clamp(geti("rec_len", 16), 1, 256);
+    st.recFirst = geti("rec_first_note", 1) != 0;
+    st.recAuto = geti("rec_auto_play", 1) != 0;
+    st.recLoop = geti("rec_loop", 1) != 0;
+    st.recOverdub = geti("rec_overdub", 1) != 0;
     Midi().route = geti("midi_route", 0) ? MidiIn::Route::Multi : MidiIn::Route::Follow;
     st.songMode = geti("song_mode", 1) != 0;
     Audio().SetMetronome(geti("metronome", 0) != 0);
@@ -1083,6 +1136,8 @@ void SaveSession()
     out << "soundfont=" << Audio().DefaultSoundFont() << "\n"; // the default for new SoundFont channels
     out << "octave=" << st.octave << "\nvelocity=" << st.velocity << "\n";
     out << "kb_auto=" << (st.kbAuto ? 1 : 0) << "\nkb_channel=" << st.kbChannel + 1 << "\n";
+    out << "rec_len=" << st.recLen << "\nrec_first_note=" << (st.recFirst ? 1 : 0) << "\nrec_auto_play=" << (st.recAuto ? 1 : 0)
+        << "\nrec_loop=" << (st.recLoop ? 1 : 0) << "\nrec_overdub=" << (st.recOverdub ? 1 : 0) << "\n";
     out << "song_mode=" << (st.songMode ? 1 : 0) << "\n";
     out << "metronome=" << (Audio().Metronome() ? 1 : 0) << "\n";
     out << "auto_nested=" << (st.autoNested ? 1 : 0) << "\n";
@@ -1092,7 +1147,7 @@ void SaveSession()
     out << "confirm_exit=" << (st.confirmExit ? 1 : 0) << "\nnew_song_bpm=" << st.newSongBpm << "\n";
     out << "ui_scale=" << int(std::lround(st.uiScale * 100)) << "\n";
     out << "color_scheme=" << ColorScheme() << "\n";
-    out << "keyboard_layout=" << st.keyLayout << "\n";
+    out << "keyboard_layout=" << st.keyLayout << "\nkeyboard_reverse=" << (st.keyReverse ? 1 : 0) << "\n";
 }
 
 /* ------------------------------------------------------------ song files */
@@ -1195,7 +1250,7 @@ bool LoadBlockFile(const std::string& path, int track, double beat, std::string&
     eng.AllNotesOff();
     eng.ClearFx(ch);
     Strip& s = eng.strip[ch];
-    s.gain = 1.f; s.pan = 0.f; s.mute = false; s.solo = false; s.pre = false;
+    s.gain = 1.f; s.pan = 0.f; s.mute = false; s.solo = false; s.pre = false; s.route = -1;
     for (auto& x : s.send) x = 0.f;
     eng.sampler[ch].Reset();
     eng.ClearSample(ch);
@@ -1246,9 +1301,9 @@ bool AddPlaylistSample(const std::string& path, int track, double beat, std::str
     if (ch < 0) { error = "all 32 channels are in use"; return false; }
     eng.ClearFx(ch);
     Strip& s = eng.strip[ch];
-    s.gain = 1.f; s.pan = 0.f; s.mute = false; s.solo = false; s.pre = false;
+    s.gain = 1.f; s.pan = 0.f; s.mute = false; s.solo = false; s.pre = false; s.route = -1;
     for (auto& x : s.send) x = 0.f;
-    setInstrument(ch, Instrument::PlaylistSample);
+    setInstrument(ch, Instrument::PlaylistSample); // (its route: the master)
     if (!eng.LoadSample(ch, path, error)) return false;
     UseChannel(ch);
     SyncClipPattern(ch);
@@ -1257,8 +1312,7 @@ bool AddPlaylistSample(const std::string& path, int track, double beat, std::str
         if (x.channel == ch) { p = &x; break; }
     if (!p) { error = "no pattern"; return false; }
     st.song.clips.push_back({st.song.newId(), std::clamp(track, 0, int(st.song.tracks.size()) - 1), p->id, std::max(0.0, beat), p->length, false});
-    st.selectPattern(p->id);
-    st.touch();
+    st.touch(); // (the selection stays: the new clip shows in the Audio Clips window)
     return true;
 }
 

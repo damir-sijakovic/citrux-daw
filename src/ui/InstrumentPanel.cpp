@@ -189,6 +189,17 @@ void InstrumentPanel::Attach(Rml::ElementDocument* doc)
             if (Rml::Element* e = doc->GetElementById(nbox[k])) e->SetInnerRML(ns[k]);
         ngenShown_.assign(size_t(NoiseGenParams::kCount), std::string("\x01"));
     }
+    // Chip: rows by section
+    {
+        const auto& cps = ChipParams::Params();
+        std::string cs[4];
+        for (int i = 0; i < ChipParams::kCount; ++i)
+            cs[i < ChipParams::kFirstSound ? 0 : i < ChipParams::kFirstMod ? 1 : i < ChipParams::kFirstOut ? 2 : 3] += paramRow(cps[size_t(i)], "chp", i);
+        const char* cbox[4] = {"chip-chip", "chip-sound", "chip-mod", "chip-out"};
+        for (int k = 0; k < 4; ++k)
+            if (Rml::Element* e = doc->GetElementById(cbox[k])) e->SetInnerRML(cs[k]);
+        chipShown_.assign(size_t(ChipParams::kCount), std::string("\x01"));
+    }
 
     // Mono: rows by section
     {
@@ -355,6 +366,15 @@ void InstrumentPanel::syncRow(const ParamInfo& p, const std::string& prefix, int
             std::snprintf(b, sizeof b, "%.4f", ParamToNorm(p, v));
             if (in->GetValue() != b) in->SetValue(b);
         }
+}
+
+void InstrumentPanel::refreshChip(bool sliders)
+{
+    const ChipParams& m = Audio().chip[State().channel];
+    syncing_ = true;
+    const auto& ps = ChipParams::Params();
+    for (int i = 0; i < ChipParams::kCount; ++i) syncRow(ps[size_t(i)], "chp", i, m.Get(i), chipShown_[size_t(i)], sliders);
+    syncing_ = false;
 }
 
 void InstrumentPanel::refreshNoise(bool sliders)
@@ -596,13 +616,16 @@ void InstrumentPanel::Update()
     const bool ngOn = eng.IsNoiseGen(ch);
     if (ngOn) refreshNoise(ch != ngenChannel_);
     ngenChannel_ = ngOn ? ch : -1;
+    const bool cpOn = eng.IsChip(ch);
+    if (cpOn) refreshChip(ch != chipChannel_);
+    chipChannel_ = cpOn ? ch : -1;
     { // automated parameters: their names in green (checked when the lanes or the channel change)
         std::string asig = std::to_string(ch) + "|" + std::to_string(st.songRevision);
         if (asig != autoSig_) {
             autoSig_ = asig;
-            static const std::pair<const char*, const char*> kRows[] = {{"mnp", "mono"}, {"wtp", "wt"}, {"hx", "hex"}, {"dxp", "fm"}, {"sfp", "sfenv"}, {"slp", "slicer"}, {"stp", "string"}, {"acp", "acid"}, {"olp", "oldtimer"}, {"ngp", "noise"}};
-            static const int kCounts[] = {MonoParams::kCount, WtParams::kCount, HexParams::kCount, DexedParams::kCount, SfParams::kCount, SlicerParams::kCount, StringParams::kCount, AcidParams::kCount, OldParams::kCount, NoiseGenParams::kCount};
-            for (int r = 0; r < 10; ++r)
+            static const std::pair<const char*, const char*> kRows[] = {{"mnp", "mono"}, {"wtp", "wt"}, {"hx", "hex"}, {"dxp", "fm"}, {"sfp", "sfenv"}, {"slp", "slicer"}, {"stp", "string"}, {"acp", "acid"}, {"olp", "oldtimer"}, {"ngp", "noise"}, {"chp", "chip"}};
+            static const int kCounts[] = {MonoParams::kCount, WtParams::kCount, HexParams::kCount, DexedParams::kCount, SfParams::kCount, SlicerParams::kCount, StringParams::kCount, AcidParams::kCount, OldParams::kCount, NoiseGenParams::kCount, ChipParams::kCount};
+            for (int r = 0; r < 11; ++r)
                 for (int i = 0; i < kCounts[r]; ++i)
                     if (Rml::Element* n = doc_->GetElementById(std::string(kRows[r].first) + "n" + std::to_string(i)))
                         n->SetClass("auto", IsAutomated(std::string(kRows[r].second) + ":" + AutoChainToken(ch) + ":" + std::to_string(i)));
@@ -640,7 +663,8 @@ void InstrumentPanel::Update()
         sig_ = b;
         auto set = [&](const char* id, const std::string& v) { if (auto* e = doc_->GetElementById(id)) e->SetInnerRML(esc(v)); };
         auto show = [&](const char* id, bool on) { if (auto* e = doc_->GetElementById(id)) e->SetProperty("display", on ? "flex" : "none"); };
-        std::snprintf(b, sizeof b, "Instrument - CH %02d %s", ch + 1, eng.ChannelName(ch).c_str());
+        if (IsClipChannel(ch)) std::snprintf(b, sizeof b, "Audio clip - %s", sample ? sample->name.c_str() : "(empty)");
+        else std::snprintf(b, sizeof b, "Instrument - CH %02d %s", ch + 1, eng.ChannelName(ch).c_str());
         set("inst-title", b);
         show("inst-sf", sfOn);
         show("inst-dexed", dxOn);
@@ -652,6 +676,8 @@ void InstrumentPanel::Update()
         show("inst-acid", eng.IsAcid(ch));
         show("inst-oldtimer", eng.IsOldtimer(ch));
         show("inst-noise", eng.IsNoiseGen(ch));
+        show("inst-chip", eng.IsChip(ch));
+        show("inst-empty", eng.IsEmptyChannel(ch));
         show("inst-slicer", eng.IsSlicer(ch));
         show("inst-drum", eng.IsDrumSynth(ch));
         if (sample) {
@@ -719,7 +745,7 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
                 if (AddAutomationLane(target)) { st.openAutomation = true; st.notify("AUTOMATION: " + DescribeAutoTarget(target).label); }
                 return;
             }
-        static const std::pair<const char*, const char*> kRows[] = {{"mnpdef", "mono"}, {"wtpdef", "wt"}, {"hxdef", "hex"}, {"dxpdef", "fm"}, {"sfpdef", "sfenv"}, {"slpdef", "slicer"}, {"stpdef", "string"}, {"acpdef", "acid"}, {"olpdef", "oldtimer"}, {"ngpdef", "noise"}};
+        static const std::pair<const char*, const char*> kRows[] = {{"mnpdef", "mono"}, {"wtpdef", "wt"}, {"hxdef", "hex"}, {"dxpdef", "fm"}, {"sfpdef", "sfenv"}, {"slpdef", "slicer"}, {"stpdef", "string"}, {"acpdef", "acid"}, {"olpdef", "oldtimer"}, {"ngpdef", "noise"}, {"chpdef", "chip"}};
         for (Rml::Element* x = t; x; x = x->GetParentNode())
             for (const auto& [attr, token] : kRows)
                 if (x->HasAttribute(attr)) {
@@ -1134,6 +1160,50 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
                 const int i = g->GetAttribute<int>("ngptog", -1);
                 if (i >= 0 && i < NoiseGenParams::kCount) eng.ngen[ch].Set(i, eng.ngen[ch].Get(i) >= .5f ? 0.f : 1.f);
                 refreshNoise(true);
+                return;
+            }
+    }
+    if (eng.IsChip(ch)) { // Chip rows
+        if (e.GetId() == Rml::EventId::Change && t->HasAttribute("chp")) {
+            if (syncing_) return;
+            const int i = t->GetAttribute<int>("chp", -1);
+            if (i < 0 || i >= ChipParams::kCount) return;
+            const ParamInfo& p = ChipParams::Params()[size_t(i)];
+            const float raw = float(std::atof(e.GetParameter<Rml::String>("value", "0").c_str()));
+            eng.chip[ch].Set(i, p.kind == ParamInfo::Kind::Choice ? raw : ParamFromNorm(p, raw));
+            refreshChip(false);
+            return;
+        }
+        if (e.GetId() == Rml::EventId::Dblclick) {
+            Rml::Element* d = t;
+            while (d && !d->HasAttribute("chpdef")) d = d->GetParentNode();
+            if (d) {
+                const int i = d->GetAttribute<int>("chpdef", -1);
+                if (i >= 0 && i < ChipParams::kCount) eng.chip[ch].Set(i, ChipParams::Params()[size_t(i)].def);
+                refreshChip(true);
+                return;
+            }
+        }
+        if (e.GetId() == Rml::EventId::Mousescroll) {
+            Rml::Element* s = t;
+            while (s && !s->HasAttribute("chp")) s = s->GetParentNode();
+            if (s) {
+                const int i = s->GetAttribute<int>("chp", -1);
+                if (i < 0 || i >= ChipParams::kCount) return;
+                const ParamInfo& p = ChipParams::Params()[size_t(i)];
+                const int dir = e.GetParameter<float>("wheel_delta_y", 0.f) < 0 ? 1 : -1;
+                if (p.kind == ParamInfo::Kind::Choice) eng.chip[ch].Set(i, eng.chip[ch].Get(i) + float(dir));
+                else eng.chip[ch].Set(i, ParamFromNorm(p, ParamToNorm(p, eng.chip[ch].Get(i)) + dir * (e.GetParameter<int>("shift_key", 0) ? .002f : .01f)));
+                refreshChip(true);
+                e.StopPropagation();
+                return;
+            }
+        }
+        if (e.GetId() == Rml::EventId::Click)
+            if (Rml::Element* g = [&] { Rml::Element* x = t; while (x && !x->HasAttribute("chptog")) x = x->GetParentNode(); return x; }()) {
+                const int i = g->GetAttribute<int>("chptog", -1);
+                if (i >= 0 && i < ChipParams::kCount) eng.chip[ch].Set(i, eng.chip[ch].Get(i) >= .5f ? 0.f : 1.f);
+                refreshChip(true);
                 return;
             }
     }

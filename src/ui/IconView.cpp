@@ -61,6 +61,16 @@ void IconView::Draw(NVGcontext* vg, float w, float h)
         nvgBeginPath(vg); nvgEllipse(vg, 7, 11, 1.8f, 1.3f); rect(8.2f, 6.5f, 1, 4.5f); rect(8.2f, 6.5f, 3, 1); fill();
     } else if (kind == "rec") {
         nvgBeginPath(vg); nvgCircle(vg, 8, 8, 4.5f); nvgFillColor(vg, on ? rgb(255, 90, 70) : rgb(200, 90, 80)); nvgFill(vg);
+    } else if (kind == "file") { // a page with a folded corner and notes on it (drag me)
+        nvgBeginPath(vg); nvgMoveTo(vg, 3.5f, 1.5f); nvgLineTo(vg, 10, 1.5f); nvgLineTo(vg, 12.5f, 4); nvgLineTo(vg, 12.5f, 14.5f);
+        nvgLineTo(vg, 3.5f, 14.5f); nvgClosePath(vg); nvgStrokeColor(vg, outline); nvgStroke(vg);
+        nvgBeginPath(vg); rect(5, 6, 3, 1.4f); rect(7, 8.5f, 4, 1.4f); rect(5.5f, 11, 2.5f, 1.4f); fill();
+    } else if (kind == "clips") { // audio clips: a waveform in a box
+        frame(1, 3, 14, 10);
+        nvgBeginPath(vg);
+        const float hts[] = {1.5f, 3.5f, 2.f, 4.5f, 3.f, 1.5f, 4.f, 2.5f, 1.f};
+        for (int k = 0; k < 9; ++k) { const float x = 3.5f + k * 1.15f; rect(x, 8 - hts[k], .8f, 2 * hts[k]); }
+        fill();
     } else if (kind == "channels") { // rack rows
         frame(1, 2, 14, 12);
         nvgBeginPath(vg); rect(3, 4, 2, 2); rect(6, 4, 7, 2); rect(3, 7, 2, 2); rect(6, 7, 7, 2); rect(3, 10, 2, 2); rect(6, 10, 7, 2); fill();

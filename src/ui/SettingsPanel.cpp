@@ -92,6 +92,7 @@ void SettingsPanel::refresh(bool all)
     }
     if (Rml::Element* e = doc_->GetElementById("set-status")) e->SetInnerRML(esc(eng.AudioInfo()));
     if (Rml::Element* e = doc_->GetElementById("set-confirm")) e->SetClass("on", st.confirmExit);
+    if (Rml::Element* e = doc_->GetElementById("set-keyrev")) e->SetClass("on", st.keyReverse);
     if (Rml::Element* e = doc_->GetElementById("set-bpmv")) e->SetInnerRML(std::to_string(st.newSongBpm) + " BPM");
     if (Rml::Element* e = doc_->GetElementById("set-metrov")) e->SetInnerRML(std::to_string(int(std::lround(eng.MetronomeVolume() * 100))) + " %");
     syncing_ = false;
@@ -138,6 +139,12 @@ void SettingsPanel::ProcessEvent(Rml::Event& e)
     Rml::Element* a = t;
     while (a && !a->HasAttribute("act")) a = a->GetParentNode();
     const std::string act = a ? a->GetAttribute<Rml::String>("act", "") : "";
+    if (act == "set:keyrev") { // the PC keys' notes reversed
+        st.keyReverse = !st.keyReverse;
+        refresh(false);
+        SaveSession();
+        return;
+    }
     if (act == "set:confirm") {
         st.confirmExit = !st.confirmExit;
         refresh(false);

@@ -30,7 +30,7 @@ float MixerView::rightWidth() const { return kMasterW + float(Audio().Buses()) *
 
 void MixerView::refreshVisible()
 {
-    visible_ = UsedChannels();
+    visible_ = RackChannels(); // (Audio Clips: routed from the Audio Clips window, no strips)
     std::fill(std::begin(pos_), std::end(pos_), -1);
     for (size_t k = 0; k < visible_.size(); ++k) pos_[visible_[k]] = int(k);
 }

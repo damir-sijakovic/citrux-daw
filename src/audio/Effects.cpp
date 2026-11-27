@@ -3385,6 +3385,7 @@ std::unique_ptr<Effect> MakeVelocityFx(); // VelocityFx.cpp
 std::unique_ptr<Effect> MakePatternFx();  // PatternFx.cpp
 std::unique_ptr<Effect> MakeTempoDelay(); // TempoDelay.cpp
 std::unique_ptr<Effect> MakeVocoder();    // Vocoder.cpp
+std::unique_ptr<Effect> MakeVoiceChanger(); // VoiceChanger.cpp
 
 namespace {
 
@@ -3394,6 +3395,7 @@ const std::vector<EffectType>& EffectTypes()
 {
     static const std::vector<EffectType> types = {
         {"echo", "Echo", "Delay with feedback, tempo sync, ping-pong", &make<Echo>},
+        {"voicechanger", "Voice Changer", "Pitch and formant of a voice, separately (PSOLA): male <-> female, deeper, chipmunk; Robotic; mix", &MakeVoiceChanger},
         {"vocoder", "Vocoder", "On the voice channel: Carrier = an instrument channel (mute it); 8-32 bands, formant, sibilance, mixer", &MakeVocoder},
         {"tempodelay", "Tempo Delay", "Stereo delay in note steps: offsets, filters and cuts in the loop, cross feed, ducker, gate, mixer", &MakeTempoDelay},
         {"filter", "Filter", "Low/high/band-pass and notch with resonance", &make<Filter>},

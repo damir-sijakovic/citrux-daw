@@ -42,6 +42,7 @@
 	<div class="tsep"/>
 	<div class="tbtn on" id="btn-sidebar" act="sidebar" title="Toggle browser (F8)"><icon kind="sidebar"/></div>
 	<div class="tbtn" id="btn-channels" act="win:channels" title="Channel rack (F6)"><icon kind="channels"/></div>
+	<div class="tbtn" id="btn-clips" act="win:clips" title="Audio clips (F2): the samples on the playlist"><icon kind="clips"/></div>
 	<div class="tbtn" id="btn-playlist" act="win:playlist" title="Playlist (F5)"><icon kind="playlist"/></div>
 	<div class="tbtn" id="btn-pianoroll" act="win:pianoroll" title="Piano roll (F7)"><icon kind="pianoroll"/></div>
 	<div class="tbtn" id="btn-keyboard" act="win:keyboard" title="Keyboard (F4)"><icon kind="keyboard"/></div>
@@ -185,9 +186,10 @@
 				<div class="mitem" act="rackrep:acid">Acid (bass line)</div>
 				<div class="mitem" act="rackrep:oldtimer">Oldtimer (3-osc mono)</div>
 				<div class="mitem" act="rackrep:noise">Noise Generator</div>
+				<div class="mitem" act="rackrep:chip">Chip (4-bit sound chips)</div>
+				<div class="mitem" act="rackrep:empty">Empty (no instrument)</div>
 				<div class="mitem" act="rackrep:drums">Drum Synth</div>
 				<div class="mitem" act="rackrep:slicer">Slicer (beat slicer)</div>
-				<div class="mitem" act="rackrep:clip">Audio Clip</div>
 			</div>
 			<div class="wb">
 				<div class="vtool metal">
@@ -202,9 +204,10 @@
 						<option value="acid">Acid (bass line)</option>
 						<option value="oldtimer">Oldtimer (3-osc mono)</option>
 						<option value="noise">Noise Generator</option>
+						<option value="chip">Chip (4-bit sound chips)</option>
+						<option value="empty">Empty (no instrument)</option>
 						<option value="drums">Drum Synth</option>
 						<option value="slicer">Slicer (beat slicer)</option>
-						<option value="clip">Audio Clip</option>
 						<option value="fm">FM (Dexed)</option>
 					</select>
 				</div>
@@ -214,7 +217,15 @@
 		</div>
 
 		<div class="win" id="win-keyboard">
-			<div class="wt" act="move:keyboard"><span class="wtitle" id="kb-title">Keyboard</span><div class="btn" act="close:keyboard">×</div></div>
+			<div class="wt" act="move:keyboard"><div class="btn tri" act="kbmenu" title="Keyboard menu"><div/><div/><div/></div><span class="wtitle" id="kb-title">Keyboard</span><div class="btn" act="close:keyboard">×</div></div>
+			<div id="kbmenu" class="menu metal">
+				<div class="mitem" id="kb-hold" act="hold" title="Sustain pedal (CC64): notes keep sounding after the keys are released"><span class="chk"/>Hold (sustain pedal)</div>
+				<div class="mhead">Recorder</div>
+				<div class="mitem" id="kb-opt-first" act="kbopt:first" title="Rec waits for the first note: the recording starts with it (off: at once)"><span class="chk"/>Start on the first note</div>
+				<div class="mitem" id="kb-opt-auto" act="kbopt:auto" title="When the recording is done it plays at once"><span class="chk"/>Play after recording</div>
+				<div class="mitem" id="kb-opt-loop" act="kbopt:loop" title="Play repeats the recording (off: once)"><span class="chk"/>Loop playback</div>
+				<div class="mitem" id="kb-opt-over" act="kbopt:over" title="Rec while it plays adds to it (off: a new recording)"><span class="chk"/>Overdub (Rec while playing)</div>
+			</div>
 			<div class="wb">
 				<div class="vtool metal">
 					<span class="label">Note</span>
@@ -229,7 +240,13 @@
 					<div class="btn fxtog" id="kb-auto" act="kbauto" title="On: the keys play the selected channel. Off: pick the instrument they play (PC keys, these keys, MIDI in Follow mode)">Auto-switch</div>
 					<select id="kb-target" class="fxsel" style="width: 170dp;" title="The instrument the keys play"></select>
 					<div class="grow"/>
-					<div class="btn" id="btn-hold" act="hold" title="Sustain pedal (CC64)">Hold</div>
+					<span class="label">Len</span>
+					<div class="vnum screen" id="kb-len" title="The recording's length in metronome beats (wheel)">16</div>
+					<div class="arrows"><div class="abtn" act="kblen:+">▲</div><div class="abtn" act="kblen:-">▼</div></div>
+					<div class="tbtn" id="kb-play" act="kbplay" title="Play / stop the recording"><icon kind="play"/></div>
+					<div class="tbtn" id="kb-rec" act="kbrec" title="Record what you play on this channel for Len beats (the metronome clicks). While it plays: overdub (see the ☰ menu)"><icon kind="rec"/></div>
+					<div class="btn" act="kbclear" title="Clear the recording">Clear</div>
+					<div class="tbtn" id="kb-file" recdrag="1" title="Drag onto the piano roll: the recording as notes in the pattern (where you drop it)"><icon kind="file"/></div>
 				</div>
 				<keyboard id="keyboard"/>
 			</div>
@@ -300,7 +317,8 @@
 					<div class="irow2"><span class="label">Colors</span><select id="set-colors" class="fxsel" title="The color scheme of the whole interface">
 						<option value="0">Default</option><option value="1">High contrast</option><option value="2">Monokai</option><option value="3">Dracula</option><option value="4">M2000</option><option value="5">Cactus</option><option value="6">Nightwatch</option><option value="7">Buzz</option></select></div>
 					<div class="irow2"><span class="label">PC keys</span><select id="set-keys" class="fxsel" title="Playing notes on the computer keyboard. Default: piano rows (Z X C.. white keys, S D G.. black keys; Q W E.. the next octave). Alternative: semitones in order from Z (Y on QWERTZ), row by row up: Z to /, A to ;, Q to P, 1 to 0.">
-						<option value="0">Default</option><option value="1">Alternative</option></select></div>
+						<option value="0">Default</option><option value="1">Alternative</option></select>
+						<div class="btn fxtog" id="set-keyrev" act="set:keyrev" title="The PC keys' notes in reverse order: the same range, the top note on Z (Y on QWERTZ), going down to the right">Reverse</div></div>
 					<div class="irow2"><span class="label">Exit</span><div class="btn fxtog" id="set-confirm" act="set:confirm" title="On: closing asks first. A song with unsaved changes always asks.">Ask before exit</div></div>
 					<div class="fmhead">New songs</div>
 					<div class="irow2"><span class="label">Tempo</span><input type="range" class="fxs" id="set-bpm" min="40" max="240" step="1" value="120"/><div class="fxpv screen" id="set-bpmv">120 BPM</div></div>
@@ -371,6 +389,19 @@
 					<div class="irow2"><span class="label">Pad</span><select id="drum-padsel" class="wttable"></select><div class="btn" dplay="1" title="Hear the pad (hold)">Play</div></div>
 					<div id="drum-params"></div>
 				</div>
+				<div id="inst-empty" class="instbody hexbody">
+					<div class="clipsempty">An Empty channel: no instrument. Its effects, fader, pan, sends and mute still work: route Audio Clips into it (Audio clips window, Mixer) to give them effects and a fader together.</div>
+				</div>
+				<div id="inst-chip" class="instbody hexbody">
+					<div class="fmhead">Chip</div>
+					<div id="chip-chip"></div>
+					<div class="fmhead">Volume (4-bit, in frames)</div>
+					<div id="chip-sound"></div>
+					<div class="fmhead">Modulation (per frame)</div>
+					<div id="chip-mod"></div>
+					<div class="fmhead">Output</div>
+					<div id="chip-out"></div>
+				</div>
 				<div id="inst-noise" class="instbody hexbody">
 					<div class="fmhead">Noise</div>
 					<div id="ngen-noise"></div>
@@ -440,6 +471,14 @@
 				</div>
 			</div>
 			<div class="rs" act="resize:instrument"/>
+		</div>
+
+		<div class="win" id="win-clips">
+			<div class="wt" act="move:clips"><span class="wtitle">Audio clips</span><div class="btn" act="close:clips">×</div></div>
+			<div class="wb">
+				<div id="clips" class="screen"></div>
+			</div>
+			<div class="rs" act="resize:clips"/>
 		</div>
 
 		<div class="win" id="win-mixer">

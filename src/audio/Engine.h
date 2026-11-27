@@ -16,6 +16,7 @@
 #include "audio/AcidSynth.h"
 #include "audio/OldtimerSynth.h"
 #include "audio/NoiseGen.h"
+#include "audio/ChipSynth.h"
 #include "audio/Slicer.h"
 #include "audio/WtSynth.h"
 #include "audio/DexedSynth.h"
@@ -70,6 +71,9 @@ struct Strip {
     // buses; another channel's solo still silences them)
     std::atomic<float> send[kMaxBuses] = {};
     std::atomic<bool> pre{false};
+    // where the channel's audio goes: -1 its own strip (fader, pan, sends, into the master); an Audio
+    // Clip: 0 = straight into the master, 1..32 = into that channel's input (before its effects)
+    std::atomic<int> route{-1};
 };
 
 // Compiled song for the sequencer: note-ons sorted by beat, plus the loop end.
@@ -79,7 +83,7 @@ struct SeqNote {
 };
 // An automation lane, resolved for the audio thread (see Automation.h).
 struct SeqLane {
-    enum Kind : uint8_t { Volume, Pan, Send, Fx, Mono, Wavetable, Hex, Fm, SfEnv, Slicer, Drums, String, Acid, Oldtimer, NoiseGen } kind = Volume;
+    enum Kind : uint8_t { Volume, Pan, Send, Fx, Mono, Wavetable, Hex, Fm, SfEnv, Slicer, Drums, String, Acid, Oldtimer, NoiseGen, Chip } kind = Volume;
     int ch = 0;          // channel (Volume / Pan: -1 master, kBusFx + b a bus); Fx: the chain
     int index = 0;       // Fx: effect index in the chain; Send: the bus
     int param = 0;
@@ -185,6 +189,13 @@ public:
     void SetNoiseGen(int ch);
     bool IsNoiseGen(int ch) const { return ch >= 0 && ch < kChannels && ngenMode_[ch].load(std::memory_order_relaxed); }
     NoiseGenParams ngen[kChannels];
+    // Chip (4-bit sound chip) channel, settings in chip[ch]
+    void SetChip(int ch);
+    bool IsChip(int ch) const { return ch >= 0 && ch < kChannels && chipMode_[ch].load(std::memory_order_relaxed); }
+    ChipParams chip[kChannels];
+    // an Empty channel: no instrument (its effects, fader and sends still run: e.g. for routed Audio Clips)
+    void SetEmptyChannel(int ch);
+    bool IsEmptyChannel(int ch) const { return ch >= 0 && ch < kChannels && emptyMode_[ch].load(std::memory_order_relaxed); }
     // Drum Synth channel: 16 synthesized pads, their settings in drum[ch] (read live by the audio thread)
     void SetDrumSynth(int ch);
     bool IsDrumSynth(int ch) const { return ch >= 0 && ch < kChannels && drumMode_[ch].load(std::memory_order_relaxed); }
@@ -197,7 +208,7 @@ public:
     SlicerParams slicer[kChannels];
     void SetSlices(int ch, std::shared_ptr<const SliceSet> set); // UI thread; the audio side gets it under the lock
     std::shared_ptr<const SliceSet> Slices(int ch) const { return ch >= 0 && ch < kChannels ? uiSlices_[ch] : nullptr; }
-    bool IsSynth(int ch) const { return IsHexSynth(ch) || IsWavetable(ch) || IsDexed(ch) || IsMono(ch) || IsSlicer(ch) || IsDrumSynth(ch) || IsString(ch) || IsAcid(ch) || IsOldtimer(ch) || IsNoiseGen(ch); }
+    bool IsSynth(int ch) const { return IsHexSynth(ch) || IsWavetable(ch) || IsDexed(ch) || IsMono(ch) || IsSlicer(ch) || IsDrumSynth(ch) || IsString(ch) || IsAcid(ch) || IsOldtimer(ch) || IsNoiseGen(ch) || IsChip(ch); }
     // Wavetable synth channel (settings in wt[ch]); the tables are loaded by the caller (WavetableGet).
     void SetWavetableSynth(int ch);
     void SetWavetable(int ch, int osc, std::shared_ptr<const Wavetable> t); // osc 0 = A, 1 = B
@@ -253,6 +264,21 @@ public:
     void Play();
     void Pause();
     void Stop();                  // pause + rewind
+
+    // The Keyboard window's MIDI recorder (a looper with its own clock at the tempo; audio thread):
+    // Rec records the live notes of one channel (the keys, MIDI) for Len beats, the metronome clicking;
+    // Play / Stop plays them back to that channel (through its note effects). Options: start on the
+    // first note (else at once), play after recording, loop the playback, Rec while playing overdubs.
+    enum { kLoopIdle, kLoopArmed, kLoopRecording, kLoopPlaying, kLoopOverdub };
+    enum { kLoopRec = 1, kLoopPlayStop, kLoopClear };
+    struct LoopNote { double beat; bool on; uint8_t key, vel; };
+    void LooperCommand(int cmd) { loopCmd_.store(cmd, std::memory_order_relaxed); }
+    void SetLooper(int ch, double lenBeats, bool startOnNote, bool autoPlay, bool loop, bool overdub);
+    int LooperState() const { return loopState_.load(std::memory_order_relaxed); }
+    double LooperPos() const { return loopPosShown_.load(std::memory_order_relaxed); }
+    int LooperCount() const { return loopCount_.load(std::memory_order_relaxed); }
+    double LooperLen() const { return loopLen_.load(std::memory_order_relaxed); }
+    std::vector<LoopNote> LooperNotes(); // a copy (UI thread)
     void Locate(double beat);
     bool Playing() const { return playing_.load(); }
     double Position() const { return position_.load(std::memory_order_relaxed); }
@@ -329,7 +355,10 @@ private:
     std::atomic<bool> oldMode_[kChannels] = {};                 // Oldtimer channel
     OldSynth oldSynths_[kChannels];
     std::atomic<bool> ngenMode_[kChannels] = {};                // Noise Generator channel
-    NoiseGenSynth ngenSynths_[kChannels];                       // audio side (delay lines made on first use)
+    NoiseGenSynth ngenSynths_[kChannels];
+    std::atomic<bool> chipMode_[kChannels] = {};                // Chip channel
+    ChipSynth chipSynths_[kChannels];
+    std::atomic<bool> emptyMode_[kChannels] = {};               // Empty channel (no instrument)                       // audio side (delay lines made on first use)
     std::atomic<bool> drumMode_[kChannels] = {};                // Drum Synth channel
     std::unique_ptr<DrumSynth> drumSynths_[kChannels];          // made on first use; audio side, guarded by synthMutex_
     std::atomic<bool> slicerMode_[kChannels] = {};              // Slicer channel
@@ -351,6 +380,20 @@ private:
     struct Click { int offset; bool accent; };
     Click clicks_[16];   // this block's beats (sequence -> render)
     int nClicks_ = 0;
+    // the MIDI recorder (audio thread; LooperNotes copies under synthMutex_)
+    void looper(int frames);
+    void loopCapture(bool on, int ch, int key, int vel); // a live note (apply)
+    void loopRelease();                                  // its playback's sounding keys off
+    static constexpr int kLoopMax = 4096;
+    LoopNote loop_[kLoopMax];
+    int loopN_ = 0;
+    std::atomic<int> loopCmd_{0}, loopState_{kLoopIdle}, loopCount_{0}, loopCh_{0};
+    std::atomic<double> loopLen_{16}, loopPosShown_{0};
+    std::atomic<bool> loopFirst_{true}, loopAuto_{true}, loopLoop_{true}, loopOver_{true};
+    double loopPos_ = 0;
+    int loopPlayCh_ = -1;            // the channel its playback sounds on
+    bool loopSounding_[128] = {};    // keys its playback holds
+    bool loopHeld_[128] = {};        // keys held while recording
     float clickPhase_ = 0, clickInc_ = 0, clickEnv_ = 0, clickAmp_ = 0;
     std::vector<float> busBuf_[kMaxBuses];
     int fxRev_ = 0;
@@ -383,6 +426,8 @@ private:
     std::vector<float> chBuf_;
     std::vector<float> tap_[kChannels];          // each channel's audio after its effects (FxContext::taps)
     const float* tapPtr_[kChannels] = {};
+    std::vector<float> in_[kChannels];           // a channel's input from routed Audio Clips (this block)
+    bool hasIn_[kChannels] = {};
 
     // sequencer
     std::mutex seqMutex_;

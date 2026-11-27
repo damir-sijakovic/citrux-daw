@@ -28,6 +28,7 @@
 #include "ui/EffectsPanel.h"
 #include "ui/InstrumentPanel.h"
 #include "ui/QuantizePanel.h"
+#include "ui/ClipsPanel.h"
 #include "ui/SettingsPanel.h"
 #include "ui/ColorScheme.h"
 #include "ui/SampleView.h"
@@ -116,6 +117,7 @@ struct App {
     daw::EffectsPanel effects;
     daw::InstrumentPanel instrument;
     daw::QuantizePanel quantize;
+    daw::ClipsPanel clips;
     daw::SettingsPanel settings;
     daw::AutomationPanel automation;
     int glfwMods = 0;
@@ -141,13 +143,16 @@ int noteForKey(int key)
         GLFW_KEY_Q, GLFW_KEY_W, GLFW_KEY_E, GLFW_KEY_R, GLFW_KEY_T, GLFW_KEY_Y, GLFW_KEY_U, GLFW_KEY_I, GLFW_KEY_O, GLFW_KEY_P,
         GLFW_KEY_1, GLFW_KEY_2, GLFW_KEY_3, GLFW_KEY_4, GLFW_KEY_5, GLFW_KEY_6, GLFW_KEY_7, GLFW_KEY_8, GLFW_KEY_9, GLFW_KEY_0,
     };
+    // Reverse (Settings > PC keys): the same range, the notes in reverse order (the top one on Z)
+    const bool rev = daw::State().keyReverse;
     if (daw::State().keyLayout == 1) {
-        for (int i = 0; i < int(std::size(chromatic)); ++i)
-            if (chromatic[i] == key) return i;
+        const int n = int(std::size(chromatic));
+        for (int i = 0; i < n; ++i)
+            if (chromatic[i] == key) return rev ? n - 1 - i : i;
         return -1;
     }
     for (const auto& [k, n] : piano)
-        if (k == key) return n;
+        if (k == key) return rev ? 28 - n : n; // (the piano rows span notes 0 .. 28)
     return -1;
 }
 
@@ -418,6 +423,7 @@ int main(int argc, char** argv)
     app.effects.Attach(doc);
     app.instrument.Attach(doc);
     app.quantize.Attach(doc);
+    app.clips.Attach(doc);
     app.settings.Attach(doc);
     app.automation.Attach(doc);
     daw::Dialog().Attach(doc);
@@ -468,6 +474,7 @@ int main(int argc, char** argv)
         app.effects.Update();
         app.instrument.Update();
         app.quantize.Update();
+        app.clips.Update();
         app.settings.Update();
         app.automation.Update();
         app.browser.Update();

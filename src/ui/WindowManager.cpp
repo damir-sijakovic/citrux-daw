@@ -72,7 +72,7 @@ void WindowManager::Attach(Rml::ElementDocument* doc)
         doc->AddEventListener(id, this);
 
     const struct { const char* id; float minW, minH; } defs[] = {
-        {"playlist", 420, 200}, {"pianoroll", 520, 240}, {"channels", 400, 220}, {"keyboard", 420, 140}, {"mixer", 480, 300}, {"effects", 560, 220}, {"instrument", 460, 300}, {"quantize", 300, 260}, {"automation", 520, 200}, {"settings", 380, 320}};
+        {"playlist", 420, 200}, {"pianoroll", 520, 240}, {"channels", 400, 220}, {"keyboard", 420, 140}, {"mixer", 480, 300}, {"effects", 560, 220}, {"instrument", 460, 300}, {"quantize", 300, 260}, {"automation", 520, 200}, {"settings", 380, 320}, {"clips", 420, 140}};
     for (const auto& d : defs) {
         Win w;
         w.el = doc->GetElementById(std::string("win-") + d.id);
@@ -118,7 +118,7 @@ void WindowManager::ShowWindow(const std::string& id, bool show)
             {"playlist", .01f, .01f, .60f, .45f}, {"channels", .62f, .01f, .37f, .45f}, {"pianoroll", .01f, .47f, .98f, .52f},
             {"mixer", .12f, .08f, .80f, .62f}, {"keyboard", .01f, .70f, .98f, .29f},
             {"effects", .20f, .12f, .60f, .45f}, {"instrument", .30f, .08f, .45f, .60f}, {"quantize", .60f, .06f, .28f, .62f}, {"automation", .02f, .55f, .96f, .40f},
-            {"settings", .32f, .08f, .36f, .72f}};
+            {"settings", .32f, .08f, .36f, .72f}, {"clips", .58f, .10f, .40f, .35f}};
         for (const auto& p : P)
             if (id == p.id) {
                 w.w = std::min(std::max(w.minW, p.w * W), W); w.h = std::min(std::max(w.minH, p.h * H), H);
@@ -149,7 +149,7 @@ void WindowManager::ToggleSidebar()
 void WindowManager::StepChannel(int delta)
 {
     // through the channels in use; 00 (master) sits above the first one
-    const std::vector<int> used = UsedChannels();
+    const std::vector<int> used = RackChannels();
     int pos = -1; // -1 = master
     if (!State().master)
         for (size_t i = 0; i < used.size(); ++i)
@@ -162,11 +162,12 @@ void WindowManager::SelectChannel(int ch)
 {
     if (ch < 0) { State().selectMaster(); return; }
     ch = std::clamp(ch, 0, kChannels - 1);
-    if (hold_ && ch != State().channel) { // the sustain pedal follows the selected channel
-        Audio().Controller(State().channel, 64, 0);
-        Audio().Controller(ch, 64, 127);
-    }
+    const int before = KeyboardChannel();
     State().selectChannel(ch);
+    if (hold_ && KeyboardChannel() != before) { // the sustain pedal follows the channel the keys play
+        Audio().Controller(before, 64, 0);
+        Audio().Controller(KeyboardChannel(), 64, 127);
+    }
 }
 
 void WindowManager::SetOctave(int oct) { State().octave = std::clamp(oct, 0, 8); }
@@ -282,14 +283,15 @@ void WindowManager::syncSelects()
     Engine& eng = Audio();
     // pattern lists
     std::string sig = std::to_string(st.currentPattern);
-    for (const Pattern& p : st.song.patterns) sig += "|" + std::to_string(p.id) + p.name;
+    for (const Pattern& p : st.song.patterns) sig += "|" + std::to_string(p.id) + p.name + (IsClipChannel(p.channel) ? "a" : "");
     if (sig != patSig_) {
         patSig_ = sig;
         for (const char* id : {"pl-pat", "pr-pat"}) {
             auto* sel = dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById(id));
             if (!sel) continue;
             sel->RemoveAll();
-            for (const Pattern& p : st.song.patterns) sel->Add(esc(p.name), std::to_string(p.id));
+            for (const Pattern& p : st.song.patterns)
+                if (!IsClipChannel(p.channel)) sel->Add(esc(p.name), std::to_string(p.id)); // (an Audio Clip's pattern: not a MIDI pattern)
             sel->Add("+ New pattern", "new");
             sel->SetValue(std::to_string(st.currentPattern));
         }
@@ -297,13 +299,13 @@ void WindowManager::syncSelects()
     // channel list of the piano roll (shows each channel's instrument)
     const Pattern* p = st.pattern();
     std::string csig = std::to_string(p ? p->channel : -1) + "/" + std::to_string(st.sfRevision);
-    for (int c : UsedChannels()) csig += "," + std::to_string(c) + eng.ChannelName(c);
+    for (int c : RackChannels()) csig += "," + std::to_string(c) + eng.ChannelName(c);
     if (csig != chSig_) {
         chSig_ = csig;
         if (auto* sel = dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("pr-ch"))) {
             sel->RemoveAll();
             char b[96];
-            for (int c : UsedChannels()) {
+            for (int c : RackChannels()) {
                 std::snprintf(b, sizeof b, "%02d %s", c + 1, eng.ChannelName(c).c_str());
                 sel->Add(esc(b), std::to_string(c));
             }
@@ -382,6 +384,48 @@ void WindowManager::ExportWavDialog()
                                 shq(ExportsDir() + "/" + name + ".wav"));
 }
 
+// The recorder's notes into the current pattern at the beat under the mouse (the piano roll's grid).
+void WindowManager::dropRecording()
+{
+    AppState& st = State();
+    Rml::Element* hover = doc_->GetContext() ? doc_->GetContext()->GetHoverElement() : nullptr;
+    std::string win;
+    for (Rml::Element* x = hover; x; x = x->GetParentNode())
+        if (x->IsClassSet("win")) { win = x->GetId(); break; }
+    if (win != "win-pianoroll") { st.notify("DROP THE RECORDING ON THE PIANO ROLL"); return; }
+    const std::vector<Engine::LoopNote> ev = Audio().LooperNotes();
+    if (ev.empty()) { st.notify("NOTHING RECORDED"); return; }
+    Pattern* p = st.pattern();
+    PianoRollView* pr = pianoRoll();
+    if (!p || !pr) { st.notify("NO PATTERN"); return; }
+    double at = pr->BeatAtWindowX(recX_, recY_); // where the drag ended
+    const double snap = st.pianoSnap > 0 ? st.pianoSnap : .25;
+    at = std::floor(at / snap + 1e-9) * snap;
+    // pair the note-ons with their note-offs
+    double startAt[128];
+    int velAt[128];
+    std::fill(std::begin(startAt), std::end(startAt), -1.0);
+    int added = 0;
+    double end = 0;
+    for (const auto& n : ev) {
+        if (n.on) { startAt[n.key] = n.beat; velAt[n.key] = n.vel; continue; }
+        if (startAt[n.key] < 0) continue;
+        Note note;
+        note.id = st.song.newId();
+        note.key = n.key;
+        note.start = at + startAt[n.key];
+        note.length = std::max(1.0 / 64, n.beat - startAt[n.key]);
+        note.velocity = velAt[n.key];
+        p->notes.push_back(note);
+        end = std::max(end, note.start + note.length);
+        startAt[n.key] = -1;
+        ++added;
+    }
+    if (end > p->length) p->length = std::ceil(end / 4) * 4; // the pattern grows to whole bars
+    st.touch();
+    st.notify(std::to_string(added) + " NOTES INTO " + p->name);
+}
+
 void WindowManager::SaveSong()
 {
     if (State().songFile.empty()) { SaveSongDialog(); return; }
@@ -400,6 +444,7 @@ bool WindowManager::OnKey(Rml::Input::KeyIdentifier key, int modifiers)
     const bool ctrl = modifiers & KM_CTRL;
     PianoRollView* pr = pianoRoll();
     switch (key) {
+    case KI_F2: ToggleWindow("clips"); return true;
     case KI_F3: ToggleWindow("instrument"); return true;
     case KI_F4: ToggleWindow("keyboard"); return true;
     case KI_F5: ToggleWindow("playlist"); return true;
@@ -437,6 +482,7 @@ void WindowManager::setText(const char* id, const std::string& text)
 
 void WindowManager::Update(double dt)
 {
+    uiTime_ += dt;
     if (!exportPath_.empty() && --exportWait_ <= 0) { // the export (blocks for a moment: rendered faster than real time)
         std::string err;
         double sec = 0;
@@ -535,7 +581,10 @@ void WindowManager::Update(double dt)
         std::string err;
         if (PlaylistView* pl = playlist(); !pl || !pl->CellAt(st.dropX, st.dropY, track, beat)) st.notify("DROP SAMPLES ON THE PLAYLIST TRACKS");
         else if (!AddPlaylistSample(path, track, beat, err)) st.notify(err);
-        else st.notify("AUDIO CLIP " + std::filesystem::path(path).stem().string());
+        else {
+            st.notify("AUDIO CLIP " + std::filesystem::path(path).stem().string());
+            ShowWindow("clips", true); // the new audio clip in the Audio Clips window
+        }
     }
     if (st.fileKind == "block") { // a block dropped on the playlist: a new channel, pattern and clip there
         const std::string path = st.filePath;
@@ -547,7 +596,7 @@ void WindowManager::Update(double dt)
         else if (!LoadBlockFile(path, track, beat, err)) st.notify(err);
         else st.notify("BLOCK " + std::filesystem::path(path).stem().string());
     }
-    if (st.fileKind == "midi") { // a MIDI file dropped on the piano roll: replaces the pattern's notes
+    if (st.fileKind == "midi") { // a MIDI file dropped on the piano roll: its notes added where it was dropped (on the grid)
         const std::string path = st.filePath;
         st.fileKind.clear();
         Pattern* p = st.song.findPattern(st.currentPattern);
@@ -557,14 +606,19 @@ void WindowManager::Update(double dt)
             p = st.song.findPattern(st.currentPattern);
         }
         const int ch = p->channel;
+        double at = 0;
+        if (PianoRollView* pr = pianoRoll()) {
+            const double snap = st.pianoSnap > 0 ? st.pianoSnap : .25;
+            at = std::floor(pr->BeatAtWindowX(st.dropX, st.dropY) / snap + 1e-9) * snap;
+        }
         std::string err;
-        if (!ImportMidi(st.song, p->id, path, err)) st.notify(err);
+        if (!ImportMidi(st.song, p->id, path, err, at)) st.notify(err);
         else {
             if (!ChannelUsed(ch) || (!eng.HasSoundFont(ch) && !eng.IsSynth(ch) && !eng.IsSampler(ch))) { // a silent channel: a GM sound (any built-in synth, the Drum Synth too, stays)
                 UseChannel(ch);
                 AssignPreset(ch, ch == 9 ? 128 : 0, 0);
             }
-            st.notify("LOADED " + std::filesystem::path(path).stem().string());
+            st.notify("ADDED " + std::filesystem::path(path).stem().string());
         }
     }
     if (st.chooseWavetable >= 0) {
@@ -611,9 +665,33 @@ void WindowManager::Update(double dt)
     const int kch = KeyboardChannel(); // the selected channel, or the Keyboard window's pick
     std::snprintf(b, sizeof b, "Keyboard - CH %02d - %s", kch + 1, eng.ChannelName(kch).c_str());
     setText("kb-title", b);
+    { // the MIDI recorder: its settings to the engine, its state to the buttons
+        eng.SetLooper(kch, double(st.recLen), st.recFirst, st.recAuto, st.recLoop, st.recOverdub);
+        const int ls = eng.LooperState();
+        const bool blink = std::fmod(uiTime_, .5) < .25; // armed: Rec blinks
+        std::string rs = std::to_string(ls) + (ls == Engine::kLoopArmed && blink ? "b" : "") + std::to_string(st.recLen) +
+                         (st.recFirst ? "f" : "") + (st.recAuto ? "a" : "") + (st.recLoop ? "l" : "") + (st.recOverdub ? "o" : "") +
+                         (eng.LooperCount() ? "n" : "");
+        if (rs != recSig_) {
+            recSig_ = rs;
+            setText("kb-len", std::to_string(st.recLen));
+            const bool playing = ls == Engine::kLoopPlaying || ls == Engine::kLoopOverdub;
+            if (auto* b = doc_->GetElementById("kb-play")) {
+                b->SetClass("on", playing);
+                if (auto* icon = b->GetFirstChild()) { icon->SetAttribute("kind", playing ? "stop" : "play"); static_cast<NvgView*>(icon)->MarkDirty(); }
+            }
+            if (auto* b = doc_->GetElementById("kb-rec")) {
+                b->SetClass("on", ls == Engine::kLoopRecording || ls == Engine::kLoopOverdub || (ls == Engine::kLoopArmed && blink));
+                b->SetClass("armed", ls == Engine::kLoopArmed);
+            }
+            for (const auto& [id, on] : {std::pair<const char*, bool>{"kb-opt-first", st.recFirst}, {"kb-opt-auto", st.recAuto},
+                                         {"kb-opt-loop", st.recLoop}, {"kb-opt-over", st.recOverdub}})
+                if (Rml::Element* m = doc_->GetElementById(id)) m->SetClass("on", on);
+        }
+    }
     { // Auto-switch, and the instrument dropdown while it is off
         std::string sig = std::string(st.kbAuto ? "A" : "M") + std::to_string(kch);
-        for (int c : UsedChannels()) sig += "|" + std::to_string(c) + eng.ChannelName(c);
+        for (int c : RackChannels()) sig += "|" + std::to_string(c) + eng.ChannelName(c);
         if (sig != kbSig_) {
             kbSig_ = sig;
             kbSync_ = true;
@@ -621,7 +699,7 @@ void WindowManager::Update(double dt)
             if (auto* sel = dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("kb-target"))) {
                 sel->RemoveAll();
                 char nb[96];
-                for (int c : UsedChannels()) {
+                for (int c : RackChannels()) {
                     std::snprintf(nb, sizeof nb, "%02d %s", c + 1, eng.ChannelName(c).c_str());
                     sel->Add(esc(nb), std::to_string(c));
                 }
@@ -733,6 +811,8 @@ void WindowManager::ProcessEvent(Rml::Event& e)
     switch (e.GetId()) {
     case Rml::EventId::Mousedown:
         if (Win* w = winFor(t)) focus(*w);
+        for (Rml::Element* x = t; x; x = x->GetParentNode())
+            if (x->HasAttribute("recdrag")) { recDrag_ = true; break; } // the recorder's file icon
         break;
 
     case Rml::EventId::Click:
@@ -741,7 +821,7 @@ void WindowManager::ProcessEvent(Rml::Event& e)
             if (Rml::Element* m = doc_->GetElementById("instmenu")) m->SetClass("open", false);
         if (verb != "rackrep")
             if (Rml::Element* m = doc_->GetElementById("rackmenu")) m->SetClass("open", false); // the rack's right-click menu
-        for (const char* id : {"prmenu", "mxmenu", "automenu"}) // the windows' menus: the button toggles, any other click closes
+        for (const char* id : {"prmenu", "mxmenu", "automenu", "kbmenu"}) // the windows' menus: the button toggles, any other click closes
             if (Rml::Element* m = doc_->GetElementById(id)) m->SetClass("open", verb == id && !m->IsClassSet("open"));
         if (verb == "songopen") OpenSongDialog();
         else if (verb == "settings") ShowWindow("settings", true);
@@ -787,6 +867,15 @@ void WindowManager::ProcessEvent(Rml::Event& e)
         else if (verb == "panic") Audio().Panic();
         else if (verb == "ch") StepChannel(arg == "+" ? 1 : -1);
         else if (verb == "oct") SetOctave(st.octave + (arg == "+" ? 1 : -1));
+        else if (verb == "kbrec") Audio().LooperCommand(Engine::kLoopRec);
+        else if (verb == "kbplay") Audio().LooperCommand(Engine::kLoopPlayStop);
+        else if (verb == "kbclear") { Audio().LooperCommand(Engine::kLoopClear); st.notify("RECORDING CLEARED"); }
+        else if (verb == "kblen") { st.recLen = std::clamp(st.recLen + (arg == "+" ? 1 : -1), 1, 256); SaveSession(); }
+        else if (verb == "kbopt") { // the recorder's options (the ☰ menu's checkboxes)
+            bool& o = arg == "first" ? st.recFirst : arg == "auto" ? st.recAuto : arg == "loop" ? st.recLoop : st.recOverdub;
+            o = !o;
+            SaveSession();
+        }
         else if (verb == "kbauto") { // off: the keys stay on the channel selected now (the dropdown changes it)
             SetKeyboardTarget(!st.kbAuto, st.kbAuto ? st.channel : st.kbChannel);
             SaveSession();
@@ -794,7 +883,7 @@ void WindowManager::ProcessEvent(Rml::Event& e)
         else if (verb == "vel" && !arg.empty()) st.velocity = std::clamp(st.velocity + (arg == "+" ? 5 : -5), 1, 127);
         else if (verb == "hold") {
             hold_ = !hold_;
-            actEl->SetClass("on", hold_);
+            if (Rml::Element* m = doc_->GetElementById("kb-hold")) m->SetClass("on", hold_); // the menu item's checkbox
             Audio().Controller(KeyboardChannel(), 64, hold_ ? 127 : 0);
         } else if (verb == "tool") {
             st.playlistTool = arg == "erase" ? EditTool::Erase : arg == "mute" ? EditTool::Mute : EditTool::Draw;
@@ -846,6 +935,18 @@ void WindowManager::ProcessEvent(Rml::Event& e)
         break;
 
     case Rml::EventId::Drag: {
+        if (recDrag_) { // the recording follows the mouse (onto the piano roll)
+            const float mx = e.GetParameter<float>("mouse_x", 0.f), my = e.GetParameter<float>("mouse_y", 0.f);
+            recX_ = mx;
+            recY_ = my;
+            if (Rml::Element* g = doc_->GetElementById("dragghost")) {
+                g->SetInnerRML(std::to_string(Audio().LooperCount() / 2) + " notes");
+                g->SetClass("on", true);
+                g->SetProperty("left", std::to_string(int(mx + 14)) + "px");
+                g->SetProperty("top", std::to_string(int(my + 8)) + "px");
+            }
+            break;
+        }
         const Rml::Vector2f d = mouse - dragM0_;
         if (drag_ == Drag::Move && dragWin_) {
             const float W = workspace_->GetClientWidth() / ratio, H = workspace_->GetClientHeight() / ratio;
@@ -864,6 +965,12 @@ void WindowManager::ProcessEvent(Rml::Event& e)
         break;
     }
     case Rml::EventId::Dragend:
+        if (recDrag_) {
+            recDrag_ = false;
+            if (Rml::Element* g = doc_->GetElementById("dragghost")) g->SetClass("on", false);
+            dropRecording();
+            break;
+        }
         drag_ = Drag::None;
         dragWin_ = nullptr;
         break;
@@ -876,6 +983,7 @@ void WindowManager::ProcessEvent(Rml::Event& e)
             e.StopPropagation();
         } else if (t->GetId() == "vel") { st.velocity = std::clamp(st.velocity + d * 5, 1, 127); e.StopPropagation(); }
         else if (t->GetId() == "oct" || t->GetId() == "tb-oct") { SetOctave(st.octave + d); e.StopPropagation(); }
+        else if (t->GetId() == "kb-len") { st.recLen = std::clamp(st.recLen + d, 1, 256); SaveSession(); e.StopPropagation(); }
         else if (t->GetId() == "ch-num" || t->GetId() == "ch-preset") { StepChannel(-d); e.StopPropagation(); }
         break;
     }

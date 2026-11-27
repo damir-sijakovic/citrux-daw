@@ -49,6 +49,22 @@ It is built with plain `make`, with no CMake.
     Half height, Zero wait, or Peak+half (square toward triangle), on A, B or both
   - **LFO** per voice (restarts with each note): sine, triangle, saw, square or random; rate,
     delay (fades in, e.g. a late vibrato); to the shape, pitch (cents), cutoff and volume (tremolo)
+* **Empty.** *Add instrument… → Empty (no instrument)*: a channel without an instrument. Its
+  effects, fader, pan, sends, mute and solo still work, so it is the place to route Audio Clips into
+  (Audio clips window → Mixer): e.g. all the vocal clips through one EQ and reverb with one fader.
+* **Chip.** *Add instrument… → Chip (4-bit sound chips)*: the sound of 1980s game / computer sound
+  chips (our own emulation of their behaviour). **Chip** sets the hardware's details: 2A03 (NES-style),
+  DMG (Game Boy-style), SN76489, AY-3-8910: the volume curve (linear 4-bit or logarithmic steps), the
+  noise shift register, the clock (Tuning *Chip clock*: notes as the chip's dividers make them,
+  slightly off up high) and the console's output filter. **Channel**: Pulse (Duty 12.5 / 25 / 50 /
+  75 %), Triangle (32 steps of 4 bits), Wave (a 32 x 4-bit table: saw, sine, square, organ, bass,
+  soft triangle, narrow pulse, vocal), Noise (long: hiss, short: metallic; the chip's 16 rates,
+  fixed or by key), Buzzer (the AY's hardware envelope at the note's pitch). Everything moves in
+  **frames** (60 Hz, or 50 Hz PAL), as on the consoles: the 4-bit volume envelope (Volume 0-15,
+  Attack, Decay = frames per step down, Sustain, Release), the **Arpeggio** (a chord cycled every
+  Arp speed frames: one key plays a chord), the pitch **Sweep** (lasers, kicks, toms), **Vibrato**
+  (with a delay), the **Duty sweep**. **Poly** (each note its own channel) or off (one channel, the
+  last note, as the hardware). Presets in `presets/instrument/chip`.
 * **Noise Generator.** *Add instrument… → Noise Generator*: noise as a playable instrument (8 voices,
   ADSR, velocity). **Type**: White (flat), Pink (-3 dB / octave), Brown (-6), Blue (+3), Violet (+6),
   Grey (equally loud to the ear), Velvet (sparse random impulses: **Density**), Crackle (vinyl
@@ -125,8 +141,9 @@ It is built with plain `make`, with no CMake.
     effect, else it is added as a new effect after it.
   - Drag a preset from the browser onto the Instrument window or the Effects window to load it
     into the selected channel.
-  - Drag a MIDI file (`presets/midi`) onto the piano roll: it replaces the notes of the pattern
-    shown (all tracks, from the start; the pattern gets whole bars and the file's name).
+  - Drag a MIDI file (`presets/midi`) onto the piano roll: its notes (all tracks) are added to the
+    pattern shown, starting at the beat where you drop it (on the grid); the notes already there
+    stay, and the pattern grows to whole bars if needed (as the Keyboard window's recorder drop).
 * **Blocks** (`resources/presets/block/*.block`, the browser's Presets > BLOCK): one pattern with
   its channel's instrument and effects (not the volume / pan). Save one from the piano roll ☰ menu
   (**Save Block…**: the pattern shown, its channel's instrument and effect chain). Drag a block
@@ -142,12 +159,16 @@ It is built with plain `make`, with no CMake.
     sampler options below
   - previous / next preset or WAV: the ▲▼ on the rack row, or ←/→
   - presets can also be picked in the browser's *Presets* tab, samples in its *Samples* tab
-* **Audio Clip**: drag a sample from the browser's Samples tab onto the
-  playlist (or Add instrument… > Audio Clip, then Choose…). It is a sampler channel whose
-  pattern is one note exactly as long as the sample, so a clip plays the file from its start; the
-  playlist draws the clip as the sample's waveform (an arrow and the name in its header). In the
-  Instrument window: **Fade in**, **Fade out** (over the end of the sample), **Rev**, **Start** /
-  **End** (the clip follows the trim). The clip keeps the sample's length when the tempo changes.
+* **Audio Clips**: drag a sample from the browser's Samples tab onto the playlist: it becomes an
+  audio clip and shows in the **Audio clips** window (toolbar, F2; it opens on a drop). The clip
+  plays the file from its start; the playlist draws it as the sample's waveform (an arrow and the
+  name in its header), and it keeps the sample's length when the tempo changes. Audio clips are not
+  in the Channel rack, the Mixer or the pattern lists. Each row of the Audio clips window: the name
+  (click: edit it in the Instrument window: **Fade in**, **Fade out**, **Rev**, **Start** / **End**,
+  the clip follows the trim), its **volume** (wheel, Shift = fine, double-click = 0 dB), **Mixer**:
+  where it plays, **[00] Master** (default) or a channel **[01]..[32]** (into that channel's input,
+  before its effects: its fader, pan, sends, mute and solo then apply; e.g. several vocal clips into
+  one channel with EQ and reverb), **M** (mute) and **×** (remove, with its clips on the playlist).
   Clicking a sample in the browser still loads it into the selected channel; double-click previews.
 * **Slicer** (Add instrument… > Slicer): a beat slicer. **Choose…** a WAV loop (or click one in
   the browser's Samples tab with a Slicer channel selected): it is cut at its transients
@@ -462,6 +483,12 @@ It is built with plain `make`, with no CMake.
     slope (0-6 dB/oct tilt so a typical mix looks flat), speed, range. The header shows momentary
     and short-term loudness (ITU-R BS.1770 / EBU R128 LUFS) and the sample peak. Put it last on a
     channel or on the master.
+  - **Voice Changer**: pitch and formant of a voice, separately (pitch-synchronous overlap-add:
+    the voice's pitch period is found, grains of two periods are laid down again at the new spacing).
+    **Pitch** (+-12 st: the formants stay, no chipmunk), **Formant** (+-12 st: - bigger / male, +
+    smaller / female, the pitch stays), **Robotic** (a monotone robot; Pitch sets its note), **Mix**
+    (the dry part is delayed as much as the effect: ~43 ms). The header shows the voice's pitch.
+    Presets: male -> female, female -> male, deep, monster, chipmunk, child, robot...
   - **Vocoder**: goes on the **voice** channel (the modulator: a vocal sample, an Audio Clip, any
     sound); **Carrier** picks an instrument channel (e.g. HexWave or Oldtimer playing chords). The
     vocoder hears the carrier after its effects but before its fader and mute: **mute the carrier
@@ -492,9 +519,19 @@ It is built with plain `make`, with no CMake.
   - You can also play with the computer keyboard (`Z S X D C…` / `Q 2 W 3 E…`, PgUp/PgDn changes
     the octave) or by clicking the on-screen keyboard. **Auto-switch** (Keyboard window, on by
     default): the keys play the selected channel; off: a dropdown picks the instrument they play
-    (PC keys, the on-screen keys and MIDI in Follow mode) while you select and edit other channels. Settings > PC keys > Alternative plays the
+    (PC keys, the on-screen keys and MIDI in Follow mode) while you select and edit other channels.
+  - **MIDI recorder** (Keyboard window toolbar): **Len** (beats, wheel), **●** records what you play
+    on the keyboard's channel (PC keys, on-screen keys, MIDI) for Len beats while the metronome
+    clicks, **▶ / ■** plays it back (through the channel's note effects; it shows on the keys),
+    **Clear** empties it, and the **file icon** is dragged onto the piano roll: the recording becomes
+    notes in the pattern there (at the beat you drop it, on the grid; the pattern grows if needed).
+    Its ☰ menu: **Start on the first note** (else at once), **Play after recording**, **Loop
+    playback** (else once), **Overdub** (● while it plays adds to it), and Hold (sustain pedal).
+    The recording is not saved: drag it to a pattern to keep it. Settings > PC keys > Alternative plays the
     keys as semitones in order, row by row: `Z X C V B N M , . /`, then `A S D F G H J K L ;`,
     `Q W E R T Y U I O P`, `1 2 3 4 5 6 7 8 9 0` (40 notes; keys by position: on QWERTZ it starts at `Y`).
+    **Reverse** (next to it) plays either layout's notes in reverse order: the same range, the top
+    note on `Z`, going down to the right.
 * **Mixer out per channel.** Each channel renders on its own TinySoundFont instance (they share
   the sample data) and goes through its own strip: fader, pan, mute, solo and a stereo post-fader
   meter. Middle-click a channel's name in the Mixer to open its Instrument window. The strips feed the master bus, which goes to ALSA.
@@ -596,7 +633,7 @@ program (it asks to save an unsaved song first).
 | Space | play / pause |
 | Ctrl+R | record |
 | Ctrl+S | save song (asks for a name the first time) |
-| F5 / F6 / F7 / F4 / F9 / F10 / F3 | playlist / channel rack / piano roll / keyboard / mixer / effects / instrument |
+| F5 / F6 / F7 / F4 / F9 / F10 / F3 / F2 | playlist / channel rack / piano roll / keyboard / mixer / effects / instrument / audio clips |
 | F11 | fullscreen on / off (on the monitor the window is on) |
 | Del, Ctrl+A, Ctrl+Q | piano roll: delete, select all, quantize |
 | Ctrl+↑/↓ (+Shift) | piano roll: transpose selection by a semitone (octave) |

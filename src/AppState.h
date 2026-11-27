@@ -19,6 +19,9 @@ struct AppState {
     int velocity = 100;    // computer keyboard / click velocity
     bool kbAuto = true;    // Keyboard window "Auto-switch": the keys play the selected channel
     int kbChannel = 0;     // ... off: they play this channel (PC keys, on-screen keys, MIDI in Follow mode)
+    // the Keyboard window's MIDI recorder: its length (beats) and options (its ☰ menu)
+    int recLen = 16;
+    bool recFirst = true, recAuto = true, recLoop = true, recOverdub = true;
     int sfRevision = 0;    // bumped when a channel's SoundFont changes
     std::string root;      // project root (assets/, resources/)
     std::string pendingSf; // SoundFont for the selected channel, loaded at the start of the next frame
@@ -45,6 +48,7 @@ struct AppState {
     bool confirmExit = true;
     int newSongBpm = 120;
     int keyLayout = 0; // PC keyboard notes: 0 Default (piano rows), 1 Alternative (chromatic, row by row)
+    bool keyReverse = false; // the PC keys' notes in reverse order (the same range, the top note on Z)
     float uiScale = 1.f;      // on top of the screen's own scale
     float screenScale = 1.f;  // the monitor's content scale (main.cpp)
     std::string showWindow, hideWindow; // requests (the remote): a window to open / close
@@ -103,8 +107,10 @@ bool ChannelUsed(int ch);
 int KeyboardChannel();
 void SetKeyboardTarget(bool autoSwitch, int ch);
 std::vector<int> UsedChannels();
+std::vector<int> RackChannels(); // in use, without the Audio Clips (the Channel rack, mixer, pickers)
+std::vector<int> ClipChannels(); // the Audio Clips (the Audio Clips window)
 void UseChannel(int ch);         // show a slot in the rack (e.g. when something gives it an instrument)
-enum class Instrument { SoundFont, Sample, HexWave, Wavetable, Dexed, Mono, Slicer, PlaylistSample, Drums, String, Acid, Oldtimer, NoiseGen }; // Dexed = "FM (Dexed)"
+enum class Instrument { SoundFont, Sample, HexWave, Wavetable, Dexed, Mono, Slicer, PlaylistSample, Drums, String, Acid, Oldtimer, NoiseGen, Empty, Chip }; // Dexed = "FM (Dexed)"
 int AddInstrument(Instrument kind); // lowest free slot: SoundFont piano, empty sampler or HexWave synth; -1 if full
 void ReplaceInstrument(int ch, Instrument kind); // a new instrument on the channel; its patterns, mixer and effects stay
 // Blocks (resources/presets/block): a pattern with its channel's instrument and effects (no

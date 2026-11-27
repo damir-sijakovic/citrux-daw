@@ -158,6 +158,7 @@ void startSynth(int ch, const std::string& kind)
     else if (kind == "acid") eng.SetAcidSynth(ch);
     else if (kind == "oldtimer") eng.SetOldtimer(ch);
     else if (kind == "noise") eng.SetNoiseGen(ch);
+    else if (kind == "chip") eng.SetChip(ch);
 }
 
 } // namespace
@@ -176,6 +177,7 @@ std::string InstrumentKind(int ch)
     if (eng.IsAcid(ch)) return "acid";
     if (eng.IsOldtimer(ch)) return "oldtimer";
     if (eng.IsNoiseGen(ch)) return "noise";
+    if (eng.IsChip(ch)) return "chip";
     return {};
 }
 
@@ -194,7 +196,9 @@ bool SaveInstrumentPreset(int ch, const std::string& path, std::string& error)
     const std::string kind = InstrumentKind(ch);
     std::ostringstream o;
     o << "kind=" << kind << "\n";
-    if (kind == "noise") {
+    if (kind == "chip") {
+        o << paramLines(ChipParams::Params(), [&](int i) { return eng.chip[ch].Get(i); });
+    } else if (kind == "noise") {
         o << paramLines(NoiseGenParams::Params(), [&](int i) { return eng.ngen[ch].Get(i); });
     } else if (kind == "oldtimer") {
         o << paramLines(OldParams::Params(), [&](int i) { return eng.old[ch].Get(i); });
@@ -223,7 +227,7 @@ bool SaveInstrumentPreset(int ch, const std::string& path, std::string& error)
         for (uint8_t b : d.voice) { std::snprintf(hx, sizeof hx, "%02x", b); o << hx; }
         o << "\n" << paramLines(DexedParams::Params(), [&](int i) { return d.Get(i); });
     } else {
-        error = "only HexWave, FM, wavetable, Mono, String, Acid, Oldtimer, Noise Generator and Drum Synth channels have presets";
+        error = "only HexWave, FM, wavetable, Mono, String, Acid, Oldtimer, Noise Generator, Chip and Drum Synth channels have presets";
         return false;
     }
     return writeFile(path, o.str(), error);
@@ -235,7 +239,11 @@ bool LoadInstrumentPreset(int ch, const std::string& path, std::string& error)
     if (!readFile(path, v, error)) return false;
     Engine& eng = Audio();
     const std::string kind = v["kind"] == "drums" ? std::string("drumsynth") : v["kind"]; // kits from before the rename
-    if (kind == "noise") {
+    if (kind == "chip") {
+        ChipParams& cp = eng.chip[ch];
+        cp.Reset();
+        applyParams(ChipParams::Params(), v, [&](int i, float x) { cp.Set(i, x); });
+    } else if (kind == "noise") {
         NoiseGenParams& np = eng.ngen[ch];
         np.Reset();
         applyParams(NoiseGenParams::Params(), v, [&](int i, float x) { np.Set(i, x); });
@@ -299,7 +307,18 @@ void RandomizeInstrument(int ch)
 {
     Engine& eng = Audio();
     const std::string kind = InstrumentKind(ch);
-    if (kind == "noise") { // another noise: the volume stays, the envelope playable
+    if (kind == "chip") { // another chip sound: a playable envelope, sweeps and arps sometimes
+        ChipParams& cp = eng.chip[ch];
+        const auto& ps = ChipParams::Params();
+        for (int i = 0; i < ChipParams::kCount; ++i)
+            if (i != ChipParams::kOutVolume && i != ChipParams::kPoly && i != ChipParams::kFrameRate) cp.Set(i, randomValue(ps[size_t(i)]));
+        cp.Set(ChipParams::kVolume, rnd(9, 15));
+        cp.Set(ChipParams::kAttack, rnd() < .7f ? 0.f : rnd(1, 10));
+        cp.Set(ChipParams::kSweep, rnd() < .7f ? 0.f : rnd(-24, 24));
+        cp.Set(ChipParams::kArp, rnd() < .6f ? 0.f : float(rndi(1, 9)));
+        cp.Set(ChipParams::kVibDepth, rnd() < .5f ? 0.f : rnd(5, 40));
+        cp.Set(ChipParams::kDutySweep, rnd() < .7f ? 0.f : rnd(2, 10));
+    } else if (kind == "noise") { // another noise: the volume stays, the envelope playable
         NoiseGenParams& np = eng.ngen[ch];
         const auto& ps = NoiseGenParams::Params();
         for (int i = 0; i < NoiseGenParams::kCount; ++i)
@@ -399,6 +418,7 @@ void ResetInstrument(int ch)
     else if (kind == "acid") eng.acid[ch].Reset();
     else if (kind == "oldtimer") eng.old[ch].Reset();
     else if (kind == "noise") eng.ngen[ch].Reset();
+    else if (kind == "chip") eng.chip[ch].Reset();
     else if (kind == "drumsynth") eng.drum[ch].Reset();
     else if (kind == "hexwave") eng.hex[ch].Reset();
     else if (kind == "wavetable") { eng.wt[ch].Reset(); MakeWavetableSynth(ch); }
@@ -441,7 +461,7 @@ bool ApplyEffectPreset(Effect& fx, const std::string& path, std::string& error)
 
 /* ------------------------------------------------------------ MIDI */
 
-bool ImportMidi(Song& song, int patternId, const std::string& path, std::string& error)
+bool ImportMidi(Song& song, int patternId, const std::string& path, std::string& error, double at)
 {
     Pattern* pat = song.findPattern(patternId);
     if (!pat) { error = "no pattern"; return false; }
@@ -503,20 +523,23 @@ bool ImportMidi(Song& song, int patternId, const std::string& path, std::string&
     if (notes.empty()) { error = fs::path(path).filename().string() + " has no notes"; return false; }
     std::sort(notes.begin(), notes.end(), [](const Raw& a, const Raw& b) { return a.on != b.on ? a.on < b.on : a.key < b.key; });
 
-    pat->notes.clear();
+    const bool insert = at >= 0; // added where it was dropped (the pattern's notes stay)
+    if (!insert) pat->notes.clear();
+    const double ofs = insert ? at : 0;
     double last = 0;
     for (const Raw& r : notes) {
         Note n;
         n.id = song.newId();
         n.key = std::clamp(r.key, 0, 127);
-        n.start = double(r.on) / division;
+        n.start = ofs + double(r.on) / division;
         n.length = std::max(double(r.off - r.on) / division, 1.0 / 64);
         n.velocity = std::clamp(r.vel, 1, 127);
         last = std::max(last, n.start + n.length);
         pat->notes.push_back(n);
     }
-    pat->length = std::max(4.0, std::ceil(last / 4 - 1e-6) * 4); // whole bars
-    if (pat->name.empty() || pat->name.rfind("Pattern", 0) == 0) pat->name = fs::path(path).stem().string();
+    const double bars = std::max(4.0, std::ceil(last / 4 - 1e-6) * 4); // whole bars
+    pat->length = insert ? std::max(pat->length, bars) : bars;
+    if (!insert && (pat->name.empty() || pat->name.rfind("Pattern", 0) == 0)) pat->name = fs::path(path).stem().string();
     State().touch();
     return true;
 }

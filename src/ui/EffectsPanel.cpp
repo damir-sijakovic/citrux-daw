@@ -94,7 +94,7 @@ void EffectsPanel::Update()
     std::string sig = std::to_string(ch) + "|" + std::to_string(eng.FxRevision()) + "|" + std::to_string(s) + "|" + title;
     for (const auto& sc : eng.Sidechains()) // the Sidechain dropdowns list them (with their channel names)
         sig += "|" + std::to_string(sc.id) + "@" + std::to_string(sc.chain) + (sc.chain >= kMasterFx ? "" : eng.ChannelName(sc.chain));
-    for (int c : UsedChannels()) sig += "|u" + std::to_string(c) + eng.ChannelName(c); // the channel dropdowns (Vocoder carrier)
+    for (int c : RackChannels()) sig += "|u" + std::to_string(c) + eng.ChannelName(c); // the channel dropdowns (Vocoder carrier)
     if (sig != sig_) {
         sig_ = sig;
         if (Rml::Element* t = doc_->GetElementById("fx-title")) t->SetInnerRML(esc(title));
@@ -202,7 +202,7 @@ void EffectsPanel::renderOptions()
             const int cur = int(fx->Get(int(i)));
             bool found = cur == 0;
             rml += "<select class=\"fxsel fxscsel\" id=\"fxs" + si + "\" pi=\"" + si + "\"><option value=\"0\">None</option>";
-            for (int c : UsedChannels()) {
+            for (int c : RackChannels()) {
                 if (c == State().channel && !State().master && State().bus < 0) continue; // not itself
                 char b[96];
                 std::snprintf(b, sizeof b, "CH%02d %s", c + 1, eng.ChannelName(c).c_str());

@@ -178,6 +178,8 @@ def t_instrument(a):
         for pad, settings in (a.get("drum_pads") or {}).items():
             r = daw("drum_pad", ch, pad, *["%s=%s" % (k, value(v)) for k, v in (settings or {}).items()])
         return r
+    if a.get("chip") or a.get("chip_params"): # Chip: 4-bit sound chips
+        return daw("chip", ch, *["%s=%s" % (k, value(v)) for k, v in (a.get("chip_params") or {}).items()])
     if a.get("noise") or a.get("noise_params"): # Noise Generator
         return daw("noise", ch, *["%s=%s" % (k, value(v)) for k, v in (a.get("noise_params") or {}).items()])
     if a.get("oldtimer") or a.get("oldtimer_params"): # Oldtimer: a classic three-oscillator mono synth
@@ -265,7 +267,7 @@ def t_mixer(a):
             return r
         a = dict(a, bus=r["bus"])
     sends = ["send%s=%s" % (b, value(v)) for b, v in (a.get("sends") or {}).items()]
-    return daw("mixer", target(a), *(opts(a, {"volume_db": "volume", "pan": "pan", "mute": "mute", "solo": "solo", "pre": "pre"}) + sends))
+    return daw("mixer", target(a), *(opts(a, {"volume_db": "volume", "pan": "pan", "mute": "mute", "solo": "solo", "pre": "pre", "route": "route"}) + sends))
 
 
 def t_effect(a):
@@ -391,6 +393,12 @@ TOOLS = [
          "level dB, pan -100..100, tune st, decay ms, tone %, snap % (their meaning depends on the model: pitch drop, brightness, "
          "click, noise, slap, trill, scrape speed), highpass Hz (20 = off), drive %, velocity %, choke 0-8}}; daw_state lists the pads (pad 1 = key 36 "
          "kick, ..., pads 17-47 the rest of GM). "
+         "Or Chip (chip=true, chip_params): 4-bit sound chips: chip 2a03|dmg|sn76489|ay38910 (volume curve, noise, clock), "
+         "channel pulse|triangle|wave|noise|buzzer, duty 12.5%|25%|50%|75%, wave saw|sine|square|organ|bass|softtriangle|narrowpulse|vocal, "
+         "noisemode long(hiss)|short(metallic), noiserate 0-15, noisebykey, buzzer sawdown|sawup|triangle; volume 0-15, attack / decay / "
+         "release in frames (60 Hz), sustain 0-15; arpeggio off|major|minor|octave|power|major7|minor7|sus4|diminished|5th+oct, arpspeed "
+         "frames (fr), sweep st (+-48, lasers, kicks), sweeptime frames, vibrato ct, vibratorate Hz, vibratodelay frames, dutysweep frames; "
+         "framerate 60hz|50hz(pal), tuning exact|chipclock, consolefilter, poly, output dB. "
          "Or the Noise Generator (noise=true, noise_params): type white|pink|brown|blue|violet|grey|velvet|crackle|"
          "digital (sample-and-hold at the note's pitch)|pitched (a resonant band at the note)|wind|ocean|rain, density %, "
          "speed % (wind / ocean), resonance % (pitched / wind), width %, cutoff Hz, filterreso %, keytrack %, highpass Hz, "
@@ -453,6 +461,7 @@ TOOLS = [
           "acid": {"type": "boolean"}, "acid_params": {"type": "object"},
           "oldtimer": {"type": "boolean"}, "oldtimer_params": {"type": "object"},
           "noise": {"type": "boolean"}, "noise_params": {"type": "object"},
+          "chip": {"type": "boolean"}, "chip_params": {"type": "object"},
           "drums": {"type": ["boolean", "string"]}, "drum_pads": {"type": "object"},
           "slicer": {"type": "string"}, "slicer_params": {"type": "object"}, "slicer_dump": {"type": "boolean"}},
          ["channel"]),
@@ -484,6 +493,7 @@ TOOLS = [
          "daw_effect bus=N and send several channels to it.",
          {"channel": CH0, "bus": {"type": "integer", "minimum": 1, "maximum": 4}, "add_bus": {"type": "boolean"},
           "volume_db": {"type": "number"}, "pan": {"type": "number"}, "mute": {"type": "boolean"}, "solo": {"type": "boolean"},
+          "route": {"type": "integer", "description": "an audio clip's channel (a sample dropped on the playlist): 0 = master, 1-32 = into that channel's input (its effects, fader, sends)"},
           "pre": {"type": "boolean", "description": "the channel's sends pre-fader: taken before its fader, pan and mute (mute the dry channel, keep the reverb / delay)"},
           "sends": {"type": "object", "description": "send level per bus, e.g. {\"1\": 40, \"2\": 15} (percent)"}}),
     tool("daw_effect", t_effect,
@@ -493,7 +503,7 @@ TOOLS = [
          "(e.g. binaural) take params {\"preset\": \"Studio, near field\"}; other params in the same call apply on top.",
          {"channel": CH0, "bus": {"type": "integer", "minimum": 1, "maximum": 4},
           "action": {"type": "string", "enum": ["add", "set", "remove", "clear", "up", "down"]},
-          "type": {"type": "string", "enum": ["echo", "filter", "reverb", "compressor", "distortion", "chorus", "flanger", "vibrato", "stereo", "analyzer", "oscilloscope", "sidechain", "stereoscope", "squash", "binaural", "geq", "arp", "glide", "curvegate", "guitardelay", "wowflutter", "limiter", "highpass", "noterandom", "scale", "pitch", "velocity", "pattern", "tempodelay", "vocoder"]},
+          "type": {"type": "string", "enum": ["echo", "filter", "reverb", "compressor", "distortion", "chorus", "flanger", "vibrato", "stereo", "analyzer", "oscilloscope", "sidechain", "stereoscope", "squash", "binaural", "geq", "arp", "glide", "curvegate", "guitardelay", "wowflutter", "limiter", "highpass", "noterandom", "scale", "pitch", "velocity", "pattern", "tempodelay", "vocoder", "voicechanger"]},
           "index": {"type": "integer"}, "params": {"type": "object", "description": "e.g. {\"sync\": \"1/8 D\", \"feedback\": 40}"},
           "bypass": {"type": "boolean"}},
          ["action"]),
