@@ -228,6 +228,15 @@ void InstrumentPanel::Attach(Rml::ElementDocument* doc)
         drumShown_.assign(size_t(DrumPadParams::kCount), std::string("\x01"));
     }
 
+    // Drum Sampler: Starting note, then the selected pad's rows
+    {
+        std::string dr;
+        const auto& dps = DrumSamplerParams::PadParams();
+        for (size_t i = 0; i < dps.size(); ++i) dr += paramRow(dps[i], "dsp", int(i));
+        if (Rml::Element* e = doc->GetElementById("dsamp-params")) e->SetInnerRML(dr);
+        dsampShown_.assign(dps.size(), std::string("\x01"));
+    }
+
     // Slicer rows
     {
         std::string sr;
@@ -466,6 +475,31 @@ void InstrumentPanel::refreshDrum(bool sliders)
     syncing_ = false;
 }
 
+// the window's row i -> the parameter: 0 Starting note, 1.. the selected pad's
+static int dsampIndex(int i) { return i == 0 ? DrumSamplerParams::kStart : DrumSamplerParams::Index(std::clamp(State().drumPad, 0, 15), i - 1); }
+
+void InstrumentPanel::refreshDSamp(bool sliders)
+{
+    Engine& eng = Audio();
+    const int ch = State().channel;
+    const int pad = std::clamp(State().drumPad, 0, DrumSamplerParams::kPads - 1);
+    if (pad != dsampShownPad_) { // another pad: every row from its values
+        dsampShownPad_ = pad;
+        dsampShown_.assign(DrumSamplerParams::PadParams().size(), std::string("\x01"));
+        sliders = true;
+    }
+    syncing_ = true;
+    const auto& ps = DrumSamplerParams::PadParams();
+    for (int i = 0; i < int(ps.size()); ++i) syncRow(ps[size_t(i)], "dsp", i, eng.dsamp[ch].Get(dsampIndex(i)), dsampShown_[size_t(i)], sliders);
+    syncing_ = false;
+    auto pads = eng.DrumPads(ch);
+    const auto& smp = pads ? pads->pad[pad] : nullptr;
+    char b[256];
+    std::snprintf(b, sizeof b, "%d  %s  %s", pad + 1, noteName(eng.dsamp[ch].StartKey() + pad).c_str(), smp ? smp->name.c_str() : "(empty)");
+    if (Rml::Element* e = doc_->GetElementById("dsamp-name"))
+        if (e->GetInnerRML() != esc(b)) e->SetInnerRML(esc(b));
+}
+
 void InstrumentPanel::refreshSlicer(bool sliders)
 {
     Engine& eng = Audio();
@@ -642,6 +676,9 @@ void InstrumentPanel::Update()
                     n->SetClass("auto", IsAutomated("drums:" + AutoChainToken(ch) + ":" + std::to_string(sel * DrumPadParams::kCount + i)));
         }
     }
+    const bool dsOn = eng.IsDrumSampler(ch);
+    if (dsOn) refreshDSamp(ch != dsampChannel_);
+    dsampChannel_ = dsOn ? ch : -1;
     if (drOn) refreshDrum(ch != drumChannel_);
     drumChannel_ = drOn ? ch : -1;
     const bool slOn = eng.IsSlicer(ch);
@@ -680,6 +717,7 @@ void InstrumentPanel::Update()
         show("inst-empty", eng.IsEmptyChannel(ch));
         show("inst-slicer", eng.IsSlicer(ch));
         show("inst-drum", eng.IsDrumSynth(ch));
+        show("inst-dsamp", eng.IsDrumSampler(ch));
         if (sample) {
             std::snprintf(b, sizeof b, "%s   %.2f s  %s  %d kHz", sample->name.c_str(), sample->Seconds(), sample->channels == 2 ? "stereo" : "mono",
                           (sample->rate + 500) / 1000);
@@ -922,6 +960,51 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
                 if (n) { st.notify("DUMPED " + std::to_string(n) + " SLICES"); st.openPianoRoll = true; }
                 return;
             }
+        }
+    }
+    if (eng.IsDrumSampler(ch)) { // Drum Sampler: Starting note and the selected pad's rows (the pads are the view)
+        DrumSamplerParams& dp = eng.dsamp[ch];
+        const int nRows = int(DrumSamplerParams::PadParams().size());
+        auto rowOf = [&](const char* attr) {
+            Rml::Element* x = t;
+            while (x && !x->HasAttribute(attr)) x = x->GetParentNode();
+            return x ? x->GetAttribute<int>(attr, -1) : -1;
+        };
+        if (e.GetId() == Rml::EventId::Change && t->HasAttribute("dsp")) {
+            if (syncing_) return;
+            const int i = t->GetAttribute<int>("dsp", -1);
+            if (i < 0 || i >= nRows) return;
+            const ParamInfo& p = DrumSamplerParams::PadParams()[size_t(i)];
+            const float raw = float(std::atof(e.GetParameter<Rml::String>("value", "0").c_str()));
+            dp.Set(dsampIndex(i), p.kind == ParamInfo::Kind::Choice ? raw : ParamFromNorm(p, raw));
+            st.touch();
+            refreshDSamp(false);
+            return;
+        }
+        if (e.GetId() == Rml::EventId::Dblclick) {
+            if (const int i = rowOf("dspdef"); i >= 0 && i < nRows) {
+                dp.Set(dsampIndex(i), DrumSamplerParams::PadParams()[size_t(i)].def);
+                st.touch();
+                refreshDSamp(true);
+                return;
+            }
+        }
+        if (e.GetId() == Rml::EventId::Mousescroll) {
+            if (const int i = rowOf("dsp"); i >= 0 && i < nRows) {
+                const ParamInfo& p = DrumSamplerParams::PadParams()[size_t(i)];
+                const float cur = dp.Get(dsampIndex(i));
+                const int dir = e.GetParameter<float>("wheel_delta_y", 0.f) < 0 ? 1 : -1;
+                dp.Set(dsampIndex(i), p.kind == ParamInfo::Kind::Choice ? cur + float(dir) : ParamFromNorm(p, ParamToNorm(p, cur) + dir * (e.GetParameter<int>("shift_key", 0) ? .002f : .01f)));
+                st.touch();
+                refreshDSamp(true);
+                e.StopPropagation();
+                return;
+            }
+        }
+        if (e.GetId() == Rml::EventId::Click) {
+            Rml::Element* a = t;
+            while (a && !a->HasAttribute("act")) a = a->GetParentNode();
+            if (a && a->GetAttribute<Rml::String>("act", "") == "dsamp:clear") { LoadDrumPad(ch, st.drumPad, ""); refreshDSamp(true); return; }
         }
     }
     if (eng.IsDrumSynth(ch)) { // Drum Synth: pads (mousedown plays), the selected pad's rows

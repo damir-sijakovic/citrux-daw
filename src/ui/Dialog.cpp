@@ -1,6 +1,8 @@
 #include "ui/Dialog.h"
 #include <RmlUi/Core/Element.h>
 #include <RmlUi/Core/ElementDocument.h>
+#include <algorithm>
+#include <cstdlib>
 
 namespace daw {
 
@@ -35,6 +37,7 @@ void DialogBox::Attach(Rml::ElementDocument* doc)
 void DialogBox::Ask(const std::string& title, const std::string& text, std::vector<DialogButton> buttons)
 {
     if (!modal_) return;
+    hasNumber_ = false;
     buttons_ = std::move(buttons);
     if (Rml::Element* e = doc_->GetElementById("mb-title")) e->SetInnerRML(esc(title));
     if (Rml::Element* e = doc_->GetElementById("mb-text")) e->SetInnerRML(esc(text));
@@ -51,9 +54,31 @@ void DialogBox::Ask(const std::string& title, const std::string& text, std::vect
     open_ = true;
 }
 
+void DialogBox::AskNumber(const std::string& title, const std::string& text, int value, int lo, int hi, std::function<void(int)> ok)
+{
+    Ask(title, text, {{"OK", [this, ok] { if (ok) ok(number_); }, DialogButton::Normal, true}, {"Cancel", nullptr, DialogButton::Cancel}});
+    if (!modal_) return;
+    hasNumber_ = true;
+    lo_ = lo;
+    hi_ = hi;
+    number_ = std::clamp(value, lo, hi);
+    if (Rml::Element* e = doc_->GetElementById("mb-text")) {
+        e->SetInnerRML(esc(text) + "<br/><input type=\"text\" id=\"mb-input\" class=\"mbinput\" maxlength=\"6\" value=\"" + std::to_string(number_) + "\"/>");
+        if (Rml::Element* in = doc_->GetElementById("mb-input")) in->Focus();
+    }
+}
+
 void DialogBox::run(int index)
 {
     if (!open_ || index < 0 || index >= int(buttons_.size())) return;
+    if (hasNumber_) // the typed number, before the box goes
+        if (Rml::Element* in = doc_->GetElementById("mb-input")) {
+            const std::string v = in->GetAttribute<Rml::String>("value", "");
+            char* endp = nullptr;
+            const long n = std::strtol(v.c_str(), &endp, 10);
+            if (endp != v.c_str()) number_ = std::clamp(int(n), lo_, hi_);
+            in->Blur();
+        }
     std::function<void()> action = buttons_[size_t(index)].action;
     open_ = false;
     modal_->SetClass("open", false);

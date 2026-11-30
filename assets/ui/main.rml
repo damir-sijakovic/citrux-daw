@@ -1,12 +1,12 @@
 <rml>
 <head>
-	<title>DS-DAW 2</title>
+	<title>Citrux DAW</title>
 	<link type="text/rcss" href="skale.rcss"/>
 </head>
 <body>
 
 <div id="topbar" class="metal">
-	<span class="logo" id="logo" act="menu" title="Menu">DS·DAW 2<span class="caret">▾</span></span>
+	<span class="logo" id="logo" act="menu" title="Menu">CX<span class="caret">▾</span></span>
 	<div class="tsep"/>
 	<div class="tbtn" id="btn-play" act="playstop" title="Play / stop (Space: play / pause)"><icon kind="play"/></div>
 	<div class="tbtn" id="btn-rec" act="rec" title="Record into the current pattern (Ctrl+R)"><icon kind="rec"/></div>
@@ -62,10 +62,23 @@
 	<div class="msep"/>
 	<div class="mitem" act="settings" title="Audio device, buffer, MIDI, interface scale, new song tempo, metronome">Settings...</div>
 	<div class="msep"/>
-	<div class="mitem" act="quit" title="Close DS-DAW 2 (asks to save an unsaved song)">Exit</div>
+	<div class="mitem" act="about" title="About Citrux DAW">About Citrux...</div>
+	<div class="msep"/>
+	<div class="mitem" act="quit" title="Close Citrux (asks to save an unsaved song)">Exit</div>
 </div>
 
 <div id="dragghost"></div>
+
+<div id="about" act="aboutclose">
+	<div class="aboutbox metal">
+		<img src="../../resources/images/lime.png" class="aboutimg"/>
+		<div class="abouttitle">Citrux DAW</div>
+		<div class="aboutline dim" id="about-version">version 0</div>
+		<div class="aboutline">Damir Sijakovic (c) 2026</div>
+		<div class="aboutline dim">damir.sijakovic@gmail.com</div>
+		<div class="btn mbtn default" act="aboutclose">Close</div>
+	</div>
+</div>
 
 <div id="modal">
 	<div class="mbox metal">
@@ -189,6 +202,7 @@
 				<div class="mitem" act="rackrep:chip">Chip (4-bit sound chips)</div>
 				<div class="mitem" act="rackrep:empty">Empty (no instrument)</div>
 				<div class="mitem" act="rackrep:drums">Drum Synth</div>
+				<div class="mitem" act="rackrep:dsamp">Drum Sampler (16 pads)</div>
 				<div class="mitem" act="rackrep:slicer">Slicer (beat slicer)</div>
 			</div>
 			<div class="wb">
@@ -207,6 +221,7 @@
 						<option value="chip">Chip (4-bit sound chips)</option>
 						<option value="empty">Empty (no instrument)</option>
 						<option value="drums">Drum Synth</option>
+						<option value="dsamp">Drum Sampler (16 pads)</option>
 						<option value="slicer">Slicer (beat slicer)</option>
 						<option value="fm">FM (Dexed)</option>
 					</select>
@@ -220,6 +235,7 @@
 			<div class="wt" act="move:keyboard"><div class="btn tri" act="kbmenu" title="Keyboard menu"><div/><div/><div/></div><span class="wtitle" id="kb-title">Keyboard</span><div class="btn" act="close:keyboard">×</div></div>
 			<div id="kbmenu" class="menu metal">
 				<div class="mitem" id="kb-hold" act="hold" title="Sustain pedal (CC64): notes keep sounding after the keys are released"><span class="chk"/>Hold (sustain pedal)</div>
+				<div class="mitem" act="kbdump" title="Every note you play is kept: the ones of the last minutes go into the piano roll's pattern, after its notes">Dump play history to piano roll...</div>
 				<div class="mhead">Recorder</div>
 				<div class="mitem" id="kb-opt-first" act="kbopt:first" title="Rec waits for the first note: the recording starts with it (off: at once)"><span class="chk"/>Start on the first note</div>
 				<div class="mitem" id="kb-opt-auto" act="kbopt:auto" title="When the recording is done it plays at once"><span class="chk"/>Play after recording</div>
@@ -388,6 +404,13 @@
 				<div id="inst-drum" class="instbody hexbody">
 					<div class="irow2"><span class="label">Pad</span><select id="drum-padsel" class="wttable"></select><div class="btn" dplay="1" title="Hear the pad (hold)">Play</div></div>
 					<div id="drum-params"></div>
+				</div>
+				<div id="inst-dsamp" class="instbody hexbody">
+					<drumpads id="dsamp-view"/>
+					<div class="irow2"><span class="label">Pad</span><div class="screen ival" id="dsamp-name">-</div>
+						<div class="btn" act="inst:choose" title="Choose a sample for the selected pad (or click / drag one from the browser's Samples tab onto a pad)">Choose...</div>
+						<div class="btn" act="dsamp:clear" title="Empty the selected pad">Clear</div></div>
+					<div id="dsamp-params"></div>
 				</div>
 				<div id="inst-empty" class="instbody hexbody">
 					<div class="clipsempty">An Empty channel: no instrument. Its effects, fader, pan, sends and mute still work: route Audio Clips into it (Audio clips window, Mixer) to give them effects and a fader together.</div>

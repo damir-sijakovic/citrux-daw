@@ -56,6 +56,7 @@ Engine::Engine()
         oldSynths_[c].SetParams(&old[c]);
         ngenSynths_[c].SetParams(&ngen[c]);
         chipSynths_[c].SetParams(&chip[c]);
+        dsampSynths_[c].SetParams(&dsamp[c]);
         tap_[c].assign(kBlock * 2, 0.f); // audio taps: allocated here, not on the audio thread
         in_[c].assign(kBlock * 2, 0.f);  // inputs from routed Audio Clips
         slicerSynths_[c].SetParams(&slicer[c]);
@@ -246,6 +247,8 @@ bool Engine::LoadSample(int ch, const std::string& path, std::string& error)
         ngenMode_[ch] = false;
         chipSynths_[ch].Kill();
         chipMode_[ch] = false;
+        dsampSynths_[ch].Kill();
+        dsampMode_[ch] = false;
         emptyMode_[ch] = false;
         if (drumSynths_[ch]) drumSynths_[ch]->Kill();
         drumMode_[ch] = false;
@@ -296,6 +299,8 @@ void Engine::SetEmptySampler(int ch)
         ngenMode_[ch] = false;
         chipSynths_[ch].Kill();
         chipMode_[ch] = false;
+        dsampSynths_[ch].Kill();
+        dsampMode_[ch] = false;
         emptyMode_[ch] = false;
         if (drumSynths_[ch]) drumSynths_[ch]->Kill();
         drumMode_[ch] = false;
@@ -339,6 +344,8 @@ void Engine::SetDexed(int ch)
     ngenMode_[ch] = false;
     chipSynths_[ch].Kill();
     chipMode_[ch] = false;
+    dsampSynths_[ch].Kill();
+    dsampMode_[ch] = false;
     emptyMode_[ch] = false;
     if (drumSynths_[ch]) drumSynths_[ch]->Kill();
     drumMode_[ch] = false;
@@ -380,6 +387,8 @@ void Engine::SetWavetableSynth(int ch)
     ngenMode_[ch] = false;
     chipSynths_[ch].Kill();
     chipMode_[ch] = false;
+    dsampSynths_[ch].Kill();
+    dsampMode_[ch] = false;
     emptyMode_[ch] = false;
     if (drumSynths_[ch]) drumSynths_[ch]->Kill();
     drumMode_[ch] = false;
@@ -430,6 +439,8 @@ void Engine::SetSlicer(int ch)
         ngenMode_[ch] = false;
         chipSynths_[ch].Kill();
         chipMode_[ch] = false;
+        dsampSynths_[ch].Kill();
+        dsampMode_[ch] = false;
         emptyMode_[ch] = false;
         if (drumSynths_[ch]) drumSynths_[ch]->Kill();
         drumMode_[ch] = false;
@@ -481,6 +492,8 @@ void Engine::SetMonoSynth(int ch)
         ngenMode_[ch] = false;
         chipSynths_[ch].Kill();
         chipMode_[ch] = false;
+        dsampSynths_[ch].Kill();
+        dsampMode_[ch] = false;
         emptyMode_[ch] = false;
         monoMode_[ch] = true;
         std::fill(std::begin(keys_[ch]), std::end(keys_[ch]), 0);
@@ -517,6 +530,8 @@ void Engine::SetStringSynth(int ch)
         ngenMode_[ch] = false;
         chipSynths_[ch].Kill();
         chipMode_[ch] = false;
+        dsampSynths_[ch].Kill();
+        dsampMode_[ch] = false;
         emptyMode_[ch] = false;
         stringMode_[ch] = true;
         std::fill(std::begin(keys_[ch]), std::end(keys_[ch]), 0);
@@ -552,6 +567,8 @@ void Engine::SetAcidSynth(int ch)
         ngenMode_[ch] = false;
         chipSynths_[ch].Kill();
         chipMode_[ch] = false;
+        dsampSynths_[ch].Kill();
+        dsampMode_[ch] = false;
         emptyMode_[ch] = false;
         acidSynths_[ch].Kill();
         acidMode_[ch] = true;
@@ -588,6 +605,8 @@ void Engine::SetOldtimer(int ch)
         ngenMode_[ch] = false;
         chipSynths_[ch].Kill();
         chipMode_[ch] = false;
+        dsampSynths_[ch].Kill();
+        dsampMode_[ch] = false;
         emptyMode_[ch] = false;
         oldSynths_[ch].Kill();
         oldMode_[ch] = true;
@@ -625,6 +644,8 @@ void Engine::SetNoiseGen(int ch)
         emptyMode_[ch] = false;
         chipSynths_[ch].Kill();
         chipMode_[ch] = false;
+        dsampSynths_[ch].Kill();
+        dsampMode_[ch] = false;
         ngenSynths_[ch].Kill();
         ngenMode_[ch] = true;
         std::fill(std::begin(keys_[ch]), std::end(keys_[ch]), 0);
@@ -663,9 +684,60 @@ void Engine::SetChip(int ch)
         ngenMode_[ch] = false;
         chipSynths_[ch].Kill();
         chipMode_[ch] = true;
+        dsampSynths_[ch].Kill();
+        dsampMode_[ch] = false;
         std::fill(std::begin(keys_[ch]), std::end(keys_[ch]), 0);
     }
     uiSample_[ch].reset();
+}
+
+void Engine::SetDrumSampler(int ch)
+{
+    if (!validCh(ch)) return;
+    {
+        std::lock_guard<std::mutex> lock(synthMutex_);
+        if (synth_[ch]) tsf_channel_sounds_off_all(synth_[ch], ch);
+        samplers_[ch].SetSample(nullptr);
+        samplerMode_[ch] = false;
+        hexSynths_[ch].Kill();
+        hexMode_[ch] = false;
+        wtSynths_[ch].Kill();
+        wtMode_[ch] = false;
+        if (dexedSynths_[ch]) dexedSynths_[ch]->Kill();
+        dexedMode_[ch] = false;
+        slicerSynths_[ch].Kill();
+        slicerMode_[ch] = false;
+        monoSynths_[ch].Kill();
+        monoMode_[ch] = false;
+        if (drumSynths_[ch]) drumSynths_[ch]->Kill();
+        drumMode_[ch] = false;
+        stringSynths_[ch].Kill();
+        stringMode_[ch] = false;
+        acidSynths_[ch].Kill();
+        acidMode_[ch] = false;
+        oldSynths_[ch].Kill();
+        oldMode_[ch] = false;
+        emptyMode_[ch] = false;
+        ngenSynths_[ch].Kill();
+        ngenMode_[ch] = false;
+        chipSynths_[ch].Kill();
+        chipMode_[ch] = false;
+        dsampSynths_[ch].Kill();
+        dsampMode_[ch] = true;
+        std::fill(std::begin(keys_[ch]), std::end(keys_[ch]), 0);
+    }
+    uiSample_[ch].reset();
+}
+
+void Engine::SetDrumPads(int ch, std::shared_ptr<const DrumPadSet> pads)
+{
+    if (!validCh(ch)) return;
+    std::shared_ptr<const DrumPadSet> old;
+    {
+        std::lock_guard<std::mutex> lock(synthMutex_);
+        old = dsampSynths_[ch].SetKit(pads);
+    }
+    uiPads_[ch] = std::move(pads); // the old pads (and maybe samples) are freed here, on the UI thread
 }
 
 void Engine::SetEmptyChannel(int ch)
@@ -698,6 +770,8 @@ void Engine::SetEmptyChannel(int ch)
         ngenMode_[ch] = false;
         chipSynths_[ch].Kill();
         chipMode_[ch] = false;
+        dsampSynths_[ch].Kill();
+        dsampMode_[ch] = false;
         emptyMode_[ch] = true;
         std::fill(std::begin(keys_[ch]), std::end(keys_[ch]), 0);
     }
@@ -739,6 +813,8 @@ void Engine::SetDrumSynth(int ch)
         ngenMode_[ch] = false;
         chipSynths_[ch].Kill();
         chipMode_[ch] = false;
+        dsampSynths_[ch].Kill();
+        dsampMode_[ch] = false;
         emptyMode_[ch] = false;
         drumSynths_[ch]->Kill();
         drumMode_[ch] = true;
@@ -769,6 +845,8 @@ void Engine::SetHexSynth(int ch)
         ngenMode_[ch] = false;
         chipSynths_[ch].Kill();
         chipMode_[ch] = false;
+        dsampSynths_[ch].Kill();
+        dsampMode_[ch] = false;
         emptyMode_[ch] = false;
         if (drumSynths_[ch]) drumSynths_[ch]->Kill();
         drumMode_[ch] = false;
@@ -919,6 +997,7 @@ std::string Engine::ChannelName(int ch) const
     if (IsAcid(ch)) return "Acid";
     if (IsOldtimer(ch)) return "Oldtimer";
     if (IsEmptyChannel(ch)) return "Empty";
+    if (IsDrumSampler(ch)) return "Drum Sampler";
     if (IsChip(ch)) {
         const auto& ps = ChipParams::Params();
         return std::string("Chip ") + ps[ChipParams::kChip].choices[size_t(std::clamp(int(chip[ch].Get(ChipParams::kChip)), 0, 3))] + " " +
@@ -962,6 +1041,7 @@ void Engine::instNoteOn(int ch, int key, int vel, int from, float glideMs)
     if (oldMode_[ch].load(std::memory_order_relaxed)) { oldSynths_[ch].NoteOn(key, vel / 127.f, from, glideMs / 1000.f); return; }
     if (ngenMode_[ch].load(std::memory_order_relaxed)) { ngenSynths_[ch].NoteOn(key, vel / 127.f); return; } // no glide
     if (chipMode_[ch].load(std::memory_order_relaxed)) { chipSynths_[ch].NoteOn(key, vel / 127.f); return; }
+    if (dsampMode_[ch].load(std::memory_order_relaxed)) { dsampSynths_[ch].NoteOn(key, vel / 127.f, sampleRate_); return; } // a pad is a key
     if (emptyMode_[ch].load(std::memory_order_relaxed)) return; // no instrument
     if (drumMode_[ch].load(std::memory_order_relaxed)) { if (drumSynths_[ch]) drumSynths_[ch]->NoteOn(key, vel / 127.f); return; } // no glide (a pad is a key)
     if (slicerMode_[ch].load(std::memory_order_relaxed)) { slicerSynths_[ch].NoteOn(key, vel / 127.f); return; } // no glide (a slice is a key)
@@ -999,6 +1079,7 @@ void Engine::instNoteOff(int ch, int key)
     if (oldMode_[ch].load(std::memory_order_relaxed)) { oldSynths_[ch].NoteOff(key); return; }
     if (ngenMode_[ch].load(std::memory_order_relaxed)) { ngenSynths_[ch].NoteOff(key); return; }
     if (chipMode_[ch].load(std::memory_order_relaxed)) { chipSynths_[ch].NoteOff(key); return; }
+    if (dsampMode_[ch].load(std::memory_order_relaxed)) return; // one-shot
     if (emptyMode_[ch].load(std::memory_order_relaxed)) return;
     if (drumMode_[ch].load(std::memory_order_relaxed)) { if (drumSynths_[ch]) drumSynths_[ch]->NoteOff(key); return; }
     if (slicerMode_[ch].load(std::memory_order_relaxed)) { slicerSynths_[ch].NoteOff(key); return; }
@@ -1015,10 +1096,25 @@ void Engine::instNoteOff(int ch, int key)
     tsf_channel_note_off(t, ch, key);
 }
 
+void Engine::applyBend(int ch)
+{
+    const float b = userBend_[ch] + fxBend_[ch]; // semitones
+    sfWheel(ch);
+    hexSynths_[ch].SetBend(b);
+    monoSynths_[ch].SetBend(b);
+    stringSynths_[ch].SetBend(b);
+    acidSynths_[ch].SetBend(b);
+    oldSynths_[ch].SetBend(userBend_[ch] / 2 + fxBend_[ch] / std::max(.5f, old[ch].Get(OldParams::kBendRange))); // its own bend range
+    ngenSynths_[ch].SetBend(b);
+    chipSynths_[ch].SetBend(b);
+    wtSynths_[ch].SetBend(b);
+    if (dexedSynths_[ch]) dexedSynths_[ch]->PitchBend(std::clamp(int(8192 + b / 2 * 8191), 0, 16383)); // Dexed: its bend range (+-2 here)
+}
+
 void Engine::sfWheel(int ch)
 {
     if (!synth_[ch]) return;
-    const float semis = std::clamp(userBend_[ch] + sfOff_[ch], -24.f, 24.f);
+    const float semis = std::clamp(userBend_[ch] + fxBend_[ch] + sfOff_[ch], -24.f, 24.f);
     tsf_channel_set_pitchwheel(synth_[ch], ch, std::clamp(int(8192 + semis / 24.f * 8191.f), 0, 16383));
 }
 
@@ -1057,6 +1153,7 @@ void Engine::runNoteFx(int frames, const FxContext& ctx)
             if (dexedSynths_[c]) dexedSynths_[c]->ReleaseAll();
             sfBase_[c] = sfLogical_[c] = -1;
             sfOff_[c] = sfTarget_[c] = 0;
+            if (fxBend_[c] != 0) { fxBend_[c] = 0; applyBend(c); }
             sfWheel(c);
         }
         bool active = false;
@@ -1070,13 +1167,26 @@ void Engine::runNoteFx(int frames, const FxContext& ctx)
             if (!fx->IsNoteFx() || fx->bypass.load(std::memory_order_relaxed)) continue;
             NoteBuf* out = bufs[k];
             out->clear();
-            fx->Notes(*in, *out, frames, ctx);
+            // a bend from an earlier effect goes past this one (which sees only notes)
+            int bendAt = -1;
+            for (int i = 0; i < in->size(); ++i)
+                if ((*in)[i].bend) bendAt = i;
+            if (bendAt >= 0) {
+                noteC_.clear();
+                for (int i = 0; i < in->size(); ++i)
+                    if (!(*in)[i].bend) noteC_.push((*in)[i]);
+                const NoteEv b = (*in)[bendAt];
+                fx->Notes(noteC_, *out, frames, ctx);
+                out->push(b);
+            } else fx->Notes(*in, *out, frames, ctx);
             in = out;
             k ^= 1;
         }
         for (int i = 0; i < in->size(); ++i) {
             const NoteEv& e = (*in)[i];
-            if (e.on) instNoteOn(c, e.key, e.vel, e.from, e.glideMs);
+            if (e.bend) {
+                if (e.semis != fxBend_[c]) { fxBend_[c] = std::clamp(e.semis, -48.f, 48.f); applyBend(c); }
+            } else if (e.on) instNoteOn(c, e.key, e.vel, e.from, e.glideMs);
             else instNoteOff(c, e.key);
         }
         noteIn_[c].clear();
@@ -1122,6 +1232,26 @@ std::vector<Engine::LoopNote> Engine::LooperNotes()
 {
     std::lock_guard<std::mutex> lock(synthMutex_);
     return std::vector<LoopNote>(loop_, loop_ + loopN_);
+}
+
+std::vector<Engine::HistNote> Engine::PlayHistory(double seconds)
+{
+    std::vector<HistNote> out;
+    std::lock_guard<std::mutex> lock(synthMutex_);
+    const double sr = std::max(1, sampleRate_);
+    const int64_t from = std::max<int64_t>(0, histN_ - kHistMax);
+    int64_t i = histN_;
+    while (i > from) { // back to the first one in the window
+        const HistEv& e = hist_[size_t((i - 1) & (kHistMax - 1))];
+        if (double(histClock_ - e.t) / sr > seconds) break;
+        --i;
+    }
+    out.reserve(size_t(histN_ - i));
+    for (; i < histN_; ++i) {
+        const HistEv& e = hist_[size_t(i & (kHistMax - 1))];
+        out.push_back({double(histClock_ - e.t) / sr, e.on, e.ch, e.key, e.vel});
+    }
+    return out;
 }
 
 // synthMutex_ held: the notes its playback holds, off
@@ -1545,7 +1675,7 @@ void Engine::Panic()
 void Engine::SetProgram(int ch, int bank, int program)
 {
     if (!validCh(ch)) return;
-    if (hexMode_[ch].load() || wtMode_[ch].load() || dexedMode_[ch].load() || monoMode_[ch].load() || slicerMode_[ch].load() || drumMode_[ch].load() || stringMode_[ch].load() || acidMode_[ch].load() || oldMode_[ch].load() || ngenMode_[ch].load() || emptyMode_[ch].load() || chipMode_[ch].load()) { // a SoundFont preset replaces the synth
+    if (hexMode_[ch].load() || wtMode_[ch].load() || dexedMode_[ch].load() || monoMode_[ch].load() || slicerMode_[ch].load() || drumMode_[ch].load() || stringMode_[ch].load() || acidMode_[ch].load() || oldMode_[ch].load() || ngenMode_[ch].load() || emptyMode_[ch].load() || chipMode_[ch].load() || dsampMode_[ch].load()) { // a SoundFont preset replaces the synth
         std::lock_guard<std::mutex> lock(synthMutex_);
         hexSynths_[ch].Kill();
         hexMode_[ch] = false;
@@ -1561,6 +1691,8 @@ void Engine::SetProgram(int ch, int bank, int program)
         ngenMode_[ch] = false;
         chipSynths_[ch].Kill();
         chipMode_[ch] = false;
+        dsampSynths_[ch].Kill();
+        dsampMode_[ch] = false;
         emptyMode_[ch] = false;
         if (drumSynths_[ch]) drumSynths_[ch]->Kill();
         drumMode_[ch] = false;
@@ -1583,12 +1715,14 @@ void Engine::apply(const Event& e)
     switch (e.type) {
     case Ev::NoteOn:
         loopCapture(true, ch, e.a, e.b); // the MIDI recorder hears the live notes
+        histAdd(true, ch, e.a, e.b);     // and the play history, always
         chNoteOn(ch, e.a, e.b);
         keys_[ch][e.a] = uint8_t(e.b);
         noteCount_[ch].fetch_add(1, std::memory_order_relaxed);
         break;
     case Ev::NoteOff:
         loopCapture(false, ch, e.a, 0);
+        histAdd(false, ch, e.a, 0);
         chNoteOff(ch, e.a);
         keys_[ch][e.a] = 0;
         break;
@@ -1600,6 +1734,7 @@ void Engine::apply(const Event& e)
             noteIn_[ch].clear();
             if (t) tsf_channel_sounds_off_all(t, ch);
             sfBase_[ch] = sfLogical_[ch] = -1;
+            if (fxBend_[ch] != 0) { fxBend_[ch] = 0; applyBend(ch); }
         }
         if (e.a == 120 && drumSynths_[ch]) drumSynths_[ch]->Kill();
         if (e.a == 120) stringSynths_[ch].Kill();
@@ -1610,7 +1745,7 @@ void Engine::apply(const Event& e)
         if (e.a == 123) oldSynths_[ch].ReleaseAll();
         if (e.a == 120) ngenSynths_[ch].Kill();
         if (e.a == 123) ngenSynths_[ch].ReleaseAll();
-        if (e.a == 120) chipSynths_[ch].Kill();
+        if (e.a == 120) { chipSynths_[ch].Kill(); dsampSynths_[ch].Kill(); }
         if (e.a == 123) chipSynths_[ch].ReleaseAll();
         if (e.a == 120) { samplers_[ch].Kill(); hexSynths_[ch].Kill(); monoSynths_[ch].Kill(); slicerSynths_[ch].Kill(); wtSynths_[ch].Kill(); if (dexedSynths_[ch]) dexedSynths_[ch]->Kill(); } // all sound off
         if (e.a == 123) { samplers_[ch].ReleaseAll(sampleRate_); hexSynths_[ch].ReleaseAll(); monoSynths_[ch].ReleaseAll(); slicerSynths_[ch].ReleaseAll(); wtSynths_[ch].ReleaseAll(); if (dexedSynths_[ch]) dexedSynths_[ch]->ReleaseAll(); } // all notes off
@@ -1620,16 +1755,7 @@ void Engine::apply(const Event& e)
         break;
     case Ev::Bend:
         userBend_[ch] = (e.a - 8192) / 8192.f * 2.f; // +-2 semitones within the +-24 wheel range
-        sfWheel(ch);
-        hexSynths_[ch].SetBend((e.a - 8192) / 8192.f * 2.f); // +-2 semitones
-        monoSynths_[ch].SetBend((e.a - 8192) / 8192.f * 2.f);
-        stringSynths_[ch].SetBend((e.a - 8192) / 8192.f * 2.f);
-        acidSynths_[ch].SetBend((e.a - 8192) / 8192.f * 2.f);
-        oldSynths_[ch].SetBend((e.a - 8192) / 8192.f); // -1..1: its own bend range
-        ngenSynths_[ch].SetBend((e.a - 8192) / 8192.f * 2.f);
-        chipSynths_[ch].SetBend((e.a - 8192) / 8192.f * 2.f);
-        wtSynths_[ch].SetBend((e.a - 8192) / 8192.f * 2.f);
-        if (dexedSynths_[ch]) dexedSynths_[ch]->PitchBend(e.a); // Dexed: its bend range
+        applyBend(ch);
         break;
     case Ev::Program:
         applyProgram(ch, e.a, e.b);
@@ -1646,6 +1772,7 @@ void Engine::apply(const Event& e)
             oldSynths_[c].Kill();
             ngenSynths_[c].Kill();
             chipSynths_[c].Kill();
+            dsampSynths_[c].Kill();
             if (drumSynths_[c]) drumSynths_[c]->Kill(); // (PANIC missed the Drum Synth before)
             slicerSynths_[c].Kill();
             wtSynths_[c].Kill();
@@ -1682,6 +1809,7 @@ void Engine::render(float* out, int frames)
     work_.clear();
     sequence(frames);
     looper(frames); // the Keyboard window's MIDI recorder
+    histClock_ += frames;
     if (seq_ && !seq_->lanes.empty() && playing_.load(std::memory_order_relaxed)) automate(position_.load(std::memory_order_relaxed));
     runNoteFx(frames, fxCtx); // notes of this block through the note effects, to the instruments
 
@@ -1740,13 +1868,15 @@ void Engine::render(float* out, int frames)
         OldSynth* olt = oldMode_[c].load(std::memory_order_relaxed) ? &oldSynths_[c] : nullptr;
         NoiseGenSynth* ngn = ngenMode_[c].load(std::memory_order_relaxed) ? &ngenSynths_[c] : nullptr;
         ChipSynth* chp = chipMode_[c].load(std::memory_order_relaxed) ? &chipSynths_[c] : nullptr;
-        const int nv = chp ? chp->Active() : ngn ? ngn->Active() : olt ? olt->Active() : acd ? acd->Active() : str ? str->Active() : dr ? dr->Active() : hexOn ? hx.Active() : monoOn ? mn.Active() : slicerOn ? slc.Active() : wtOn ? wts.Active() : dx ? dx->Active() : sp.Loaded() ? sp.Active() : t ? tsf_active_voice_count(t) : 0;
+        DrumSamplerSynth* dsm = dsampMode_[c].load(std::memory_order_relaxed) ? &dsampSynths_[c] : nullptr;
+        const int nv = dsm ? dsm->Active() : chp ? chp->Active() : ngn ? ngn->Active() : olt ? olt->Active() : acd ? acd->Active() : str ? str->Active() : dr ? dr->Active() : hexOn ? hx.Active() : monoOn ? mn.Active() : slicerOn ? slc.Active() : wtOn ? wts.Active() : dx ? dx->Active() : sp.Loaded() ? sp.Active() : t ? tsf_active_voice_count(t) : 0;
         const auto& chain = fx_[c];
         if (nv > 0 || !chain.empty() || hasIn_[c]) { // effects keep running for their tails (echo repeats)
             voices += nv;
-            if (nv == 0 || hasIn_[c] || sp.Loaded() || hexOn || monoOn || slicerOn || wtOn || dx || dr || str || acd || olt || ngn || chp) std::fill(chBuf_.begin(), chBuf_.begin() + size_t(frames) * 2, 0.f);
+            if (nv == 0 || hasIn_[c] || sp.Loaded() || hexOn || monoOn || slicerOn || wtOn || dx || dr || str || acd || olt || ngn || chp || dsm) std::fill(chBuf_.begin(), chBuf_.begin() + size_t(frames) * 2, 0.f);
             if (nv > 0) {
-                if (chp) chp->Render(chBuf_.data(), frames, sampleRate_);
+                if (dsm) dsm->Render(chBuf_.data(), frames, sampleRate_);
+                else if (chp) chp->Render(chBuf_.data(), frames, sampleRate_);
                 else if (ngn) ngn->Render(chBuf_.data(), frames, sampleRate_);
                 else if (olt) olt->Render(chBuf_.data(), frames, sampleRate_);
                 else if (acd) acd->Render(chBuf_.data(), frames, sampleRate_);

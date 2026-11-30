@@ -50,6 +50,15 @@ icon { display: block; width: 16dp; height: 16dp; }
 .mitem { height: 20dp; padding: 0 8dp; line-height: 20dp; font-size: 10dp; text-transform: uppercase; white-space: nowrap; }
 .msep { height: 1dp; margin: 3dp 4dp; background-color: #00000088; border-bottom: 1dp #ffffff22; }
 .mitem:hover { decorator: linear-gradient(180deg, #51697f, #3c5266); }
+/* About */
+#about { display: none; position: absolute; left: 0; top: 0; right: 0; bottom: 0; z-index: 29000; background-color: #00000099; }
+#about.open { display: flex; align-items: center; justify-content: center; }
+.aboutbox { width: 260dp; padding: 16dp; display: flex; flex-direction: column; align-items: center; gap: 10dp;
+	box-shadow: #000000aa 4dp 6dp 18dp 0dp; }
+.aboutimg { width: 160dp; height: 163dp; }
+.abouttitle { font-size: 18dp; text-transform: none; color: #e6f2c8; }
+.aboutline { font-size: 12dp; text-transform: none; color: #d0d8d4; margin-top: -4dp; }
+.aboutline.dim { font-family: "JetBrains Mono"; font-weight: normal; color: #9fb0a8; }
 /* message box */
 #modal { display: none; position: absolute; left: 0; top: 0; right: 0; bottom: 0; z-index: 30000;
 	background-color: #00000099; }
@@ -58,6 +67,8 @@ icon { display: block; width: 16dp; height: 16dp; }
 	box-shadow: #000000aa 4dp 6dp 18dp 0dp; }
 .mtitle { height: 20dp; line-height: 20dp; padding: 0 4dp; font-size: 11dp; text-transform: uppercase; }
 .mtext { padding: 12dp 10dp; min-height: 54dp; font-family: "JetBrains Mono"; font-weight: normal; font-size: 13dp; color: #d9d9d9; }
+input.mbinput { display: block; width: 90dp; height: 20dp; margin-top: 8dp; padding: 0 6dp; line-height: 20dp;
+	background-color: #0c1012; border-width: 1dp; border-color: #b7dea7; color: #b7dea7; font-size: 13dp; }
 .mbtns { display: flex; justify-content: flex-end; gap: 6dp; }
 .btn.mbtn { height: 24dp; line-height: 22dp; min-width: 84dp; padding: 0 12dp; font-size: 10dp; }
 .btn.mbtn.default { border-color: #b7dea7; }
@@ -352,6 +363,9 @@ fxanalyzer, fxscope, fxstereo { display: block; height: 210dp; margin-bottom: 6d
 automationview { display: block; flex: 1 1 0; drag: drag; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }
 fxcurvegate { display: block; height: 180dp; margin-bottom: 6dp; drag: drag; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }
 fxvelocity { display: block; height: 200dp; margin-bottom: 6dp; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }
+drumpads { display: block; height: 380dp; margin-bottom: 6dp; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }
+fxglitch { display: block; height: 170dp; margin-bottom: 6dp; drag: drag; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }
+fxtracker { display: block; height: 280dp; margin-bottom: 6dp; drag: drag; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; } /* 280: kViewH in TrackerView.cpp */
 fxpattern { display: block; height: 190dp; margin-bottom: 6dp; drag: drag; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }
 fxpitch { display: block; height: 80dp; margin-bottom: 6dp; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }
 fxscale { display: block; height: 240dp; margin-bottom: 6dp; drag: drag; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }

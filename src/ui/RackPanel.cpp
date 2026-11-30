@@ -110,6 +110,7 @@ void RackPanel::Update(double dt)
         else if (eng.IsOldtimer(c)) std::snprintf(b, sizeof b, "OLDTIMER");
         else if (eng.IsNoiseGen(c)) std::snprintf(b, sizeof b, "NOISE");
         else if (eng.IsChip(c)) std::snprintf(b, sizeof b, "CHIP");
+        else if (eng.IsDrumSampler(c)) std::snprintf(b, sizeof b, "DRUMSMP");
         else if (eng.IsEmptyChannel(c)) std::snprintf(b, sizeof b, "EMPTY");
         else if (eng.IsSlicer(c)) std::snprintf(b, sizeof b, "SLICER");
         else std::snprintf(b, sizeof b, "%03d:%03d", bank, prog);
@@ -167,10 +168,10 @@ void RackPanel::ProcessEvent(Rml::Event& e)
     if (e.GetId() == Rml::EventId::Change) {
         if (t->GetId() == "rack-add") {
             const std::string v = e.GetParameter<Rml::String>("value", "");
-            if (v == "sf" || v == "sample" || v == "hexwave" || v == "fm" || v == "wavetable" || v == "mono" || v == "slicer" || v == "clip" || v == "drums" || v == "string" || v == "acid" || v == "oldtimer" || v == "noise" || v == "empty" || v == "chip") {
+            if (v == "sf" || v == "sample" || v == "hexwave" || v == "fm" || v == "wavetable" || v == "mono" || v == "slicer" || v == "clip" || v == "drums" || v == "string" || v == "acid" || v == "oldtimer" || v == "noise" || v == "empty" || v == "chip" || v == "dsamp") {
                 AddInstrument(v == "sample" ? Instrument::Sample : v == "hexwave" ? Instrument::HexWave : v == "fm" ? Instrument::Dexed
                               : v == "wavetable" ? Instrument::Wavetable : v == "mono" ? Instrument::Mono
-                              : v == "slicer" ? Instrument::Slicer : v == "clip" ? Instrument::PlaylistSample : v == "drums" ? Instrument::Drums : v == "string" ? Instrument::String : v == "acid" ? Instrument::Acid : v == "oldtimer" ? Instrument::Oldtimer : v == "noise" ? Instrument::NoiseGen : v == "empty" ? Instrument::Empty : v == "chip" ? Instrument::Chip : Instrument::SoundFont);
+                              : v == "slicer" ? Instrument::Slicer : v == "clip" ? Instrument::PlaylistSample : v == "drums" ? Instrument::Drums : v == "string" ? Instrument::String : v == "acid" ? Instrument::Acid : v == "oldtimer" ? Instrument::Oldtimer : v == "noise" ? Instrument::NoiseGen : v == "empty" ? Instrument::Empty : v == "chip" ? Instrument::Chip : v == "dsamp" ? Instrument::DrumSampler : Instrument::SoundFont);
                 resetAdd_ = true; // back to the "Add instrument..." label next frame (not from inside its own change event)
             }
         }
@@ -210,7 +211,7 @@ void RackPanel::ProcessEvent(Rml::Event& e)
         const std::string v = act.substr(colon + 1);
         const Instrument kind = v == "sample" ? Instrument::Sample : v == "hexwave" ? Instrument::HexWave : v == "fm" ? Instrument::Dexed
                                 : v == "wavetable" ? Instrument::Wavetable : v == "mono" ? Instrument::Mono
-                                : v == "slicer" ? Instrument::Slicer : v == "clip" ? Instrument::PlaylistSample : v == "drums" ? Instrument::Drums : v == "string" ? Instrument::String : v == "acid" ? Instrument::Acid : v == "oldtimer" ? Instrument::Oldtimer : v == "noise" ? Instrument::NoiseGen : v == "empty" ? Instrument::Empty : v == "chip" ? Instrument::Chip : Instrument::SoundFont;
+                                : v == "slicer" ? Instrument::Slicer : v == "clip" ? Instrument::PlaylistSample : v == "drums" ? Instrument::Drums : v == "string" ? Instrument::String : v == "acid" ? Instrument::Acid : v == "oldtimer" ? Instrument::Oldtimer : v == "noise" ? Instrument::NoiseGen : v == "empty" ? Instrument::Empty : v == "chip" ? Instrument::Chip : v == "dsamp" ? Instrument::DrumSampler : Instrument::SoundFont;
         const std::string newName = a->GetInnerRML();
         char text[256];
         std::snprintf(text, sizeof text, "Do you want to replace the instrument of channel %02d (%s) with %s?\nIts patterns, mixer settings and effects stay.",

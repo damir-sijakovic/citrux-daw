@@ -55,6 +55,7 @@ struct AppState {
     int chooseWavetable = -1;    // request: file dialog for the selected wavetable channel's oscillator 0 / 1 table
     bool chooseSample = false;   // request: file dialog for the selected channel's sample (a Slicer's loop too)
     int slicerSel = 0;           // the Slicer's selected slice (Instrument window)
+    int drumPad = 0;             // the Drum Sampler's selected pad (0..15)
     int autoLane = 0;            // the automation lane shown in the Automation window (0 = none)
     bool openAutomation = false; // request: show the Automation window
     bool autoNested = false;     // automation lanes shown below the playlist's tracks (remembered)
@@ -94,6 +95,8 @@ bool AssignSample(int ch, const std::string& path); // a Slicer channel slices i
 // Slicer: load a loop (guesses its beats, slices it), slice again after a setting changed (keeps
 // the reversed slices), reverse one slice, write the slices into the channel's pattern.
 bool LoadSlicerSample(int ch, const std::string& path);
+// Drum Sampler: a sample onto one pad (0..15); an empty path clears the pad.
+bool LoadDrumPad(int ch, int pad, const std::string& path);
 void Reslice(int ch);
 void ToggleSliceReverse(int ch, int slice);
 int DumpSlices(int ch); // the notes written (0: nothing loaded)
@@ -110,7 +113,7 @@ std::vector<int> UsedChannels();
 std::vector<int> RackChannels(); // in use, without the Audio Clips (the Channel rack, mixer, pickers)
 std::vector<int> ClipChannels(); // the Audio Clips (the Audio Clips window)
 void UseChannel(int ch);         // show a slot in the rack (e.g. when something gives it an instrument)
-enum class Instrument { SoundFont, Sample, HexWave, Wavetable, Dexed, Mono, Slicer, PlaylistSample, Drums, String, Acid, Oldtimer, NoiseGen, Empty, Chip }; // Dexed = "FM (Dexed)"
+enum class Instrument { SoundFont, Sample, HexWave, Wavetable, Dexed, Mono, Slicer, PlaylistSample, Drums, String, Acid, Oldtimer, NoiseGen, Empty, Chip, DrumSampler }; // Dexed = "FM (Dexed)"
 int AddInstrument(Instrument kind); // lowest free slot: SoundFont piano, empty sampler or HexWave synth; -1 if full
 void ReplaceInstrument(int ch, Instrument kind); // a new instrument on the channel; its patterns, mixer and effects stay
 // Blocks (resources/presets/block): a pattern with its channel's instrument and effects (no
@@ -156,6 +159,10 @@ bool LoadSongFile(const std::string& path, std::string& error);
 void PublishSequence();
 // The playlist (everything in it, start to end, once; then up to 4 s of tails) into a 24-bit WAV.
 bool ExportWav(const std::string& path, std::string& error, double* seconds = nullptr);
+// The live notes of the last `minutes` (the engine's play history, all channels) into the current
+// pattern, after its notes (an empty pattern: from beat 0), timed at the tempo, the first note on
+// a beat; the pattern grows to whole bars. Returns the notes added; message: what to show.
+int DumpPlayHistory(double minutes, std::string& message);
 std::string ExportsDir(); // resources/exports
 
 } // namespace daw

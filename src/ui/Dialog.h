@@ -22,6 +22,8 @@ class DialogBox : public Rml::EventListener {
 public:
     void Attach(Rml::ElementDocument* doc);
     void Ask(const std::string& title, const std::string& text, std::vector<DialogButton> buttons);
+    // A number to type (OK / Cancel): ok gets it, clamped to lo..hi.
+    void AskNumber(const std::string& title, const std::string& text, int value, int lo, int hi, std::function<void(int)> ok);
     bool IsOpen() const { return open_; }
     bool OnKey(bool enter, bool escape); // returns true: the key belongs to the dialog
     void ProcessEvent(Rml::Event& event) override;
@@ -33,6 +35,8 @@ private:
     Rml::Element* modal_ = nullptr;
     std::vector<DialogButton> buttons_;
     bool open_ = false;
+    int number_ = 0, lo_ = 0, hi_ = 0;
+    bool hasNumber_ = false;
 };
 
 DialogBox& Dialog();

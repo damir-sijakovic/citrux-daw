@@ -98,9 +98,11 @@ private:
     std::string kbSig_;           // the Keyboard window's target dropdown (rebuilt when the channels change)
     bool recDrag_ = false;        // the recorder's file icon being dragged
     double uiTime_ = 0;           // seconds (the Rec button's blink)
+    int dumpMinutes_ = 5; // the play history dialog's last answer
     float recX_ = 0, recY_ = 0;   // the drag's last mouse position
     std::string recSig_;          // its buttons as shown
     void dropRecording();         // the recording onto the piano roll (where the mouse is)
+    void setAboutVersion();       // the About box: version 0.<build time>
     bool kbSync_ = false;
     int exportWait_ = 0;
     bool dialogOpen_ = false;

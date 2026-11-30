@@ -17,6 +17,7 @@
 #include "audio/OldtimerSynth.h"
 #include "audio/NoiseGen.h"
 #include "audio/ChipSynth.h"
+#include "audio/DrumSampler.h"
 #include "audio/Slicer.h"
 #include "audio/WtSynth.h"
 #include "audio/DexedSynth.h"
@@ -193,6 +194,12 @@ public:
     void SetChip(int ch);
     bool IsChip(int ch) const { return ch >= 0 && ch < kChannels && chipMode_[ch].load(std::memory_order_relaxed); }
     ChipParams chip[kChannels];
+    // Drum Sampler channel: 16 sample pads (settings in dsamp[ch], the samples via SetDrumPads)
+    void SetDrumSampler(int ch);
+    bool IsDrumSampler(int ch) const { return ch >= 0 && ch < kChannels && dsampMode_[ch].load(std::memory_order_relaxed); }
+    DrumSamplerParams dsamp[kChannels];
+    void SetDrumPads(int ch, std::shared_ptr<const DrumPadSet> pads); // UI thread; the audio side gets it under the lock
+    std::shared_ptr<const DrumPadSet> DrumPads(int ch) const { return ch >= 0 && ch < kChannels ? uiPads_[ch] : nullptr; }
     // an Empty channel: no instrument (its effects, fader and sends still run: e.g. for routed Audio Clips)
     void SetEmptyChannel(int ch);
     bool IsEmptyChannel(int ch) const { return ch >= 0 && ch < kChannels && emptyMode_[ch].load(std::memory_order_relaxed); }
@@ -208,7 +215,7 @@ public:
     SlicerParams slicer[kChannels];
     void SetSlices(int ch, std::shared_ptr<const SliceSet> set); // UI thread; the audio side gets it under the lock
     std::shared_ptr<const SliceSet> Slices(int ch) const { return ch >= 0 && ch < kChannels ? uiSlices_[ch] : nullptr; }
-    bool IsSynth(int ch) const { return IsHexSynth(ch) || IsWavetable(ch) || IsDexed(ch) || IsMono(ch) || IsSlicer(ch) || IsDrumSynth(ch) || IsString(ch) || IsAcid(ch) || IsOldtimer(ch) || IsNoiseGen(ch) || IsChip(ch); }
+    bool IsSynth(int ch) const { return IsHexSynth(ch) || IsWavetable(ch) || IsDexed(ch) || IsMono(ch) || IsSlicer(ch) || IsDrumSynth(ch) || IsString(ch) || IsAcid(ch) || IsOldtimer(ch) || IsNoiseGen(ch) || IsChip(ch) || IsDrumSampler(ch); }
     // Wavetable synth channel (settings in wt[ch]); the tables are loaded by the caller (WavetableGet).
     void SetWavetableSynth(int ch);
     void SetWavetable(int ch, int osc, std::shared_ptr<const Wavetable> t); // osc 0 = A, 1 = B
@@ -279,6 +286,10 @@ public:
     int LooperCount() const { return loopCount_.load(std::memory_order_relaxed); }
     double LooperLen() const { return loopLen_.load(std::memory_order_relaxed); }
     std::vector<LoopNote> LooperNotes(); // a copy (UI thread)
+    // Play history: every live note (keys, MIDI in) is kept, always, in a ring of the last
+    // kHistMax note-ons / offs. PlayHistory: those of the last `seconds`, times in seconds before now.
+    struct HistNote { double ago; bool on; uint8_t ch, key, vel; };
+    std::vector<HistNote> PlayHistory(double seconds); // UI thread
     void Locate(double beat);
     bool Playing() const { return playing_.load(); }
     double Position() const { return position_.load(std::memory_order_relaxed); }
@@ -358,6 +369,9 @@ private:
     NoiseGenSynth ngenSynths_[kChannels];
     std::atomic<bool> chipMode_[kChannels] = {};                // Chip channel
     ChipSynth chipSynths_[kChannels];
+    std::atomic<bool> dsampMode_[kChannels] = {};               // Drum Sampler channel
+    DrumSamplerSynth dsampSynths_[kChannels];
+    std::shared_ptr<const DrumPadSet> uiPads_[kChannels];       // UI side copy
     std::atomic<bool> emptyMode_[kChannels] = {};               // Empty channel (no instrument)                       // audio side (delay lines made on first use)
     std::atomic<bool> drumMode_[kChannels] = {};                // Drum Synth channel
     std::unique_ptr<DrumSynth> drumSynths_[kChannels];          // made on first use; audio side, guarded by synthMutex_
@@ -385,6 +399,15 @@ private:
     void loopCapture(bool on, int ch, int key, int vel); // a live note (apply)
     void loopRelease();                                  // its playback's sounding keys off
     static constexpr int kLoopMax = 4096;
+    struct HistEv { int64_t t; bool on; uint8_t ch, key, vel; };
+    static constexpr int kHistMax = 1 << 16; // ~32000 notes: hours of playing
+    std::vector<HistEv> hist_ = std::vector<HistEv>(kHistMax); // synthMutex_
+    int64_t histN_ = 0, histClock_ = 0;      // events written so far, samples rendered
+    void histAdd(bool on, int ch, int key, int vel)
+    {
+        hist_[size_t(histN_ & (kHistMax - 1))] = {histClock_, on, uint8_t(ch), uint8_t(key & 127), uint8_t(std::clamp(vel, 0, 127))};
+        ++histN_;
+    }
     LoopNote loop_[kLoopMax];
     int loopN_ = 0;
     std::atomic<int> loopCmd_{0}, loopState_{kLoopIdle}, loopCount_{0}, loopCh_{0};
@@ -399,7 +422,9 @@ private:
     int fxRev_ = 0;
     int nextSidechainId_ = 1;     // IDs are not reused while a song is open
     // note effects (audio thread)
-    NoteBuf noteIn_[kChannels], noteA_, noteB_;
+    NoteBuf noteIn_[kChannels], noteA_, noteB_, noteC_;
+    float fxBend_[kChannels] = {}; // the note effects' pitch bend (semitones)
+    void applyBend(int ch);        // the user's wheel + the note effects' bend, to the instruments
     int noteFxSig_[kChannels] = {}; // active note effects last block (a change resets them, notes off)
     bool noteFxOn_[kChannels] = {};
     // SoundFont glide: one tsf note bent by the pitch wheel (range +-24 semitones)

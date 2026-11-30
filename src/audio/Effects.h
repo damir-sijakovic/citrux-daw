@@ -48,11 +48,16 @@ struct FxContext {
 // A note travelling through a channel's note effects to its instrument. `from` >= 0 asks the
 // instrument to glide: an "on" whose `from` key is still sounding slides that voice to `key`
 // (legato, no new attack); otherwise a new voice starts at `from`'s pitch and slides.
+// bend: not a note but the pitch of the channel's sounding notes, `semis` from their keys (the
+// Tracker's slides, vibrato, arpeggio); note effects after the one that made it never see it, the
+// engine passes it on past them.
 struct NoteEv {
     bool on = true;
     int key = 60, vel = 100;
     int from = -1;
     float glideMs = 0;
+    bool bend = false;
+    float semis = 0;
 };
 
 // Fixed-size event list (the audio thread never allocates).
@@ -83,7 +88,7 @@ struct FxPreset {
 
 class Effect {
 public:
-    static constexpr int kMaxParams = 128; // Curve Gate: 32 points x 3 values
+    static constexpr int kMaxParams = 160; // Tracker: 64 rows x 2 values + its settings
     virtual ~Effect() = default;
 
     virtual const char* TypeId() const = 0; // stable id, used in the session file

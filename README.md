@@ -207,6 +207,15 @@ It is built with plain `make`, with no CMake.
   - **FX**: Mod (stereo chorus turning into a flanger: Depth, Color) and output Drive.
   - Presets in `presets/instrument/mono` (deep-sub, acid-line, reese, pluck-bass, funky-square,
     wobble, pwm-bass, slide-lead, distorted-bass, flanged-bass); ☰ menu: load / save / randomize / reset.
+* **Drum Sampler** (Add instrument… > Drum Sampler): 16 pads, a sample each (WAV / FLAC). The
+  selected pad's waveform on top, the pads 4 x 4 below: pad 1 (top left) plays on the **Starting
+  note** (C3 by default, C1..C7), the next pads on the semitones above it, left to right, row by
+  row. Click a pad to select and hear it (red frame: selected; a pad lights while it plays). Drag
+  a sample from the browser's Samples tab onto a pad (a click in the browser or Choose... loads
+  into the selected pad; Clear empties it). One-shot: a hit plays the whole sample, the same pad
+  again restarts it. Per pad: **Volume** (dB; the bottom is silent), **Pitch** (+-24 semitones),
+  **Pan**, **High pass**, **Low pass** (12 dB). Velocity scales the volume. Songs keep the samples'
+  paths. Remote: `drumsampler <ch> pad=N sample=path volume= pitch= pan= highpass= lowpass= startingnote=C3`.
 * **Drum Synth** (Add instrument… > Drum Synth): a drum machine of 48 synthesized pads, our own
   engine (no samples); the default kit plays every General MIDI drum sound (keys 35-81). Every hit is synthesized live, analog drum-machine style, so harder hits
   are louder, brighter and snappier (by the pad's Velocity) and each hit differs a little.
@@ -269,6 +278,23 @@ It is built with plain `make`, with no CMake.
     rest). Rate 1/8 .. 1/32 with triplets and Swing (song tempo), Gate, Slide time. The grid: drag
     a note up / down (or the wheel), click Octave / Time to cycle (right-click: back), click or
     drag across Accent / Slide; buttons 1-16 / 17-32, Clear, Random, shift < >. Presets: acid lines
+  - **Tracker**: one tracker column (1-64 rows) in the spirit of the Amiga trackers, MIDI only,
+    started like Pattern: a key plays it from row 00, another key restarts it, letting go stops it
+    (**Latch**: runs on), **Loop** (else once). **Mode** Transpose: the key moves it (C-4 plays as
+    written); Fixed: as written. Each row: **NOTE** (C-4, `===` note off, `---` the note goes on),
+    **VOL** (00-40 hex = velocity; empty: Velocity), **FX** (hex): `0xy` arpeggio (note, +x, +y a
+    tick each), `1xx` / `2xx` slide up / down (xx/16 semitone a tick), `3xx` slide to the row's
+    note (no new attack), `4xy` vibrato (speed x, depth y/8 st), `Bxx` jump to row, `Cxx`
+    velocity, `Dxx` restart at row, `Fxx` speed, `E1x` / `E2x` fine slides, `E6x` loop (E60 start),
+    `E9x` retrigger every x ticks, `ECx` note off after x ticks, `EDx` note delay. A tick is 1/24
+    beat at the song tempo; **SPEED** ticks a row (6 = four rows a beat). Pitch effects bend the
+    channel (note effects can now send pitch bend, +-24 semitones; Oldtimer and Dexed within their
+    bend range, samplers do not bend). The column sits in its own scrolling box in the Effects
+    window, the toolbar and titles stay on top; it follows the row playing. **EDIT** (or
+    double-click) types with the PC keys: piano keys write notes (the Keyboard's octave, PgUp /
+    PgDn), `` ` `` or 1 note off, hex digits in VOL / FX, Del clears, Ins / Backspace insert /
+    delete a row, arrows (Shift: 4 rows), Tab, Home / End, Esc ends editing; Space still plays.
+    Presets: chord arpeggios, slide bass, vibrato lead, stutter, pitch dive, swing, echo.
   - **Note Glide**: makes the channel monophonic and slides the pitch between notes; Time (ms) or
     Sync, Mode Legato (only overlapping notes) or Always. Releasing the newest key slides back to
     the one still held. HexWave and samples glide per voice (not FM); SoundFont channels glide with the
@@ -314,6 +340,21 @@ It is built with plain `make`, with no CMake.
   - **Echo**: time (ms) or tempo sync (1/16 … 1 bar), feedback, wet level, damp (high cut on the
     repeats), ping-pong. The dry signal always passes.
   - **Filter**: low-pass, high-pass, band-pass or notch; cutoff, resonance (state-variable filter).
+  - **Glitch**: step-sequenced glitches. A grid of 8 / 16 **Steps** (**Step** 1/8, 1/16, 1/32;
+    on the song position while it plays, on its own clock when stopped, so live playing glitches
+    too), a lane per effect, click or drag across to mark steps: **Repeat** (the step's first
+    slice over and over, **Repeat size** 1/16 .. 1/128: stutters, rolls), **Reverse** (the step
+    before, backwards), **Tape stop** (slows down to a stop over the marked steps in a row),
+    **Gate** (chopped, **Gate rate**), **Crush** (**Crush bits**, **Crush rate**), **Pitch**
+    (slices faster / slower, +-24 st; with Repeat: the repeats), **Filter** (resonant low pass,
+    **Filter cutoff**). Each lane has a **Chance** % (the step fires that often: never the same
+    twice). **Mix**; Clear, Random. The switches fade over a few ms (no clicks); the lanes that
+    fired light up. Presets: stutter fills, bar-end tape stop, glitch hop, IDM chaos, trance gate,
+    lo-fi breaks, reverse snare, pitch-up rolls, random sprinkle.
+  - **Low Pass**: a high cut. **Cutoff** 40 Hz - 20 kHz (it glides: automate it for sweeps),
+    **Slope** 6 / 12 / 24 / 36 / 48 dB per octave (Butterworth), **Resonance** (a peak at the
+    cutoff), **Apply to** both channels, the sides only (a darker, narrower top) or the middle only.
+    Presets: air cut, warm, dark, muffled (next room), underwater, lo-fi, resonant sweep.
   - **High Pass**: a low cut. **Cutoff** 10 Hz - 5 kHz (it glides: automate it for sweeps),
     **Slope** 6 / 12 / 24 / 36 / 48 dB/oct (Butterworth: -3 dB at the cutoff), **Resonance** (a peak
     at the cutoff), **Apply to** both channels, the sides only (the lows below the cutoff become mono:
@@ -527,7 +568,12 @@ It is built with plain `make`, with no CMake.
     notes in the pattern there (at the beat you drop it, on the grid; the pattern grows if needed).
     Its ☰ menu: **Start on the first note** (else at once), **Play after recording**, **Loop
     playback** (else once), **Overdub** (● while it plays adds to it), and Hold (sustain pedal).
-    The recording is not saved: drag it to a pattern to keep it. Settings > PC keys > Alternative plays the
+    The recording is not saved: drag it to a pattern to keep it.
+  - **Play history** (Keyboard window ☰ > **Dump play history to piano roll...**): every live note
+    (all channels) is kept all the time, no recording needed. The dialog asks how many minutes back
+    (1-120); those notes go into the current pattern after its notes (an empty pattern: from beat 0),
+    timed at the tempo, the first note on a bar. Silences longer than 2 bars are shortened to 1 bar
+    (by whole bars, the beats stay on the grid). Remote: `history_dump <minutes>`. Settings > PC keys > Alternative plays the
     keys as semitones in order, row by row: `Z X C V B N M , . /`, then `A S D F G H J K L ;`,
     `Q W E R T Y U I O P`, `1 2 3 4 5 6 7 8 9 0` (40 notes; keys by position: on QWERTZ it starts at `Y`).
     **Reverse** (next to it) plays either layout's notes in reverse order: the same range, the top

@@ -3379,10 +3379,13 @@ std::unique_ptr<Effect> MakeWowFlutter();
 std::unique_ptr<Effect> MakeCurveGate(); // CurveGate.cpp
 std::unique_ptr<Effect> MakeLimiter();   // Limiter.cpp
 std::unique_ptr<Effect> MakeHighPass();  // HighPass.cpp
+std::unique_ptr<Effect> MakeLowPass();   // LowPass.cpp
+std::unique_ptr<Effect> MakeGlitchFx();  // GlitchFx.cpp
 std::unique_ptr<Effect> MakeScaleFx();   // ScaleFx.cpp
 std::unique_ptr<Effect> MakePitchFx();   // PitchFx.cpp
 std::unique_ptr<Effect> MakeVelocityFx(); // VelocityFx.cpp
 std::unique_ptr<Effect> MakePatternFx();  // PatternFx.cpp
+std::unique_ptr<Effect> MakeTrackerFx();  // TrackerFx.cpp
 std::unique_ptr<Effect> MakeTempoDelay(); // TempoDelay.cpp
 std::unique_ptr<Effect> MakeVocoder();    // Vocoder.cpp
 std::unique_ptr<Effect> MakeVoiceChanger(); // VoiceChanger.cpp
@@ -3400,6 +3403,8 @@ const std::vector<EffectType>& EffectTypes()
         {"tempodelay", "Tempo Delay", "Stereo delay in note steps: offsets, filters and cuts in the loop, cross feed, ducker, gate, mixer", &MakeTempoDelay},
         {"filter", "Filter", "Low/high/band-pass and notch with resonance", &make<Filter>},
         {"highpass", "High Pass", "Low cut, 6-48 dB/oct, resonance; sides only = mono bass", &MakeHighPass},
+        {"lowpass", "Low Pass", "High cut, 6-48 dB/oct, resonance; sides or mid only", &MakeLowPass},
+        {"glitch", "Glitch", "Step-sequenced stutter, reverse, tape stop, gate, crush, pitch and filter, with chance per lane", &MakeGlitchFx},
         {"reverb", "Reverb", "Room reverb (Freeverb) with pre-delay", &make<Reverb>},
         {"compressor", "Compressor", "Peak compressor, soft knee, parallel mix", &make<Compressor>},
         {"distortion", "Distortion", "Soft/hard clip, fuzz, wavefold with tone", &make<Distortion>},
@@ -3415,6 +3420,7 @@ const std::vector<EffectType>& EffectTypes()
         {"arp", "Arpeggiator", "Note effect: plays held notes in a pattern, tempo-synced", &make<Arpeggiator>},
         {"glide", "Note Glide", "Note effect: mono, pitch slides between notes", &make<NoteGlide>},
         {"pattern", "Pattern", "Note effect: a 16 / 32-step bass line (note, octave, accent, slide, tie / rest) started by a key", &MakePatternFx},
+        {"tracker", "Tracker", "Note effect: one tracker column (note, volume, FX: arpeggio, slides, vibrato, retrigger, delay...) started by a key", &MakeTrackerFx},
         {"velocity", "Velocity", "Note effect: velocities onto a curve and range (drive, compand, random); clip, gate or fixed", &MakeVelocityFx},
         {"pitch", "Pitch", "Note effect: transpose by semitones or scale degrees; a range: block, fold or limit", &MakePitchFx},
         {"scale", "Scale", "Note effect: notes onto a scale (root, scale or a custom grid), transpose, fold, range", &MakeScaleFx},

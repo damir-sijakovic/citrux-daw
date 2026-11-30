@@ -82,6 +82,25 @@ bool LoadSlicerSample(int ch, const std::string& path)
     return true;
 }
 
+bool LoadDrumPad(int ch, int pad, const std::string& path)
+{
+    Engine& eng = Audio();
+    if (pad < 0 || pad >= DrumSamplerParams::kPads) return false;
+    std::shared_ptr<const SampleData> s;
+    if (!path.empty()) {
+        std::string err;
+        s = LoadWav(path, err);
+        if (!s) { State().notify(err); return false; }
+    }
+    if (!eng.IsDrumSampler(ch)) { eng.dsamp[ch].Reset(); eng.SetDrumSampler(ch); }
+    auto set = std::make_shared<DrumPadSet>();
+    if (auto old = eng.DrumPads(ch)) *set = *old;
+    set->pad[pad] = std::move(s);
+    eng.SetDrumPads(ch, std::move(set));
+    State().touch();
+    return true;
+}
+
 void Reslice(int ch)
 {
     Engine& eng = Audio();
@@ -209,6 +228,7 @@ bool AssignSample(int ch, const std::string& path)
 {
     Engine& eng = Audio();
     if (eng.IsSlicer(ch)) return LoadSlicerSample(ch, path);
+    if (eng.IsDrumSampler(ch)) return LoadDrumPad(ch, State().drumPad, path); // onto the selected pad
     if (IsClipChannel(ch)) { // an Audio Clip keeps its settings; the pattern follows the new file
         std::string err;
         if (!eng.LoadSample(ch, path, err)) { State().notify(err); return false; }
@@ -328,6 +348,12 @@ size_t StateHash()
             o << "chip";
             for (int k = 0; k < ChipParams::kCount; ++k) o << ',' << eng.chip[c].Get(k);
         }
+        if (eng.IsDrumSampler(c)) {
+            o << "dsamp";
+            for (int k = 0; k < DrumSamplerParams::kCount; ++k) o << ',' << eng.dsamp[c].Get(k);
+            if (auto ps = eng.DrumPads(c))
+                for (const auto& smp : ps->pad) o << '|' << (smp ? smp->path : std::string());
+        }
         if (eng.IsDexed(c)) {
             o << eng.dexed[c].name << '|';
             for (uint8_t b : eng.dexed[c].voice) o << int(b) << '.';
@@ -397,6 +423,7 @@ static void setInstrument(int ch, Instrument kind)
     eng.sampler[ch].Reset();
     eng.strip[ch].route = -1; // its own mixer strip (an Audio Clip sets its route below)
     if (kind != Instrument::Slicer) eng.SetSlices(ch, nullptr);     // a Slicer's loop goes
+    if (kind != Instrument::DrumSampler) eng.SetDrumPads(ch, nullptr); // a Drum Sampler's samples
     if (kind != Instrument::SoundFont) eng.ClearChannelSoundFont(ch); // and a SoundFont file
     if (kind == Instrument::Sample) { eng.ClearSample(ch); eng.SetEmptySampler(ch); }
     else if (kind == Instrument::PlaylistSample) { // an audio clip: gated (the clip's end stops it), short release
@@ -415,6 +442,7 @@ static void setInstrument(int ch, Instrument kind)
     else if (kind == Instrument::Oldtimer) { eng.old[ch].Reset(); eng.SetOldtimer(ch); }
     else if (kind == Instrument::NoiseGen) { eng.ngen[ch].Reset(); eng.SetNoiseGen(ch); }
     else if (kind == Instrument::Chip) { eng.chip[ch].Reset(); eng.SetChip(ch); }
+    else if (kind == Instrument::DrumSampler) { eng.dsamp[ch].Reset(); eng.SetDrumSampler(ch); eng.SetDrumPads(ch, nullptr); }
     else if (kind == Instrument::Empty) eng.SetEmptyChannel(ch); // no instrument (its SoundFont went above)
     else if (kind == Instrument::Drums) { eng.drum[ch].Reset(); eng.SetDrumSynth(ch); } // the default kit (GM keys)
     else if (kind == Instrument::Slicer) { eng.slicer[ch].Reset(); eng.SetSlicer(ch); eng.SetSlices(ch, nullptr); }
@@ -615,6 +643,72 @@ void PublishSequence()
     Audio().SetBpm(State().song.bpm);
 }
 
+int DumpPlayHistory(double minutes, std::string& message)
+{
+    AppState& st = State();
+    Pattern* p = st.pattern();
+    if (!p) { message = "NO PATTERN"; return 0; }
+    const std::vector<Engine::HistNote> ev = Audio().PlayHistory(minutes * 60);
+    const double bps = Audio().Bpm() / 60; // beats per second
+    // pair the note-ons with their note-offs (ago: seconds before now; held keys end now)
+    struct N { double start, len; int key, vel; };
+    std::vector<N> notes;
+    double startAt[32][128];
+    int velAt[32][128];
+    for (auto& row : startAt) std::fill(std::begin(row), std::end(row), -1.0);
+    for (const auto& e : ev) {
+        const int c = e.ch & 31, k = e.key & 127;
+        if (e.on) {
+            if (startAt[c][k] >= 0) notes.push_back({startAt[c][k], startAt[c][k] - e.ago, k, velAt[c][k]}); // retriggered
+            startAt[c][k] = e.ago;
+            velAt[c][k] = std::max(1, int(e.vel));
+        } else if (startAt[c][k] >= 0) {
+            notes.push_back({startAt[c][k], startAt[c][k] - e.ago, k, velAt[c][k]});
+            startAt[c][k] = -1;
+        }
+    }
+    for (int c = 0; c < 32; ++c)
+        for (int k = 0; k < 128; ++k)
+            if (startAt[c][k] >= 0) notes.push_back({startAt[c][k], startAt[c][k], k, velAt[c][k]});
+    if (notes.empty()) { message = "NO NOTES PLAYED IN THE LAST " + std::to_string(int(minutes)) + " MIN"; return 0; }
+    double first = 0;
+    for (const N& n : notes) first = std::max(first, n.start); // the oldest (most seconds ago)
+    double at = 0;
+    for (const Note& n : p->notes) at = std::max(at, n.start + n.length);
+    at = std::ceil(at / 4 - 1e-9) * 4; // after the pattern's notes, on a bar
+    // to beats from the first note, in time order; silences longer than 2 bars shortened by whole
+    // bars to 1 bar (the beats stay on the grid), so pauses do not fill the pattern
+    for (N& n : notes) { n.start = (first - n.start) * bps; n.len = std::max(1.0 / 64, n.len * bps); }
+    std::sort(notes.begin(), notes.end(), [](const N& a, const N& b) { return a.start < b.start; });
+    double reach = 0, shift = 0;
+    for (N& n : notes) {
+        const double gap = n.start - shift - reach;
+        if (gap > 8) shift += std::floor((gap - 4) / 4) * 4;
+        n.start -= shift;
+        reach = std::max(reach, n.start + n.len);
+    }
+    int added = 0, cut = 0;
+    double end = 0;
+    for (const N& n : notes) {
+        if (at + n.start >= 1024) { ++cut; continue; } // the longest pattern
+        Note note;
+        note.id = st.song.newId();
+        note.key = n.key;
+        note.start = at + n.start;
+        note.length = std::min(n.len, 1024 - note.start);
+        note.velocity = n.vel;
+        p->notes.push_back(note);
+        end = std::max(end, note.start + note.length);
+        ++added;
+    }
+    std::sort(p->notes.begin(), p->notes.end(), [](const Note& a, const Note& b) { return a.start < b.start; });
+    if (end > p->length) p->length = std::min(1024.0, std::ceil(end / 4) * 4);
+    st.touch();
+    message = std::to_string(added) + " NOTES INTO " + p->name;
+    if (cut) message += " (" + std::to_string(cut) + " PAST THE PATTERN LIMIT LEFT OUT)";
+    return added;
+}
+
 bool ExportWav(const std::string& path, std::string& error, double* seconds)
 {
     // the whole playlist, from the start to the end of the last clip, once (whatever PAT / SONG and
@@ -790,6 +884,25 @@ void applyInstrument(const Values& v, int c, const std::string& n)
         eng.ClearChannelSoundFont(c);
         eng.SetEmptyChannel(c);
         return;
+    }
+    if (auto dv = v.find("dsamp" + n); dv != v.end()) { // dsampN=parameters, dsamppadsN=the pads' samples (| between)
+        eng.dsamp[c].Reset();
+        std::stringstream ps(dv->second);
+        int k = 0;
+        for (std::string pv; std::getline(ps, pv, ',') && k < DrumSamplerParams::kCount; ++k) eng.dsamp[c].Set(k, float(std::atof(pv.c_str())));
+        eng.SetDrumSampler(c);
+        auto set = std::make_shared<DrumPadSet>();
+        if (auto pv = v.find("dsamppads" + n); pv != v.end()) {
+            std::stringstream pp(pv->second);
+            int pad = 0;
+            for (std::string path; std::getline(pp, path, '|') && pad < DrumSamplerParams::kPads; ++pad) {
+                if (path.empty()) continue;
+                std::string err;
+                set->pad[pad] = LoadWav(loadPath(path), err);
+                if (!set->pad[pad]) State().notify(err);
+            }
+        }
+        eng.SetDrumPads(c, std::move(set));
     }
     if (auto cv = v.find("chip" + n); cv != v.end()) { // chipN=parameters (after the program line)
         eng.chip[c].Reset();
@@ -1015,6 +1128,14 @@ void writeInstrument(std::ostream& out, int c, const std::string& n, bool withSo
     if (eng.IsOldtimer(c)) { // oldtimerN=all synth parameters
         out << "oldtimer" << n << "=";
         for (int k = 0; k < OldParams::kCount; ++k) out << (k ? "," : "") << eng.old[c].Get(k);
+        out << "\n";
+    }
+    if (eng.IsDrumSampler(c)) { // dsampN=all parameters, dsamppadsN=the pads' samples
+        out << "dsamp" << n << "=";
+        for (int k = 0; k < DrumSamplerParams::kCount; ++k) out << (k ? "," : "") << eng.dsamp[c].Get(k);
+        out << "\ndsamppads" << n << "=";
+        auto ps = eng.DrumPads(c);
+        for (int p = 0; p < DrumSamplerParams::kPads; ++p) out << (p ? "|" : "") << (ps && ps->pad[p] ? storePath(ps->pad[p]->path) : std::string());
         out << "\n";
     }
     if (eng.IsChip(c)) { // chipN=all parameters

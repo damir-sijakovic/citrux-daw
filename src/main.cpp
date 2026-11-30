@@ -39,6 +39,9 @@
 #include "ui/PitchView.h"
 #include "ui/VelocityView.h"
 #include "ui/PatternView.h"
+#include "ui/TrackerView.h"
+#include "ui/DrumPadsView.h"
+#include "ui/GlitchView.h"
 #include "ui/AutomationView.h"
 #include "ui/AutomationPanel.h"
 #include "ui/IconView.h"
@@ -50,6 +53,7 @@
 #include "ui/Theme.h"
 #include "ui/WindowManager.h"
 #include <GLFW/glfw3.h>
+#include "stb_image.h" // the implementation is in nanovg
 #include <RmlUi/Core.h>
 #include <RmlUi/Debugger.h>
 #include <cstdio>
@@ -86,9 +90,26 @@ std::string findRoot()
     return DSDAW_ROOT_DIR;
 }
 
-// GL3 renderer that leaves textures owned by nanovg views alone.
+// GL3 renderer that leaves textures owned by nanovg views alone, and loads PNG / JPG images too
+// (stb_image, compiled into nanovg; the backend itself reads TGA only).
 class UiRenderer : public RenderInterface_GL3 {
 public:
+    Rml::TextureHandle LoadTexture(Rml::Vector2i& dims, const Rml::String& source) override
+    {
+        const std::string ext = std::filesystem::path(source).extension().string();
+        if (ext != ".png" && ext != ".jpg" && ext != ".jpeg") return RenderInterface_GL3::LoadTexture(dims, source);
+        int w = 0, h = 0, n = 0;
+        unsigned char* px = stbi_load(source.c_str(), &w, &h, &n, 4);
+        if (!px) return 0;
+        for (int i = 0; i < w * h; ++i) { // RmlUi wants premultiplied alpha
+            unsigned char* p = px + 4 * i;
+            for (int c = 0; c < 3; ++c) p[c] = (unsigned char)((p[c] * p[3] + 127) / 255);
+        }
+        dims = {w, h};
+        const Rml::TextureHandle t = GenerateTexture({px, size_t(w) * size_t(h) * 4}, dims);
+        stbi_image_free(px);
+        return t;
+    }
     void ReleaseTexture(Rml::TextureHandle handle) override
     {
         if (daw::NvgView::IsViewTexture(handle)) return;
@@ -217,9 +238,14 @@ void setupCallbacks(GLFWwindow* w)
         app.glfwMods = mods;
         if (key == GLFW_KEY_F11 && action == GLFW_PRESS) { toggleFullscreen(win); return; }
         if (daw::Dialog().IsOpen()) { // a message box takes the keyboard: Enter / Esc, nothing plays
-            if (action == GLFW_PRESS)
-                daw::Dialog().OnKey(key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER, key == GLFW_KEY_ESCAPE);
+            const bool enter = key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER, esc = key == GLFW_KEY_ESCAPE;
+            if (action == GLFW_PRESS && (enter || esc)) daw::Dialog().OnKey(enter, esc);
+            else if (textFocused()) RmlGLFW::ProcessKeyCallback(app.context, key, action, mods); // its number field
             return;
+        }
+        if (daw::TrackerView::Editing() && (action == GLFW_PRESS || action == GLFW_REPEAT) && !textFocused()) { // a tracker takes the keys
+            const int off = mods & (GLFW_MOD_CONTROL | GLFW_MOD_ALT | GLFW_MOD_SUPER) ? -1 : noteForKey(key);
+            if (daw::TrackerView::EditKey(RmlGLFW::ConvertKey(key), RmlGLFW::ConvertKeyModifiers(mods), off)) return;
         }
         if (handleNoteKey(key, action, mods)) return;
         if (action == GLFW_PRESS || action == GLFW_REPEAT) {
@@ -325,7 +351,7 @@ int main(int argc, char** argv)
     glfwWindowHint(GLFW_STENCIL_BITS, 8);
     if (!screenshot.empty()) glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
 
-    app.window = glfwCreateWindow(winW, winH, "DS-DAW 2", nullptr, nullptr);
+    app.window = glfwCreateWindow(winW, winH, "Citrux DAW", nullptr, nullptr);
     if (!app.window) { glfwTerminate(); return 1; }
     glfwMakeContextCurrent(app.window);
     glfwSwapInterval(1);
@@ -374,6 +400,9 @@ int main(int argc, char** argv)
     Rml::ElementInstancerGeneric<daw::PitchView> pitchInstancer;
     Rml::ElementInstancerGeneric<daw::VelocityView> velocityInstancer;
     Rml::ElementInstancerGeneric<daw::PatternView> patternInstancer;
+    Rml::ElementInstancerGeneric<daw::TrackerView> trackerInstancer;
+    Rml::ElementInstancerGeneric<daw::DrumPadsView> drumPadsInstancer;
+    Rml::ElementInstancerGeneric<daw::GlitchView> glitchInstancer;
     Rml::ElementInstancerGeneric<daw::AutomationView> automationInstancer;
     Rml::ElementInstancerGeneric<daw::SpectralView> spectralInstancer;
     Rml::ElementInstancerGeneric<daw::HexWaveView> hexWaveInstancer;
@@ -398,6 +427,9 @@ int main(int argc, char** argv)
     Rml::Factory::RegisterElementInstancer("fxpitch", &pitchInstancer);
     Rml::Factory::RegisterElementInstancer("fxvelocity", &velocityInstancer);
     Rml::Factory::RegisterElementInstancer("fxpattern", &patternInstancer);
+    Rml::Factory::RegisterElementInstancer("fxtracker", &trackerInstancer);
+    Rml::Factory::RegisterElementInstancer("drumpads", &drumPadsInstancer);
+    Rml::Factory::RegisterElementInstancer("fxglitch", &glitchInstancer);
     Rml::Factory::RegisterElementInstancer("automationview", &automationInstancer);
     Rml::Factory::RegisterElementInstancer("fxspectral", &spectralInstancer);
     Rml::Factory::RegisterElementInstancer("hexwaveview", &hexWaveInstancer);
@@ -467,7 +499,7 @@ int main(int argc, char** argv)
         if (st.songFile != shownSongFile) {
             shownSongFile = st.songFile;
             const std::string name = st.songFile.empty() ? "untitled" : std::filesystem::path(st.songFile).stem().string();
-            glfwSetWindowTitle(app.window, ("DS-DAW 2 - " + name).c_str());
+            glfwSetWindowTitle(app.window, ("Citrux DAW - " + name).c_str());
         }
         app.wm.Update(dt);
         app.rack.Update(dt);

@@ -1,4 +1,5 @@
 #include "ui/WindowManager.h"
+#include <sys/stat.h>
 #include "ui/Dialog.h"
 #include "AppState.h"
 #include <fstream>
@@ -375,6 +376,17 @@ void WindowManager::SaveSongDialog()
     fileDialog("save", "--save --confirm-overwrite --title='Save song as' --file-filter='DS-DAW song (*.dsong) | *.dsong' --filename=" + shq(start));
 }
 
+// The About box's version: 0.<the build's time> (the program file's modification time, unix seconds)
+void WindowManager::setAboutVersion()
+{
+    Rml::Element* e = doc_->GetElementById("about-version");
+    if (!e) return;
+    struct stat sb {};
+    long long t = 0;
+    if (::stat("/proc/self/exe", &sb) == 0) t = (long long)sb.st_mtime;
+    e->SetInnerRML("version 0." + std::to_string(t));
+}
+
 void WindowManager::ExportWavDialog()
 {
     const std::string name = State().songFile.empty() ? "untitled" : std::filesystem::path(State().songFile).stem().string();
@@ -550,6 +562,7 @@ void WindowManager::Update(double dt)
     }
     if (st.openPianoRoll) { st.openPianoRoll = false; ShowWindow("pianoroll", true); }
     if (st.openInstrument) { st.openInstrument = false; ShowWindow("instrument", true); }
+    if (st.showWindow == "about") { if (Rml::Element* a = doc_->GetElementById("about")) a->SetClass("open", true); setAboutVersion(); st.showWindow.clear(); } // the About box
     if (!st.showWindow.empty()) { ShowWindow(st.showWindow, true); st.showWindow.clear(); }
     if (!st.hideWindow.empty()) { ShowWindow(st.hideWindow, false); st.hideWindow.clear(); }
     if (st.openEffects) { st.openEffects = false; ShowWindow("effects", true); }
@@ -829,6 +842,11 @@ void WindowManager::ProcessEvent(Rml::Event& e)
         else if (verb == "songsave") SaveSong();
         else if (verb == "songsaveas") SaveSongDialog();
         else if (verb == "exportwav") ExportWavDialog();
+        else if (verb == "about" || verb == "aboutclose") { // the About box: the menu opens it, a click closes it
+            ShowMenu(false);
+            if (Rml::Element* a = doc_->GetElementById("about")) a->SetClass("open", verb == "about");
+            if (verb == "about") setAboutVersion();
+        }
         if (verb == "menu") {
             Rml::Element* m = doc_->GetElementById("appmenu");
             ShowMenu(!(m && m->IsClassSet("open")));
@@ -871,6 +889,19 @@ void WindowManager::ProcessEvent(Rml::Event& e)
         else if (verb == "kbplay") Audio().LooperCommand(Engine::kLoopPlayStop);
         else if (verb == "kbclear") { Audio().LooperCommand(Engine::kLoopClear); st.notify("RECORDING CLEARED"); }
         else if (verb == "kblen") { st.recLen = std::clamp(st.recLen + (arg == "+" ? 1 : -1), 1, 256); SaveSession(); }
+        else if (verb == "kbdump") {
+            const std::string pat = st.pattern() ? st.pattern()->name : "";
+            if (pat.empty()) st.notify("NO PATTERN");
+            else
+                Dialog().AskNumber("Dump play history", "The notes you played in the last ... minutes into the pattern " + pat + " (after its notes):", dumpMinutes_, 1, 120,
+                                   [this](int m) {
+                                       dumpMinutes_ = m;
+                                       std::string msg;
+                                       DumpPlayHistory(m, msg);
+                                       State().notify(msg);
+                                       ShowWindow("pianoroll", true);
+                                   });
+        }
         else if (verb == "kbopt") { // the recorder's options (the ☰ menu's checkboxes)
             bool& o = arg == "first" ? st.recFirst : arg == "auto" ? st.recAuto : arg == "loop" ? st.recLoop : st.recOverdub;
             o = !o;

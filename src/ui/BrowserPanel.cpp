@@ -1,5 +1,6 @@
 #include "ui/BrowserPanel.h"
 #include "AppState.h"
+#include "ui/DrumPadsView.h"
 #include "Presets.h"
 #include "audio/Engine.h"
 #include <RmlUi/Core/Context.h>
@@ -365,6 +366,8 @@ void BrowserPanel::drop(Rml::Element* target)
             if (x->IsClassSet("crow")) ch = std::atoi(x->GetId().c_str() + 4); // "crow<n>"
         if (ch < 0 || ch >= kChannels) { st.notify("DROP SAMPLES ON A CHANNEL, THE INSTRUMENT WINDOW OR THE PLAYLIST"); return; }
         UseChannel(ch);
+        if (win == "win-instrument" && Audio().IsDrumSampler(ch)) // a Drum Sampler: onto the pad under the mouse
+            if (const int pad = DrumPadsView::PadAtWindow(target, st.dropX, st.dropY); pad >= 0) st.drumPad = pad;
         if (AssignSample(ch, dragPath_)) {
             st.selectChannel(ch);
             st.touch();
