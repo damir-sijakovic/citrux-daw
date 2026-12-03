@@ -8,6 +8,7 @@
 #include <RmlUi/Core/ElementDocument.h>
 #include <RmlUi/Core/Elements/ElementFormControlSelect.h>
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <iterator>
 #include <cstdio>
@@ -74,9 +75,45 @@ void ClipsPanel::Attach(Rml::ElementDocument* doc)
             w->AddEventListener(id, this);
 }
 
+void ClipsPanel::stopPlay()
+{
+    if (playCh_ >= 0) {
+        Audio().NoteOff(playCh_, playKey_);
+        if (savedStart_ >= 0 && IsClipChannel(playCh_)) { // a selection was played: the clip's own trim back
+            SamplerParams& p = Audio().sampler[playCh_];
+            p.start = savedStart_;
+            p.end = savedEnd_;
+        }
+    }
+    savedStart_ = savedEnd_ = -1;
+    playCh_ = -1;
+}
+
 void ClipsPanel::Update()
 {
     if (!doc_) return;
+    { // the play button: back to play when the clip has ended (or went)
+        static int shownPlay = -1;
+        const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        if (playCh_ >= 0 && (now >= playEnd_ || !IsClipChannel(playCh_))) stopPlay();
+        float pos = -1; // the waveform's progress line: from Start (Rev: from End) at the file's own speed
+        if (playCh_ >= 0 && playCh_ == State().clipSel)
+            if (auto smp = Audio().ChannelSample(playCh_); smp && smp->Seconds() > 0) {
+                const SamplerParams& p = Audio().sampler[playCh_];
+                const float moved = float((now - playStart_) / smp->Seconds());
+                pos = p.reverse.load() ? p.end.load() - moved : p.start.load() + moved;
+                if (pos < p.start.load() || pos > p.end.load()) pos = -1; // (its release, past the end)
+            }
+        State().clipPlayPos = pos;
+        if (int(playCh_ >= 0) != shownPlay) {
+            shownPlay = playCh_ >= 0;
+            if (Rml::Element* i = doc_->GetElementById("clip-playicon")) {
+                i->SetAttribute("kind", playCh_ >= 0 ? "stop" : "play");
+                static_cast<NvgView*>(i)->MarkDirty();
+            }
+            if (Rml::Element* b = doc_->GetElementById("clip-play")) b->SetClass("on", playCh_ >= 0);
+        }
+    }
     // Rec: the take grows; the button blinks, the time counts
     const bool recording_ = ClipRecording();
     if (recording_) {
@@ -98,7 +135,7 @@ void ClipsPanel::Update()
     }
     Engine& eng = Audio();
     AppState& stw = State();
-    if (stw.clipSel >= 0 && !IsClipChannel(stw.clipSel)) stw.clipSel = -1; // removed
+    if (stw.clipSel >= 0 && !IsClipChannel(stw.clipSel)) { stw.clipSel = -1; stw.clipRangeA = stw.clipRangeB = -1; } // removed
     if (stw.clipSel < 0 && !ClipChannels().empty()) stw.clipSel = ClipChannels().front();
     { // the editor: the selected clip's values
         std::string name = "-";
@@ -107,7 +144,9 @@ void ClipsPanel::Update()
             const SamplerParams& p = eng.sampler[stw.clipSel];
             name = eng.ChannelName(stw.clipSel);
             if (auto smp = eng.ChannelSample(stw.clipSel)) name = smp->name;
-            std::snprintf(b, sizeof b, "%d|%s|%s|%.1f|%.1f|%d", stw.clipSel, msText(p.attack).c_str(), msText(p.fadeOut).c_str(), p.start * 100, p.end * 100, int(p.reverse.load()));
+            const bool sel = savedStart_ >= 0 && playCh_ == stw.clipSel; // (a selection playing: its own trim shown)
+            std::snprintf(b, sizeof b, "%d|%s|%s|%.1f|%.1f|%d", stw.clipSel, msText(p.attack).c_str(), msText(p.fadeOut).c_str(),
+                          (sel ? savedStart_ : p.start.load()) * 100, (sel ? savedEnd_ : p.end.load()) * 100, int(p.reverse.load()));
         }
         if (b != editSig_) {
             editSig_ = b;
@@ -118,9 +157,10 @@ void ClipsPanel::Update()
             set("clip-editname", has ? std::string(kNoTrMark) + esc(name) : "-");
             set("clip-fadein", has ? msText(p.attack) : "-");
             set("clip-fadeout", has ? msText(p.fadeOut) : "-");
-            std::snprintf(v, sizeof v, "%.1f%%", p.start * 100);
+            const bool sel = savedStart_ >= 0 && playCh_ == stw.clipSel;
+            std::snprintf(v, sizeof v, "%.1f%%", (sel ? savedStart_ : p.start.load()) * 100);
             set("clip-start", has ? v : "-");
-            std::snprintf(v, sizeof v, "%.1f%%", p.end * 100);
+            std::snprintf(v, sizeof v, "%.1f%%", (sel ? savedEnd_ : p.end.load()) * 100);
             set("clip-end", has ? v : "-");
             if (Rml::Element* r = doc_->GetElementById("clip-rev")) r->SetClass("on", has && p.reverse.load());
         }
@@ -213,9 +253,30 @@ void ClipsPanel::ProcessEvent(Rml::Event& e)
         break;
     }
     case Rml::EventId::Click: {
+        if (attr("clipplay") >= 0) { // hear the selected clip / stop
+            if (playCh_ >= 0) { stopPlay(); return; }
+            if (!valid(st.clipSel)) { st.notify("SELECT AN AUDIO CLIP FIRST"); return; }
+            SamplerParams& p = eng.sampler[st.clipSel];
+            auto smp = eng.ChannelSample(st.clipSel);
+            if (!smp) return;
+            if (st.clipRangeA >= 0 && st.clipRangeB > st.clipRangeA) { // a selection: only it (the trim set to it while it plays)
+                savedStart_ = p.start.load();
+                savedEnd_ = p.end.load();
+                p.start = st.clipRangeA;
+                p.end = st.clipRangeB;
+            }
+            playCh_ = st.clipSel;
+            playKey_ = p.root.load(); // its own pitch
+            playStart_ = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+            playEnd_ = playStart_ +
+                       smp->Seconds() * std::max(.001f, p.end.load() - p.start.load()) + p.release.load() + .05;
+            eng.NoteOn(playCh_, playKey_, 100);
+            return;
+        }
         for (Rml::Element* x = t; x; x = x->GetParentNode()) // the editor: Rev, the arrows
             if (x->HasAttribute("clipa")) {
                 if (!valid(st.clipSel)) { st.notify("SELECT AN AUDIO CLIP FIRST"); return; }
+                if (savedStart_ >= 0) stopPlay(); // a selection preview: its own trim back before an edit
                 const std::string a = x->GetAttribute<Rml::String>("clipa", "");
                 if (a == "reverse") { eng.sampler[st.clipSel].reverse = !eng.sampler[st.clipSel].reverse.load(); st.touch(); }
                 else if (const size_t k = a.find(':'); k != std::string::npos) stepClip(st.clipSel, a.substr(0, k), a.substr(k + 1) == "+" ? 1 : -1, false);
@@ -234,6 +295,7 @@ void ClipsPanel::ProcessEvent(Rml::Event& e)
             return;
         }
         if (const int c = attr("clipsel"); valid(c)) { // select it: the editor below shows it (not the Instrument window)
+            if (st.clipSel != c) st.clipRangeA = st.clipRangeB = -1; // another clip: no range
             st.clipSel = c;
             sig_.clear();
         } else if (const int c2 = attr("clipmute"); valid(c2)) {
@@ -250,6 +312,7 @@ void ClipsPanel::ProcessEvent(Rml::Event& e)
     case Rml::EventId::Mousescroll: {
         for (Rml::Element* x = t; x; x = x->GetParentNode()) // the editor's values: the wheel steps them
             if (x->HasAttribute("clipv")) {
+                if (savedStart_ >= 0) stopPlay(); // (as above)
                 if (valid(st.clipSel))
                     stepClip(st.clipSel, x->GetAttribute<Rml::String>("clipv", ""), e.GetParameter<float>("wheel_delta_y", 0.f) < 0 ? 1 : -1, e.GetParameter<int>("shift_key", 0) != 0);
                 e.StopPropagation();

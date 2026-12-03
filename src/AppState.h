@@ -62,6 +62,8 @@ struct AppState {
     int slicerSel = 0;           // the Slicer's selected slice (Instrument window)
     int drumPad = 0;             // the Drum Sampler's selected pad (0..15)
     int clipSel = -1;            // the Audio Clips window's selected clip (a channel; its own, not `channel`)
+    float clipRangeA = -1, clipRangeB = -1; // its waveform's selected range (0..1 of the file, a < b), -1: none
+    float clipPlayPos = -1;      // where its ▶ is now (0..1 of the file), -1: not playing
     int autoLane = 0;            // the automation lane shown in the Automation window (0 = none)
     bool openAutomation = false; // request: show the Automation window
     bool autoNested = false;     // automation lanes shown below the playlist's tracks (remembered)
@@ -144,6 +146,14 @@ bool AddPlaylistSample(const std::string& path, int track, double beat, std::str
 std::string AddRecordedClip(const std::vector<float>& lr, std::string& error);
 // An Audio Clip channel onto the playlist at `beat`, on the first track free there.
 bool SendClipToPlaylist(int ch, double beat, std::string& error);
+// The audio of a clip's range (0..1 of its file) faded in (from silence) or out (to silence). The file is
+// changed when it is the user's (under ~/Documents/citrux-files); else an edited copy goes to
+// samples/edited/ and the clip plays that. False: error says why.
+bool FadeClipRange(int ch, float a, float b, bool fadeIn, std::string& error);
+// The range cut out of the clip's audio (the clip gets shorter; Start / End follow; saved as above).
+bool DeleteClipRange(int ch, float a, float b, std::string& error);
+// The range (none: a < 0, the whole clip) scaled so its loudest peak is -0.1 dBFS (saved as above).
+bool NormalizeClipRange(int ch, float a, float b, std::string& error);
 // The take being recorded (Audio Clips window, remote clip_record): start, keep it growing (every
 // frame), stop (-> AddRecordedClip: the name, "" + error when nothing / failed).
 void ClipRecStart();

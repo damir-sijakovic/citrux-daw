@@ -514,8 +514,10 @@ void WindowManager::setText(const char* id, const std::string& text)
 
 void WindowManager::Update(double dt)
 {
-    if (Rml::Element* m = doc_->GetElementById("mi-clip2pl")) // the Audio Clips menu: needs a clip selected
-        m->SetClass("dis", State().clipSel < 0 || !IsClipChannel(State().clipSel));
+    for (const char* id : {"mi-clip2pl", "mi-clipnorm"}) // the Audio Clips menu: needs a clip selected
+        if (Rml::Element* m = doc_->GetElementById(id)) m->SetClass("dis", State().clipSel < 0 || !IsClipChannel(State().clipSel));
+    for (const char* id : {"mi-clipfadein", "mi-clipfadeout", "mi-clipdelsel"}) // ... and a range of its waveform
+        if (Rml::Element* m = doc_->GetElementById(id)) m->SetClass("dis", State().clipSel < 0 || State().clipRangeA < 0);
     if (Rml::Element* m = doc_->GetElementById("mi-keepsel")) { // the piano roll menu: needs a selection
         PianoRollView* pv = pianoRoll();
         m->SetClass("dis", !(pv && pv->HasSelection()));
@@ -895,6 +897,27 @@ void WindowManager::ProcessEvent(Rml::Event& e)
                 st.notify("SENT TO THE PLAYLIST: " + (smp ? smp->name : Audio().ChannelName(c)));
                 ShowWindow("playlist", true);
             }
+        }
+        else if (verb == "clipfade") { // the Audio Clips window: a fade over the waveform's selected range
+            std::string err;
+            const int c = st.clipSel;
+            if (c < 0 || !IsClipChannel(c) || st.clipRangeA < 0) st.notify("SELECT A RANGE FIRST: DRAG ACROSS THE CLIP'S WAVEFORM");
+            else if (!FadeClipRange(c, st.clipRangeA, st.clipRangeB, arg == "in", err)) st.notify(err);
+            else st.notify(arg == "in" ? "FADED IN" : "FADED OUT");
+        }
+        else if (verb == "clipnorm") { // the Audio Clips window: the selection (or all of the clip) normalized
+            std::string err;
+            const int c = st.clipSel;
+            if (c < 0 || !IsClipChannel(c)) st.notify("SELECT AN AUDIO CLIP FIRST (CLICK IT)");
+            else if (!NormalizeClipRange(c, st.clipRangeA, st.clipRangeB, err)) st.notify(err);
+            else st.notify(st.clipRangeA >= 0 ? "SELECTION NORMALIZED" : "CLIP NORMALIZED");
+        }
+        else if (verb == "clipdelsel") { // the Audio Clips window: the selected range cut out
+            std::string err;
+            const int c = st.clipSel;
+            if (c < 0 || !IsClipChannel(c) || st.clipRangeA < 0) st.notify("SELECT A RANGE FIRST: DRAG ACROSS THE CLIP'S WAVEFORM");
+            else if (!DeleteClipRange(c, st.clipRangeA, st.clipRangeB, err)) st.notify(err);
+            else { st.clipRangeA = st.clipRangeB = -1; st.notify("SELECTION DELETED"); }
         }
         else if (verb == "prtrim") {
             ShowMenu(false);

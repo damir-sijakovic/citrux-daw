@@ -1222,6 +1222,16 @@ std::string RemoteServer::handle(const std::string& line)
             st.touch();
             return "{\"ok\":true," + channelJson(c).substr(1) + "}";
         }
+        if (cmd == "clip_fade") { // clip_fade in|out|delete <from 0..1> <to 0..1>: the Audio Clips window's selected clip
+            const std::string dir = lower(arg(t, 1, "in, out or delete"));
+            if (dir != "in" && dir != "out" && dir != "delete" && dir != "normalize") fail("clip_fade in|out|delete|normalize <from> <to>");
+            const float a = float(toNum(arg(t, 2, "from"), "from")), b = float(toNum(arg(t, 3, "to"), "to"));
+            std::string err;
+            if (dir == "delete" ? !DeleteClipRange(st.clipSel, a, b, err)
+                : dir == "normalize" ? !NormalizeClipRange(st.clipSel, a, b, err) : !FadeClipRange(st.clipSel, a, b, dir == "in", err)) fail(err);
+            auto smp = Audio().ChannelSample(st.clipSel);
+            return "{\"ok\":true,\"file\":" + q(smp ? smp->path : std::string()) + "}";
+        }
         if (cmd == "clip_record") { // clip_record start|stop: record what plays into a new Audio Clip (clip_N)
             const std::string a = lower(arg(t, 1, "start or stop"));
             if (a == "start") { ClipRecStart(); return OK; }

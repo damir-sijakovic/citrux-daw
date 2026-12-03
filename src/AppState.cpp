@@ -1542,6 +1542,132 @@ bool LoadBlockFile(const std::string& path, int track, double beat, std::string&
 
 static int addClipChannel(const std::string& path, std::string& error);
 
+// interleaved float audio -> a 24-bit PCM WAV
+static bool writeWav24(const std::string& path, const std::vector<float>& data, int channels, int rate, std::string& error)
+{
+    FILE* f = std::fopen(path.c_str(), "wb");
+    if (!f) { error = "can not write " + path; return false; }
+    const size_t frames = data.size() / size_t(std::max(1, channels));
+    const uint16_t ch = uint16_t(channels), bits = 24, format = 1, align = uint16_t(ch * bits / 8);
+    const uint32_t r = uint32_t(rate), byteRate = r * align, fmtLen = 16, dataBytes = uint32_t(frames * align), riff = 36 + dataBytes;
+    std::fwrite("RIFF", 1, 4, f); std::fwrite(&riff, 4, 1, f); std::fwrite("WAVEfmt ", 1, 8, f);
+    std::fwrite(&fmtLen, 4, 1, f); std::fwrite(&format, 2, 1, f); std::fwrite(&ch, 2, 1, f);
+    std::fwrite(&r, 4, 1, f); std::fwrite(&byteRate, 4, 1, f); std::fwrite(&align, 2, 1, f); std::fwrite(&bits, 2, 1, f);
+    std::fwrite("data", 1, 4, f); std::fwrite(&dataBytes, 4, 1, f);
+    std::vector<uint8_t> bytes;
+    bytes.reserve(frames * align);
+    for (size_t i = 0; i < frames * ch; ++i) {
+        const int32_t v = int32_t(std::lround(std::clamp(data[i], -1.f, 1.f) * 8388607.f));
+        bytes.push_back(uint8_t(v & 255));
+        bytes.push_back(uint8_t((v >> 8) & 255));
+        bytes.push_back(uint8_t((v >> 16) & 255));
+    }
+    std::fwrite(bytes.data(), 1, bytes.size(), f);
+    const bool ok = std::ferror(f) == 0;
+    std::fclose(f);
+    if (!ok) error = "writing " + path + " failed";
+    return ok;
+}
+
+// a clip's audio after an edit (fade / delete), into a file: the user's own one changed in place,
+// else an edited copy (shipped samples stay as they are); the clip plays it, its settings kept
+static bool saveClipEdit(int ch, const SampleData& smp, const std::vector<float>& data, std::string& error);
+
+bool FadeClipRange(int ch, float a, float b, bool fadeIn, std::string& error)
+{
+    Engine& eng = Audio();
+    auto smp = IsClipChannel(ch) ? eng.ChannelSample(ch) : nullptr;
+    if (!smp || smp->frames < 2) { error = "no audio clip"; return false; }
+    a = std::clamp(a, 0.f, 1.f);
+    b = std::clamp(b, a, 1.f);
+    const size_t f0 = size_t(a * float(smp->frames)), f1 = std::max(f0 + 1, size_t(b * float(smp->frames)));
+    std::vector<float> data = smp->data;
+    const size_t chs = size_t(smp->channels);
+    for (size_t f = f0; f < f1 && f < smp->frames; ++f) { // a straight line from / to silence over the range
+        const float t = float(f - f0) / float(std::max<size_t>(1, f1 - f0 - 1));
+        const float g = fadeIn ? t : 1 - t;
+        for (size_t c = 0; c < chs; ++c) data[f * chs + c] *= g;
+    }
+    return saveClipEdit(ch, *smp, data, error);
+}
+
+bool NormalizeClipRange(int ch, float a, float b, std::string& error)
+{
+    Engine& eng = Audio();
+    auto smp = IsClipChannel(ch) ? eng.ChannelSample(ch) : nullptr;
+    if (!smp || smp->frames < 2) { error = "no audio clip"; return false; }
+    if (a < 0 || b <= a) { a = 0; b = 1; } // nothing selected: all of it
+    a = std::clamp(a, 0.f, 1.f);
+    b = std::clamp(b, a, 1.f);
+    const size_t n = smp->frames, chs = size_t(smp->channels);
+    const size_t f0 = std::min(n, size_t(a * float(n))), f1 = std::min(n, std::max(f0 + 1, size_t(b * float(n))));
+    float peak = 0;
+    for (size_t i = f0 * chs; i < f1 * chs; ++i) peak = std::max(peak, std::fabs(smp->data[i]));
+    if (peak < 1e-6f) { error = "that part is silent"; return false; }
+    const float gain = std::pow(10.f, -.1f / 20.f) / peak; // the loudest peak to -0.1 dBFS
+    std::vector<float> data = smp->data;
+    for (size_t i = f0 * chs; i < f1 * chs; ++i) data[i] *= gain;
+    return saveClipEdit(ch, *smp, data, error);
+}
+
+bool DeleteClipRange(int ch, float a, float b, std::string& error)
+{
+    Engine& eng = Audio();
+    auto smp = IsClipChannel(ch) ? eng.ChannelSample(ch) : nullptr;
+    if (!smp || smp->frames < 2) { error = "no audio clip"; return false; }
+    a = std::clamp(a, 0.f, 1.f);
+    b = std::clamp(b, a, 1.f);
+    const size_t n = smp->frames, chs = size_t(smp->channels);
+    const size_t f0 = std::min(n, size_t(a * float(n))), f1 = std::min(n, std::max(f0 + 1, size_t(b * float(n))));
+    const size_t cut = f1 - f0;
+    if (cut >= n - 1) { error = "that is the whole clip: remove the clip instead (its x)"; return false; }
+    std::vector<float> data;
+    data.reserve((n - cut) * chs);
+    data.insert(data.end(), smp->data.begin(), smp->data.begin() + long(f0 * chs));
+    data.insert(data.end(), smp->data.begin() + long(f1 * chs), smp->data.end());
+    // Start / End keep pointing at the same sound (shifted by the cut; inside it: where it was)
+    SamplerParams& p = eng.sampler[ch];
+    const double nn = double(n - cut);
+    auto remap = [&](float v) {
+        const double f = double(v) * double(n);
+        const double g = f <= double(f0) ? f : f >= double(f1) ? f - double(cut) : double(f0);
+        return float(std::clamp(g / nn, 0.0, 1.0));
+    };
+    const float ns = remap(p.start.load()), ne = remap(p.end.load());
+    if (!saveClipEdit(ch, *smp, data, error)) return false;
+    p.start = ns;
+    p.end = std::max(ne, ns + .001f);
+    SyncClipPattern(ch); // the playlist clips: the new length
+    State().touch();
+    return true;
+}
+
+static bool saveClipEdit(int ch, const SampleData& smpRef, const std::vector<float>& data, std::string& error)
+{
+    namespace fs = std::filesystem;
+    Engine& eng = Audio();
+    const SampleData* smp = &smpRef;
+    const size_t chs = size_t(smp->channels);
+    // the user's own file: changed in place; else an edited copy (shipped samples stay as they are)
+    const std::string user = UserFilesDir() + "/";
+    std::string path = smp->path;
+    if (path.rfind(user, 0) != 0) {
+        const fs::path dir = fs::path(UserFilesDir()) / "samples" / "edited";
+        std::error_code ec;
+        fs::create_directories(dir, ec);
+        const std::string stem = fs::path(smp->path).stem().string();
+        path = (dir / (stem + ".wav")).string();
+        for (int n = 2; fs::exists(path, ec); ++n) path = (dir / (stem + "_" + std::to_string(n) + ".wav")).string();
+    } else if (fs::path(path).extension() != ".wav" && fs::path(path).extension() != ".WAV") { // (a FLAC of the user's: a WAV beside it)
+        path = (fs::path(path).parent_path() / (fs::path(path).stem().string() + ".wav")).string();
+    }
+    if (!writeWav24(path, data, int(chs), smp->rate, error)) return false;
+    if (!eng.LoadSample(ch, path, error)) return false; // (its settings stay)
+    SyncClipPattern(ch);
+    State().touch();
+    return true;
+}
+
 namespace {
 std::vector<float> gTake;
 bool gTakeOn = false;
@@ -1590,27 +1716,7 @@ std::string AddRecordedClip(const std::vector<float>& lr, std::string& error)
     }
     const std::string name = "clip_" + std::to_string(next);
     const fs::path path = dir / (name + ".wav");
-    // 24-bit PCM stereo
-    FILE* f = std::fopen(path.c_str(), "wb");
-    if (!f) { error = "can not write " + path.string(); return ""; }
-    const uint16_t channels = 2, bits = 24, format = 1, align = channels * bits / 8;
-    const uint32_t r = uint32_t(rate), byteRate = r * align, fmtLen = 16, dataBytes = uint32_t(frames * align), riff = 36 + dataBytes;
-    std::fwrite("RIFF", 1, 4, f); std::fwrite(&riff, 4, 1, f); std::fwrite("WAVEfmt ", 1, 8, f);
-    std::fwrite(&fmtLen, 4, 1, f); std::fwrite(&format, 2, 1, f); std::fwrite(&channels, 2, 1, f);
-    std::fwrite(&r, 4, 1, f); std::fwrite(&byteRate, 4, 1, f); std::fwrite(&align, 2, 1, f); std::fwrite(&bits, 2, 1, f);
-    std::fwrite("data", 1, 4, f); std::fwrite(&dataBytes, 4, 1, f);
-    std::vector<uint8_t> bytes;
-    bytes.reserve(lr.size() * 3);
-    for (float x : lr) {
-        const int32_t v = int32_t(std::lround(std::clamp(x, -1.f, 1.f) * 8388607.f));
-        bytes.push_back(uint8_t(v & 255));
-        bytes.push_back(uint8_t((v >> 8) & 255));
-        bytes.push_back(uint8_t((v >> 16) & 255));
-    }
-    std::fwrite(bytes.data(), 1, bytes.size(), f);
-    const bool ok = std::ferror(f) == 0;
-    std::fclose(f);
-    if (!ok) { error = "writing " + path.string() + " failed"; return ""; }
+    if (!writeWav24(path.string(), lr, 2, rate, error)) return "";
     if (addClipChannel(path.string(), error) < 0) return ""; // an Audio Clip (not put on the playlist: drag it there)
     return name;
 }

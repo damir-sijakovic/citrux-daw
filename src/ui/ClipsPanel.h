@@ -26,6 +26,11 @@ private:
     std::string sig_, editSig_;
     std::string shownTime_;
     double blink_ = 0;
+    int playCh_ = -1, playKey_ = 60; // the clip being heard (its key), -1: none
+    double playEnd_ = 0;              // when it ends by itself (steady clock, seconds)
+    double playStart_ = 0;            // when it began
+    float savedStart_ = -1, savedEnd_ = -1; // a selection played: the clip's own Start / End, back after
+    void stopPlay();
 };
 
 } // namespace daw
