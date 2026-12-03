@@ -1,5 +1,6 @@
 #include "Automation.h"
 #include "AppState.h"
+#include "audio/ModFx.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -60,6 +61,7 @@ const std::vector<ParamInfo>& acP() { return AcidParams::Params(); }
 const std::vector<ParamInfo>& olP() { return OldParams::Params(); }
 const std::vector<ParamInfo>& ngP() { return NoiseGenParams::Params(); }
 const std::vector<ParamInfo>& chP() { return ChipParams::Params(); }
+const std::vector<ParamInfo>& vcP() { return VocalParams::Params(); }
 const Inst kInst[] = {
     {"mono", "Mono", SeqLane::Mono, &monoP}, {"wt", "Wavetable", SeqLane::Wavetable, &wtP}, {"hex", "HexWave", SeqLane::Hex, &hexP},
     {"fm", "FM", SeqLane::Fm, &fmP},         {"sfenv", "SoundFont", SeqLane::SfEnv, &sfP},  {"slicer", "Slicer", SeqLane::Slicer, &slP},
@@ -69,6 +71,7 @@ const Inst kInst[] = {
     {"oldtimer", "Oldtimer", SeqLane::Oldtimer, &olP},
     {"noise", "Noise Generator", SeqLane::NoiseGen, &ngP},
     {"chip", "Chip", SeqLane::Chip, &chP},
+    {"vocal", "Vocal", SeqLane::Vocal, &vcP},
 };
 const Inst* inst(const std::string& token)
 {
@@ -192,6 +195,7 @@ float AutoTargetValue(const std::string& target)
     case SeqLane::Oldtimer: return ParamToNorm(OldParams::Params()[size_t(l.param)], eng.old[l.ch].Get(l.param));
     case SeqLane::NoiseGen: return ParamToNorm(NoiseGenParams::Params()[size_t(l.param)], eng.ngen[l.ch].Get(l.param));
     case SeqLane::Chip: return ParamToNorm(ChipParams::Params()[size_t(l.param)], eng.chip[l.ch].Get(l.param));
+    case SeqLane::Vocal: return ParamToNorm(VocalParams::Params()[size_t(l.param)], eng.vocal[l.ch].Get(l.param));
     case SeqLane::Drums:
         return ParamToNorm(DrumPadParams::Params()[size_t(l.param % DrumPadParams::kCount)], eng.drum[l.ch].Get(l.param / DrumPadParams::kCount, l.param % DrumPadParams::kCount));
     }
@@ -246,7 +250,7 @@ std::vector<std::pair<std::string, std::string>> AutoTargetsFor(int chain)
     if (chain >= 0 && chain < kChannels) {
         for (int b = 0; b < eng.Buses(); ++b) out.push_back({"send:" + ct + ":" + std::to_string(b + 1), "Send " + std::to_string(b + 1)});
         const char* tok = eng.IsMono(chain) ? "mono" : eng.IsWavetable(chain) ? "wt" : eng.IsHexSynth(chain) ? "hex" : eng.IsDexed(chain) ? "fm"
-                          : eng.IsSlicer(chain) ? "slicer" : eng.IsDrumSynth(chain) ? "drums" : eng.IsString(chain) ? "string" : eng.IsAcid(chain) ? "acid" : eng.IsOldtimer(chain) ? "oldtimer" : eng.IsNoiseGen(chain) ? "noise" : eng.IsChip(chain) ? "chip" : eng.HasSoundFont(chain) && !eng.IsSampler(chain) ? "sfenv" : nullptr;
+                          : eng.IsSlicer(chain) ? "slicer" : eng.IsDrumSynth(chain) ? "drums" : eng.IsString(chain) ? "string" : eng.IsAcid(chain) ? "acid" : eng.IsOldtimer(chain) ? "oldtimer" : eng.IsNoiseGen(chain) ? "noise" : eng.IsChip(chain) ? "chip" : eng.IsVocal(chain) ? "vocal" : eng.HasSoundFont(chain) && !eng.IsSampler(chain) ? "sfenv" : nullptr;
         if (const Inst* i = tok ? inst(tok) : nullptr) {
             const auto& ps = i->params();
             for (size_t p = 0; p < ps.size(); ++p) {
@@ -271,6 +275,117 @@ std::vector<std::pair<std::string, std::string>> AutoTargetsFor(int chain)
                                std::to_string(n + 1) + ". " + fx->DisplayName() + " · " + ps[p].name});
     }
     return out;
+}
+
+} // namespace daw
+
+namespace daw {
+
+namespace {
+const char* tokenOfKind(SeqLane::Kind k)
+{
+    for (const Inst& i : kInst)
+        if (i.kind == k) return i.token;
+    return nullptr;
+}
+} // namespace
+
+std::string ModTargetOf(int chain, int modIndex)
+{
+    Engine& eng = Audio();
+    const Effect* m = eng.Fx(chain, modIndex);
+    if (!m || !m->IsModFx()) return "";
+    const int kind = int(m->Get(ModFx::kTKind)) - 1;
+    if (kind < 0) return "";
+    const std::string ct = AutoChainToken(chain);
+    const int param = int(m->Get(ModFx::kTParam));
+    if (kind == SeqLane::Fx) {
+        const int idx = int(m->Get(ModFx::kTIndex));
+        const Effect* t = eng.Fx(chain, idx);
+        if (!t || t->IsModFx() || FxTypeHash(t->TypeId()) != uint32_t(m->Get(ModFx::kTHash))) return ""; // the chain changed
+        return "fx:" + ct + ":" + std::to_string(idx + 1) + ":" + t->TypeId() + ":" + std::to_string(param);
+    }
+    const char* tok = tokenOfKind(SeqLane::Kind(kind));
+    return tok ? std::string(tok) + ":" + ct + ":" + std::to_string(param) : "";
+}
+
+bool IsModulated(const std::string& target)
+{
+    SeqLane l;
+    if (target.empty() || !ResolveAutoTarget(target, l)) return false;
+    const int chain = l.ch;
+    if (chain < 0 || chain >= kChannels) return false;
+    for (int i = 0; i < Audio().ModFxCount(chain); ++i)
+        if (ModTargetOf(chain, i) == target) return true;
+    return false;
+}
+
+int ModTargetType(int chain, const std::string& target)
+{
+    SeqLane l;
+    if (!ResolveAutoTarget(target, l) || l.kind != SeqLane::Fx) return 0;
+    const Effect* fx = Audio().Fx(chain, l.index);
+    return fx && fx->IsNoteFx() ? 1 : 2;
+}
+
+std::vector<std::pair<std::string, std::string>> ModTargetsFor(int chain, int type, const std::string& keep)
+{
+    std::vector<std::pair<std::string, std::string>> out;
+    if (chain < 0 || chain >= kChannels) return out;
+    Engine& eng = Audio();
+    const std::string ct = AutoChainToken(chain);
+    auto free = [&](const std::string& t) { return t == keep || (!IsAutomated(t) && !IsModulated(t)); };
+    if (type == 0) { // the instrument's (as automation lists them)
+        for (const auto& [t, label] : AutoTargetsFor(chain))
+            if (t.rfind("vol:", 0) != 0 && t.rfind("pan:", 0) != 0 && t.rfind("send:", 0) != 0 && t.rfind("fx:", 0) != 0 && free(t)) {
+                const size_t dot = label.find(" · "); // "HexWave · Cutoff": the Type already says Instrument
+                out.push_back({t, dot == std::string::npos ? label : label.substr(dot + 4)});
+            }
+        return out;
+    }
+    for (int n = 0; n < eng.FxCount(chain); ++n) {
+        const Effect* fx = eng.Fx(chain, n);
+        if (fx->IsModFx() || fx->IsNoteFx() != (type == 1)) continue;
+        const auto& ps = fx->Params();
+        for (size_t p = 0; p < ps.size(); ++p) {
+            if (!automatable(ps[p])) continue;
+            const std::string t = "fx:" + ct + ":" + std::to_string(n + 1) + ":" + fx->TypeId() + ":" + std::to_string(p);
+            if (free(t)) out.push_back({t, std::to_string(n + 1) + ". " + fx->DisplayName() + " · " + ps[p].name});
+        }
+    }
+    return out;
+}
+
+void SetModTarget(int chain, int modIndex, const std::string& target)
+{
+    Engine& eng = Audio();
+    Effect* m = eng.Fx(chain, modIndex);
+    if (!m || !m->IsModFx()) return;
+    const std::string old = ModTargetOf(chain, modIndex);
+    if (old == target) return;
+    m->Set(ModFx::kTKind, 0); // stop moving it first
+    if (!old.empty()) { // the old slider back where it was
+        SeqLane l;
+        if (ResolveAutoTarget(old, l)) {
+            const float base = m->Get(ModFx::kTBase) / kModBaseScale;
+            const AutoTarget d = DescribeAutoTarget(old);
+            if (d.valid) {
+                if (l.kind == SeqLane::Fx) { if (Effect* t = eng.Fx(chain, l.index)) t->Set(l.param, ParamFromNorm(d.info, base)); }
+                else {
+                    // the instrument: through a one-point automation-like set (the engine's own path)
+                    eng.SetNormNow(int(l.kind), chain, l.index, l.param, base);
+                }
+            }
+        }
+    }
+    SeqLane l;
+    if (target.empty() || !ResolveAutoTarget(target, l)) { State().touch(); return; }
+    m->Set(ModFx::kTBase, AutoTargetValue(target) * kModBaseScale);
+    m->Set(ModFx::kTIndex, float(l.kind == SeqLane::Fx ? l.index : 0));
+    m->Set(ModFx::kTHash, l.kind == SeqLane::Fx && eng.Fx(chain, l.index) ? float(FxTypeHash(eng.Fx(chain, l.index)->TypeId())) : 0.f);
+    m->Set(ModFx::kTParam, float(l.param));
+    m->Set(ModFx::kTKind, float(int(l.kind) + 1)); // last: the audio thread starts moving it now
+    State().touch();
 }
 
 } // namespace daw

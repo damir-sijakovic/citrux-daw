@@ -1,5 +1,6 @@
 #include "ui/SettingsPanel.h"
 #include "AppState.h"
+#include "Locale.h"
 #include "audio/Engine.h"
 #include "audio/MidiIn.h"
 #include "ui/ColorScheme.h"
@@ -86,6 +87,17 @@ void SettingsPanel::refresh(bool all)
         if (auto* s = select(doc_, "set-midi")) s->SetValue(Midi().route == MidiIn::Route::Multi ? "multi" : "follow");
         if (auto* s = select(doc_, "set-colors")) s->SetValue(std::to_string(ColorScheme()));
         if (auto* s = select(doc_, "set-keys")) s->SetValue(std::to_string(st.keyLayout));
+        if (auto* s = select(doc_, "set-language")) {
+            s->RemoveAll();
+            for (const auto& [code, name] : LocaleLanguages()) s->Add(name, code);
+            s->SetValue(st.language);
+        }
+        if (auto* s = select(doc_, "set-backdrop")) { // None, then the images (the folder read again each time)
+            s->RemoveAll();
+            s->Add("None", "");
+            for (const std::string& f : BackdropFiles()) s->Add(f.substr(0, f.rfind('.')), f);
+            s->SetValue(st.backdrop);
+        }
         if (auto* r = dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById("set-bpm"))) r->SetValue(std::to_string(st.newSongBpm));
         if (auto* r = dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById("set-metro")))
             r->SetValue(std::to_string(int(std::lround(eng.MetronomeVolume() * 100))));
@@ -93,6 +105,7 @@ void SettingsPanel::refresh(bool all)
     if (Rml::Element* e = doc_->GetElementById("set-status")) e->SetInnerRML(esc(eng.AudioInfo()));
     if (Rml::Element* e = doc_->GetElementById("set-confirm")) e->SetClass("on", st.confirmExit);
     if (Rml::Element* e = doc_->GetElementById("set-keyrev")) e->SetClass("on", st.keyReverse);
+    if (Rml::Element* e = doc_->GetElementById("set-tint")) e->SetClass("on", st.backdropTint);
     if (Rml::Element* e = doc_->GetElementById("set-bpmv")) e->SetInnerRML(std::to_string(st.newSongBpm) + " BPM");
     if (Rml::Element* e = doc_->GetElementById("set-metrov")) e->SetInnerRML(std::to_string(int(std::lround(eng.MetronomeVolume() * 100))) + " %");
     syncing_ = false;
@@ -127,6 +140,15 @@ void SettingsPanel::ProcessEvent(Rml::Event& e)
         } else if (id == "set-colors") { // the whole interface at once: the stylesheet and the drawn views
             SetColorScheme(std::atoi(v.c_str()));
             ApplyColorScheme(doc_, st.root);
+            ApplyBackdrop(doc_); // a tint takes the new background color
+        } else if (id == "set-language") { // read when the program starts (the layout is built in it)
+            if (v != st.language) {
+                st.language = v;
+                st.notify("RESTART CITRUX TO CHANGE THE LANGUAGE");
+            }
+        } else if (id == "set-backdrop") { // live
+            st.backdrop = v;
+            ApplyBackdrop(doc_);
         } else if (id == "set-keys") st.keyLayout = std::clamp(std::atoi(v.c_str()), 0, 1);
         else if (id == "set-bpm") st.newSongBpm = std::clamp(std::atoi(v.c_str()), 20, 300);
         else if (id == "set-metro") eng.SetMetronomeVolume(float(std::atof(v.c_str())) / 100.f);
@@ -139,6 +161,13 @@ void SettingsPanel::ProcessEvent(Rml::Event& e)
     Rml::Element* a = t;
     while (a && !a->HasAttribute("act")) a = a->GetParentNode();
     const std::string act = a ? a->GetAttribute<Rml::String>("act", "") : "";
+    if (act == "set:tint") { // the backdrop under the scheme's background color
+        st.backdropTint = !st.backdropTint;
+        ApplyBackdrop(doc_);
+        refresh(false);
+        SaveSession();
+        return;
+    }
     if (act == "set:keyrev") { // the PC keys' notes reversed
         st.keyReverse = !st.keyReverse;
         refresh(false);

@@ -113,7 +113,7 @@ def t_launch(a):
         return {"already_running": True}
     except DawError:
         pass
-    exe = os.path.join(ROOT, "ds-daw2")
+    exe = os.path.join(ROOT, "citrux")
     if not os.access(exe, os.X_OK):
         raise DawError("%s not found; build it with make in %s" % (exe, ROOT))
     log = open(os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "ds-daw2.log"), "ab")
@@ -125,7 +125,7 @@ def t_launch(a):
             return {"started": True}
         except DawError:
             pass
-    raise DawError("started ds-daw2 but it did not open its socket within 20 s (see %s)" % log.name)
+    raise DawError("started citrux but it did not open its socket within 20 s (see %s)" % log.name)
 
 
 def t_state(a):
@@ -503,7 +503,7 @@ TOOLS = [
          "(e.g. binaural) take params {\"preset\": \"Studio, near field\"}; other params in the same call apply on top.",
          {"channel": CH0, "bus": {"type": "integer", "minimum": 1, "maximum": 4},
           "action": {"type": "string", "enum": ["add", "set", "remove", "clear", "up", "down"]},
-          "type": {"type": "string", "enum": ["echo", "filter", "reverb", "compressor", "distortion", "chorus", "flanger", "vibrato", "stereo", "analyzer", "oscilloscope", "sidechain", "stereoscope", "squash", "binaural", "geq", "arp", "glide", "curvegate", "guitardelay", "wowflutter", "limiter", "highpass", "lowpass", "glitch", "noterandom", "scale", "pitch", "velocity", "pattern", "tracker", "tempodelay", "vocoder", "voicechanger"]},
+          "type": {"type": "string", "enum": ["echo", "filter", "reverb", "compressor", "distortion", "chorus", "flanger", "vibrato", "stereo", "analyzer", "oscilloscope", "sidechain", "stereoscope", "squash", "binaural", "geq", "arp", "glide", "curvegate", "guitardelay", "wowflutter", "limiter", "highpass", "lowpass", "glitch", "lfo", "random", "follower", "steps", "noterandom", "scale", "pitch", "velocity", "pattern", "tracker", "tempodelay", "vocoder", "voicechanger"]},
           "index": {"type": "integer"}, "params": {"type": "object", "description": "e.g. {\"sync\": \"1/8 D\", \"feedback\": 40}"},
           "bypass": {"type": "boolean"}},
          ["action"]),

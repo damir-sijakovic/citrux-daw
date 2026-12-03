@@ -18,6 +18,7 @@
 #include "audio/NoiseGen.h"
 #include "audio/ChipSynth.h"
 #include "audio/DrumSampler.h"
+#include "audio/VocalSynth.h"
 #include "audio/Slicer.h"
 #include "audio/WtSynth.h"
 #include "audio/DexedSynth.h"
@@ -84,7 +85,7 @@ struct SeqNote {
 };
 // An automation lane, resolved for the audio thread (see Automation.h).
 struct SeqLane {
-    enum Kind : uint8_t { Volume, Pan, Send, Fx, Mono, Wavetable, Hex, Fm, SfEnv, Slicer, Drums, String, Acid, Oldtimer, NoiseGen, Chip } kind = Volume;
+    enum Kind : uint8_t { Volume, Pan, Send, Fx, Mono, Wavetable, Hex, Fm, SfEnv, Slicer, Drums, String, Acid, Oldtimer, NoiseGen, Chip, Vocal } kind = Volume;
     int ch = 0;          // channel (Volume / Pan: -1 master, kBusFx + b a bus); Fx: the chain
     int index = 0;       // Fx: effect index in the chain; Send: the bus
     int param = 0;
@@ -200,6 +201,13 @@ public:
     DrumSamplerParams dsamp[kChannels];
     void SetDrumPads(int ch, std::shared_ptr<const DrumPadSet> pads); // UI thread; the audio side gets it under the lock
     std::shared_ptr<const DrumPadSet> DrumPads(int ch) const { return ch >= 0 && ch < kChannels ? uiPads_[ch] : nullptr; }
+    // Vocal channel: MBROLA sings Sounds at the notes (settings in vocal[ch], the voice via SetVocalVoice)
+    void SetVocal(int ch);
+    bool IsVocal(int ch) const { return ch >= 0 && ch < kChannels && vocalMode_[ch].load(std::memory_order_relaxed); }
+    VocalParams vocal[kChannels];
+    bool SetVocalVoice(int ch, const std::string& path, std::string& error); // UI thread ("" = none)
+    std::string VocalVoice(int ch) const;    // its path
+    std::string VocalPhonemes(int ch) const;
     // an Empty channel: no instrument (its effects, fader and sends still run: e.g. for routed Audio Clips)
     void SetEmptyChannel(int ch);
     bool IsEmptyChannel(int ch) const { return ch >= 0 && ch < kChannels && emptyMode_[ch].load(std::memory_order_relaxed); }
@@ -215,7 +223,7 @@ public:
     SlicerParams slicer[kChannels];
     void SetSlices(int ch, std::shared_ptr<const SliceSet> set); // UI thread; the audio side gets it under the lock
     std::shared_ptr<const SliceSet> Slices(int ch) const { return ch >= 0 && ch < kChannels ? uiSlices_[ch] : nullptr; }
-    bool IsSynth(int ch) const { return IsHexSynth(ch) || IsWavetable(ch) || IsDexed(ch) || IsMono(ch) || IsSlicer(ch) || IsDrumSynth(ch) || IsString(ch) || IsAcid(ch) || IsOldtimer(ch) || IsNoiseGen(ch) || IsChip(ch) || IsDrumSampler(ch); }
+    bool IsSynth(int ch) const { return IsHexSynth(ch) || IsWavetable(ch) || IsDexed(ch) || IsMono(ch) || IsSlicer(ch) || IsDrumSynth(ch) || IsString(ch) || IsAcid(ch) || IsOldtimer(ch) || IsNoiseGen(ch) || IsChip(ch) || IsDrumSampler(ch) || IsVocal(ch); }
     // Wavetable synth channel (settings in wt[ch]); the tables are loaded by the caller (WavetableGet).
     void SetWavetableSynth(int ch);
     void SetWavetable(int ch, int osc, std::shared_ptr<const Wavetable> t); // osc 0 = A, 1 = B
@@ -246,7 +254,11 @@ public:
     Effect* AddFx(int ch, const std::string& type, int at = -1); // nullptr if full / unknown / not allowed
     void RemoveFx(int ch, int i);
     bool MoveFx(int ch, int i, int delta); // only within its section (note / audio)
-    int NoteFxCount(int ch) const;
+    int NoteFxCount(int ch) const; // with the modulators (they come first)
+    int ModFxCount(int ch) const;
+    // a target's slider (0..1) set now, from the UI thread (a modulator giving it back): the parameter
+    // atomics are written directly (as automation does)
+    void SetNormNow(int kind, int ch, int index, int param, float v);
     void ClearFx(int ch);
     int FxRevision() const { return fxRev_; } // bumped on every chain change
 
@@ -286,6 +298,13 @@ public:
     int LooperCount() const { return loopCount_.load(std::memory_order_relaxed); }
     double LooperLen() const { return loopLen_.load(std::memory_order_relaxed); }
     std::vector<LoopNote> LooperNotes(); // a copy (UI thread)
+    // Recording what plays (the Audio Clips window's Rec): the master output after its effects and
+    // fader (not the metronome), into a ring the UI empties every frame (DrainCapture).
+    void StartCapture();                     // UI thread
+    void StopCapture();
+    bool Capturing() const { return capOn_.load(std::memory_order_relaxed); }
+    size_t DrainCapture(std::vector<float>& to); // appends what came since (interleaved stereo); frames
+    float CapturePeak() const { return capPeak_.load(std::memory_order_relaxed); }
     // Play history: every live note (keys, MIDI in) is kept, always, in a ring of the last
     // kHistMax note-ons / offs. PlayHistory: those of the last `seconds`, times in seconds before now.
     struct HistNote { double ago; bool on; uint8_t ch, key, vel; };
@@ -372,6 +391,16 @@ private:
     std::atomic<bool> dsampMode_[kChannels] = {};               // Drum Sampler channel
     DrumSamplerSynth dsampSynths_[kChannels];
     std::shared_ptr<const DrumPadSet> uiPads_[kChannels];       // UI side copy
+    std::atomic<bool> vocalMode_[kChannels] = {};               // Vocal channel
+    std::unique_ptr<VocalSynth> vocalSynths_[kChannels];        // made on first use (its buffers, its thread)
+    void makeVocal(int ch);
+    std::atomic<bool> offline_{false};
+    static constexpr uint64_t kCapRing = 1u << 20; // frames (~22 s at 48 kHz: the UI empties it far sooner)
+    std::vector<float> capRing_;
+    std::atomic<uint64_t> capWritten_{0};
+    uint64_t capRead_ = 0;
+    std::atomic<bool> capOn_{false};
+    std::atomic<float> capPeak_{0}; // ExportWav renders (no device: instruments may wait for their own threads)
     std::atomic<bool> emptyMode_[kChannels] = {};               // Empty channel (no instrument)                       // audio side (delay lines made on first use)
     std::atomic<bool> drumMode_[kChannels] = {};                // Drum Synth channel
     std::unique_ptr<DrumSynth> drumSynths_[kChannels];          // made on first use; audio side, guarded by synthMutex_
@@ -424,6 +453,11 @@ private:
     // note effects (audio thread)
     NoteBuf noteIn_[kChannels], noteA_, noteB_, noteC_;
     float fxBend_[kChannels] = {}; // the note effects' pitch bend (semitones)
+    float levels_[kChannels] = {}; // each channel's last block, RMS after its effects (the Follower)
+    void modulate(int frames, const FxContext& ctx); // the modulators move their sliders
+    template <class Map> void remapModTargets(int ch, Map to);
+    // a slider (0..1) of an automation / modulation target; fxOk: the effect at that place is the right one
+    template <class FxOk> void setNorm(int kind, int ch, int index, int param, float v, FxOk fxOk);
     void applyBend(int ch);        // the user's wheel + the note effects' bend, to the instruments
     int noteFxSig_[kChannels] = {}; // active note effects last block (a change resets them, notes off)
     bool noteFxOn_[kChannels] = {};

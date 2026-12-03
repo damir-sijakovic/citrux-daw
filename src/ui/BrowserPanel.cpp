@@ -1,5 +1,6 @@
 #include "ui/BrowserPanel.h"
 #include "AppState.h"
+#include "Locale.h"
 #include "ui/DrumPadsView.h"
 #include "Presets.h"
 #include "audio/Engine.h"
@@ -64,18 +65,25 @@ void BrowserPanel::Attach(Rml::ElementDocument* doc)
 void BrowserPanel::scanPresets()
 {
     presets_.clear();
-    const fs::path root = PresetRoot();
     std::error_code ec;
-    for (auto it = fs::recursive_directory_iterator(root, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
-        const bool dir = it->is_directory(ec);
-        const std::string ext = lower(it->path().extension().string());
-        if (!dir && ext != ".preset" && ext != ".mid" && ext != ".midi" && ext != ".block") continue;
-        const std::string rel = fs::relative(it->path(), root, ec).generic_string();
-        presets_.push_back({it->path().string(), rel, it->path().filename().string(), dir, it.depth()});
+    // the shipped presets, then the user's (~/Documents/citrux-files/presets) under "my presets"
+    const fs::path user = fs::path(UserFilesDir()) / "presets";
+    const bool hasUser = fs::is_directory(user, ec);
+    if (hasUser) presets_.push_back({user.string(), "my presets", "my presets", true, 0});
+    for (const auto& [root, prefix] : {std::pair<fs::path, std::string>{PresetRoot(), ""}, {user, "my presets/"}}) {
+        if (!prefix.empty() && !hasUser) continue;
+        for (auto it = fs::recursive_directory_iterator(root, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
+            const bool dir = it->is_directory(ec);
+            const std::string ext = lower(it->path().extension().string());
+            if (!dir && ext != ".preset" && ext != ".mid" && ext != ".midi" && ext != ".block") continue;
+            const std::string rel = prefix + fs::relative(it->path(), root, ec).generic_string();
+            presets_.push_back({it->path().string(), rel, it->path().filename().string(), dir, it.depth() + (prefix.empty() ? 0 : 1)});
+        }
+        ec.clear();
     }
     auto rank = [](const std::string& rel) {
         const std::string top = rel.substr(0, rel.find('/'));
-        return top == "instrument" ? 0 : top == "effect" ? 1 : top == "midi" ? 2 : top == "block" ? 3 : 4;
+        return top == "instrument" ? 0 : top == "effect" ? 1 : top == "midi" ? 2 : top == "block" ? 3 : top == "my presets" ? 5 : 4;
     };
     // sort by path, folders before files at each level
     std::sort(presets_.begin(), presets_.end(), [&](const PresetFile& a, const PresetFile& b) {
@@ -97,13 +105,18 @@ void BrowserPanel::RescanFiles()
 {
     samples_.clear();
     std::error_code ec;
-    const fs::path sdir = fs::path(State().root) / "resources" / "samples";
-    for (auto it = fs::recursive_directory_iterator(sdir, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
-        const std::string ext = lower(it->path().extension().string());
-        if (!it->is_regular_file(ec) || (ext != ".wav" && ext != ".flac")) continue;
-        std::string dir = fs::relative(it->path().parent_path(), sdir, ec).generic_string();
-        if (dir.empty() || dir == ".") dir = "/";
-        samples_.push_back({it->path().string(), dir, it->path().filename().string()});
+    // the shipped samples, then the user's (~/Documents/citrux-files/samples) as "my samples/..."
+    for (const auto& [sdir, prefix] : {std::pair<fs::path, std::string>{fs::path(State().root) / "resources" / "samples", ""},
+                                       {fs::path(UserFilesDir()) / "samples", "my samples"}}) {
+        for (auto it = fs::recursive_directory_iterator(sdir, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
+            const std::string ext = lower(it->path().extension().string());
+            if (!it->is_regular_file(ec) || (ext != ".wav" && ext != ".flac")) continue;
+            std::string dir = fs::relative(it->path().parent_path(), sdir, ec).generic_string();
+            if (dir.empty() || dir == ".") dir = prefix.empty() ? "/" : prefix;
+            else if (!prefix.empty()) dir = prefix + "/" + dir;
+            samples_.push_back({it->path().string(), dir, it->path().filename().string()});
+        }
+        ec.clear();
     }
     std::sort(samples_.begin(), samples_.end(), [](const SampleFile& a, const SampleFile& b) {
         return a.dir != b.dir ? a.dir < b.dir : lower(a.name) < lower(b.name);
@@ -140,13 +153,14 @@ void BrowserPanel::updateInfo()
     Engine& eng = Audio();
     const AppState& st = State();
     auto set = [&](const char* id, const std::string& v) { if (auto* e = doc_->GetElementById(id)) e->SetInnerRML(esc(v)); };
+    auto setName = [&](const char* id, const std::string& v) { if (auto* e = doc_->GetElementById(id)) e->SetInnerRML(NoTr(esc(v))); }; // a file name: not translated
     char d[64];
     if (tab_ == "samples") {
         auto s = eng.ChannelSample(st.channel);
         set("i-hdr", "CHANNEL SAMPLE");
         set("i-l2", "Len");
         set("i-l3", "Fmt");
-        set("i-file", s ? fileName(s->path) : "- (SoundFont channel)");
+        setName("i-file", s ? fileName(s->path) : "- (SoundFont channel)");
         if (s) std::snprintf(d, sizeof d, "%.3f s", s->Seconds());
         set("i-size", s ? d : "-");
         if (s) std::snprintf(d, sizeof d, "%dk %s", (s->rate + 500) / 1000, s->channels == 2 ? "ST" : "M");
@@ -157,7 +171,7 @@ void BrowserPanel::updateInfo()
         set("i-hdr", "CHANNEL INSTRUMENT");
         set("i-l2", "Size");
         set("i-l3", "Pres");
-        set("i-file", !path.empty() ? fileName(path) : eng.ChannelName(st.channel));
+        setName("i-file", !path.empty() ? fileName(path) : eng.ChannelName(st.channel));
         set("i-size", path.empty() ? "-" : sizeStr(fs::file_size(path, ec)));
         set("i-presets", path.empty() ? "-" : std::to_string(eng.Presets(st.channel).size()));
     }
@@ -196,14 +210,14 @@ void BrowserPanel::render()
                 int n = 0;
                 for (const PresetFile& g : presets_) n += !g.dir && g.rel.rfind(f.rel + "/", 0) == 0;
                 rml += "<div class=\"row cat\" pdir=\"" + esc(f.rel) + "\">" + pad + "<span class=\"tw\">" + (open ? "▾" : "▸") +
-                       "</span><div class=\"ic ic-cat" + (open ? " open" : "") + "\"/><span class=\"nm\">" + esc(f.name) +
+                       "</span><div class=\"ic ic-cat" + (open ? " open" : "") + "\"/><span class=\"nm\">" + NoTr(esc(f.name)) +
                        "</span><span class=\"mt\">" + std::to_string(n) + "</span></div>";
             } else {
                 const std::string top = f.rel.substr(0, f.rel.find('/'));
                 const char* icon = top == "midi" ? "ic-preset" : top == "effect" ? "ic-plugin" : top == "block" ? "ic-cat" : "ic-wav";
                 rml += "<div class=\"row\" pfile=\"" + esc(f.path) + "\" pkind=\"" + esc(top) + "\" title=\"Drag onto the " +
                        (top == "midi" ? "piano roll" : top == "effect" ? "Effects window" : top == "block" ? "playlist" : "Instrument window") + "\">" + pad +
-                       "<span class=\"tw\"/><div class=\"ic " + icon + "\"/><span class=\"nm\">" + esc(fs::path(f.name).stem().string()) + "</span></div>";
+                       "<span class=\"tw\"/><div class=\"ic " + icon + "\"/><span class=\"nm\">" + NoTr(esc(fs::path(f.name).stem().string())) + "</span></div>";
             }
         }
         if (presets_.empty()) rml = "<div class=\"row empty\"><span class=\"tw\"/><span class=\"nm\">resources/presets is empty</span></div>";
@@ -219,7 +233,7 @@ void BrowserPanel::render()
             if (matches) {
                 const bool open = !q.empty() || openDirs_.count(dir);
                 rml += "<div class=\"row cat\" folder=\"" + esc(dir) + "\"><span class=\"tw\">" + (open ? "▾" : "▸") +
-                       "</span><div class=\"ic ic-cat" + (open ? " open" : "") + "\"/><span class=\"nm\">" + esc(dir) +
+                       "</span><div class=\"ic ic-cat" + (open ? " open" : "") + "\"/><span class=\"nm\">" + NoTr(esc(dir)) +
                        "</span><span class=\"mt\">" + std::to_string(matches) + "</span></div>";
                 if (open)
                     for (size_t k = i; k < j; ++k) {
@@ -229,7 +243,7 @@ void BrowserPanel::render()
                         std::error_code ec;
                         rml += std::string("<div class=\"row") + (isCur ? " cur sel" : "") + "\" smp=\"" + esc(f.path) + "\" title=\"" +
                                esc(f.path) + "\"><span class=\"tw\"/><div class=\"ic ic-wav" + (isCur ? " cur" : "") +
-                               "\"/><span class=\"nm\">" + esc(f.name) + "</span><span class=\"mt\">" + sizeStr(fs::file_size(f.path, ec)) +
+                               "\"/><span class=\"nm\">" + NoTr(esc(f.name)) + "</span><span class=\"mt\">" + sizeStr(fs::file_size(f.path, ec)) +
                                "</span></div>";
                     }
             }

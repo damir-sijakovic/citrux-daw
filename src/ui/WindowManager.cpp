@@ -410,6 +410,7 @@ void WindowManager::dropRecording()
     Pattern* p = st.pattern();
     PianoRollView* pr = pianoRoll();
     if (!p || !pr) { st.notify("NO PATTERN"); return; }
+    pr->Checkpoint(); // undoable
     double at = pr->BeatAtWindowX(recX_, recY_); // where the drag ended
     const double snap = st.pianoSnap > 0 ? st.pianoSnap : .25;
     at = std::floor(at / snap + 1e-9) * snap;
@@ -440,7 +441,12 @@ void WindowManager::dropRecording()
 
 void WindowManager::SaveSong()
 {
-    if (State().songFile.empty()) { SaveSongDialog(); return; }
+    const std::string& f = State().songFile;
+    if (f.empty() || f.rfind(ShippedSongsDir() + "/", 0) == 0) { // new, or an example: into the user's songs
+        if (!f.empty()) State().songFile = SongsDir() + "/" + std::filesystem::path(f).filename().string();
+        SaveSongDialog();
+        return;
+    }
     std::string err;
     if (SaveSongFile(State().songFile, err)) State().notify("SAVED " + std::filesystem::path(State().songFile).stem().string());
     else State().notify(err);
@@ -475,6 +481,20 @@ bool WindowManager::OnKey(Rml::Input::KeyIdentifier key, int modifiers)
     case KI_RIGHT: if (typing) return false; RackPanel::StepProgram(State().channel, 1); return true;
     case KI_DELETE: if (typing || !pr) return false; pr->DeleteSelected(); return true;
     case KI_A: if (!ctrl || typing || !pr) return false; pr->SelectAll(); return true;
+    case KI_C: if (!ctrl || typing || !pr) return false; if (int n = pr->Copy()) State().notify(std::to_string(n) + " NOTES COPIED"); return true;
+    case KI_X: if (!ctrl || typing || !pr) return false; if (int n = pr->Cut()) State().notify(std::to_string(n) + " NOTES CUT"); return true;
+    case KI_V: { // at the beat under the mouse when it is over the piano roll
+        if (!ctrl || typing || !pr) return false;
+        bool over = false;
+        for (Rml::Element* x = doc_->GetContext()->GetHoverElement(); x && !over; x = x->GetParentNode()) over = x == pr;
+        if (int n = pr->Paste(over)) State().notify(std::to_string(n) + " NOTES PASTED");
+        return true;
+    }
+    case KI_D: if (!ctrl || typing || !pr) return false; pr->Duplicate(); return true;
+    case KI_Z: if (!ctrl || typing || !pr) return false; // Ctrl+Shift+Z: redo
+        if (modifiers & KM_SHIFT ? !pr->Redo() : !pr->Undo()) State().notify(modifiers & KM_SHIFT ? "NOTHING TO REDO" : "NOTHING TO UNDO");
+        return true;
+    case KI_Y: if (!ctrl || typing || !pr) return false; if (!pr->Redo()) State().notify("NOTHING TO REDO"); return true;
     case KI_Q: if (!ctrl || typing || !pr) return false; pr->Quantize(); return true;
     case KI_R: if (!ctrl || typing) return false; ToggleRecord(); return true;
     case KI_S: if (!ctrl || typing) return false; SaveSong(); return true;
@@ -494,6 +514,12 @@ void WindowManager::setText(const char* id, const std::string& text)
 
 void WindowManager::Update(double dt)
 {
+    if (Rml::Element* m = doc_->GetElementById("mi-clip2pl")) // the Audio Clips menu: needs a clip selected
+        m->SetClass("dis", State().clipSel < 0 || !IsClipChannel(State().clipSel));
+    if (Rml::Element* m = doc_->GetElementById("mi-keepsel")) { // the piano roll menu: needs a selection
+        PianoRollView* pv = pianoRoll();
+        m->SetClass("dis", !(pv && pv->HasSelection()));
+    }
     uiTime_ += dt;
     if (!exportPath_.empty() && --exportWait_ <= 0) { // the export (blocks for a moment: rendered faster than real time)
         std::string err;
@@ -619,6 +645,7 @@ void WindowManager::Update(double dt)
             p = st.song.findPattern(st.currentPattern);
         }
         const int ch = p->channel;
+        if (PianoRollView* pv = pianoRoll()) pv->Checkpoint(); // undoable
         double at = 0;
         if (PianoRollView* pr = pianoRoll()) {
             const double snap = st.pianoSnap > 0 ? st.pianoSnap : .25;
@@ -834,7 +861,7 @@ void WindowManager::ProcessEvent(Rml::Event& e)
             if (Rml::Element* m = doc_->GetElementById("instmenu")) m->SetClass("open", false);
         if (verb != "rackrep")
             if (Rml::Element* m = doc_->GetElementById("rackmenu")) m->SetClass("open", false); // the rack's right-click menu
-        for (const char* id : {"prmenu", "mxmenu", "automenu", "kbmenu"}) // the windows' menus: the button toggles, any other click closes
+        for (const char* id : {"prmenu", "mxmenu", "automenu", "kbmenu", "clipsmenu"}) // the windows' menus: the button toggles, any other click closes
             if (Rml::Element* m = doc_->GetElementById(id)) m->SetClass("open", verb == id && !m->IsClassSet("open"));
         if (verb == "songopen") OpenSongDialog();
         else if (verb == "settings") ShowWindow("settings", true);
@@ -858,6 +885,30 @@ void WindowManager::ProcessEvent(Rml::Event& e)
                          {{"New song", [] { NewSong(); }, DialogButton::Danger, true}, {"Cancel", nullptr, DialogButton::Cancel}});
         } else if (verb == "sidebar") ToggleSidebar();
         else if (verb == "qzopen") ShowWindow("quantize", true);
+        else if (verb == "clip2pl") { // the Audio Clips window: the selected clip onto the playlist, at the playhead
+            std::string err;
+            const int c = st.clipSel;
+            if (c < 0 || !IsClipChannel(c)) st.notify("SELECT AN AUDIO CLIP FIRST (CLICK IT)");
+            else if (!SendClipToPlaylist(c, Audio().Position(), err)) st.notify(err);
+            else {
+                auto smp = Audio().ChannelSample(c);
+                st.notify("SENT TO THE PLAYLIST: " + (smp ? smp->name : Audio().ChannelName(c)));
+                ShowWindow("playlist", true);
+            }
+        }
+        else if (verb == "prtrim") {
+            ShowMenu(false);
+            PianoRollView* pv = pianoRoll();
+            if (const int n = pv ? pv->Trim() : 0) st.notify(std::to_string(n) + " NOTES MOVED TO THE START");
+            else st.notify("NO NOTES IN THE PATTERN");
+        }
+        else if (verb == "prkeepsel") {
+            ShowMenu(false);
+            if (PianoRollView* pv = pianoRoll(); pv && pv->HasSelection()) {
+                const int n = pv->KeepSelection();
+                st.notify(std::to_string(n) + " NOTES KEPT, MOVED TO THE START");
+            } else st.notify("SELECT NOTES FIRST (CTRL+DRAG, SHIFT+CLICK)");
+        }
         else if (verb == "autonest") { // automation below the playlist's tracks
             st.autoNested = !st.autoNested;
             if (st.autoNested) ShowWindow("playlist", true);
@@ -897,6 +948,7 @@ void WindowManager::ProcessEvent(Rml::Event& e)
                                    [this](int m) {
                                        dumpMinutes_ = m;
                                        std::string msg;
+                                       if (PianoRollView* pv = pianoRoll()) pv->Checkpoint(); // undoable
                                        DumpPlayHistory(m, msg);
                                        State().notify(msg);
                                        ShowWindow("pianoroll", true);

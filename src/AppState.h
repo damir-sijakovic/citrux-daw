@@ -5,6 +5,8 @@
 #include <string>
 #include <vector>
 
+namespace Rml { class ElementDocument; }
+
 namespace daw {
 
 enum class EditTool { Draw, Erase, Mute };
@@ -46,6 +48,9 @@ struct AppState {
     size_t savedHash = 0;        // StateHash() when the song was last saved / loaded / created
     // Settings (saved in the session): ask before exit, the tempo of a new song, the interface scale
     bool confirmExit = true;
+    std::string backdrop;        // Settings > Backdrop: an image in resources/backdrops (tiled), empty = the plain background
+    bool backdropTint = false;
+    std::string language = "en"; // Settings > Language: resources/locale/<language>.json (a restart switches it)   // Settings > Tint: the image under the scheme's background color
     int newSongBpm = 120;
     int keyLayout = 0; // PC keyboard notes: 0 Default (piano rows), 1 Alternative (chromatic, row by row)
     bool keyReverse = false; // the PC keys' notes in reverse order (the same range, the top note on Z)
@@ -56,6 +61,7 @@ struct AppState {
     bool chooseSample = false;   // request: file dialog for the selected channel's sample (a Slicer's loop too)
     int slicerSel = 0;           // the Slicer's selected slice (Instrument window)
     int drumPad = 0;             // the Drum Sampler's selected pad (0..15)
+    int clipSel = -1;            // the Audio Clips window's selected clip (a channel; its own, not `channel`)
     int autoLane = 0;            // the automation lane shown in the Automation window (0 = none)
     bool openAutomation = false; // request: show the Automation window
     bool autoNested = false;     // automation lanes shown below the playlist's tracks (remembered)
@@ -68,6 +74,7 @@ struct AppState {
     std::string presetDialog, presetDir, fileKind, filePath; // presetDir: where the dialog starts
     int presetRevision = 0; // bumped when a preset file is written (the browser lists it)
     float dropX = 0, dropY = 0; // where a browser drag was dropped (window px; a block on the playlist)
+    float mouseX = -1, mouseY = -1; // the mouse now (window px, as RmlUi counts them): keys that act where it is
 
     // Channels in the rack / mixer. The engine always has kChannels slots; a song uses some of them.
     std::array<bool, kChannels> used{};
@@ -113,7 +120,7 @@ std::vector<int> UsedChannels();
 std::vector<int> RackChannels(); // in use, without the Audio Clips (the Channel rack, mixer, pickers)
 std::vector<int> ClipChannels(); // the Audio Clips (the Audio Clips window)
 void UseChannel(int ch);         // show a slot in the rack (e.g. when something gives it an instrument)
-enum class Instrument { SoundFont, Sample, HexWave, Wavetable, Dexed, Mono, Slicer, PlaylistSample, Drums, String, Acid, Oldtimer, NoiseGen, Empty, Chip, DrumSampler }; // Dexed = "FM (Dexed)"
+enum class Instrument { SoundFont, Sample, HexWave, Wavetable, Dexed, Mono, Slicer, PlaylistSample, Drums, String, Acid, Oldtimer, NoiseGen, Empty, Chip, DrumSampler, Vocal }; // Dexed = "FM (Dexed)"
 int AddInstrument(Instrument kind); // lowest free slot: SoundFont piano, empty sampler or HexWave synth; -1 if full
 void ReplaceInstrument(int ch, Instrument kind); // a new instrument on the channel; its patterns, mixer and effects stay
 // Blocks (resources/presets/block): a pattern with its channel's instrument and effects (no
@@ -131,6 +138,19 @@ void SyncClipPattern(int ch);
 void SyncClipPatterns(); // every Audio Clip channel (the tempo changed)
 // a sample dropped on the playlist: a new Audio Clip channel, its pattern and a clip there
 bool AddPlaylistSample(const std::string& path, int track, double beat, std::string& error);
+// A recording (the Audio Clips window's Rec: interleaved stereo at the engine's rate) saved as
+// ~/Documents/citrux-files/samples/recordings/clip_N.wav (the next free N) and made an Audio Clip
+// (in the Audio Clips window; not put on the playlist). Returns the name ("clip_7"), "" on failure.
+std::string AddRecordedClip(const std::vector<float>& lr, std::string& error);
+// An Audio Clip channel onto the playlist at `beat`, on the first track free there.
+bool SendClipToPlaylist(int ch, double beat, std::string& error);
+// The take being recorded (Audio Clips window, remote clip_record): start, keep it growing (every
+// frame), stop (-> AddRecordedClip: the name, "" + error when nothing / failed).
+void ClipRecStart();
+void ClipRecPoll();
+std::string ClipRecStop(std::string& error);
+bool ClipRecording();
+double ClipRecSeconds();
 bool RemoveChannel(int ch);      // also deletes its patterns and clips (the last channel too: an empty rack)
 bool AssignSoundFont(int ch, const std::string& path);
 bool AddSendBus();    // a new send bus (mixer menu), selected
@@ -150,8 +170,9 @@ void MarkSaved();
 bool Unsaved();
 
 // Song files (.dsong, text): rack + effects + mixer + song, in resources/songs by default.
-std::string SongsDir();
-std::string SongFilePath(const std::string& nameOrPath); // "my tune" -> <SongsDir>/my tune.dsong
+std::string SongsDir();        // ~/Documents/citrux-files/songs: new songs are saved here
+std::string ShippedSongsDir(); // resources/songs (the examples)
+std::string SongFilePath(const std::string& nameOrPath, bool forSave = false); // "my tune" -> <SongsDir>/my tune.dsong (loading: else the shipped one)
 bool SaveSongFile(const std::string& path, std::string& error);
 bool LoadSongFile(const std::string& path, std::string& error);
 
@@ -164,5 +185,17 @@ bool ExportWav(const std::string& path, std::string& error, double* seconds = nu
 // a beat; the pattern grows to whole bars. Returns the notes added; message: what to show.
 int DumpPlayHistory(double minutes, std::string& message);
 std::string ExportsDir(); // resources/exports
+// The user's own files: ~/Documents/citrux-files, with the same folders as resources/ (made at
+// start when missing: samples, presets, songs, soundfonts...). The browser lists its samples and
+// presets too.
+std::string UserFilesDir();
+void MakeUserFilesDir();
+// Settings > Backdrop: the images in resources/backdrops (file names), and the workspace showing one
+std::vector<std::string> BackdropFiles();
+// Vocal: the MBROLA voice databases found (~/Documents/citrux-files/voices, resources/voices), full
+// paths; a channel's voice set from a path or a name ("us1"); the first one found for a new channel.
+std::vector<std::string> VocalVoiceFiles();
+bool SetVocalVoiceFile(int ch, const std::string& pathOrName);
+void ApplyBackdrop(Rml::ElementDocument* doc);
 
 } // namespace daw

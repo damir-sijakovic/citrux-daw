@@ -1,4 +1,5 @@
 #include "AppState.h"
+#include <RmlUi/Core/ElementDocument.h>
 #include "Automation.h"
 #include "audio/Engine.h"
 #include "audio/MidiIn.h"
@@ -164,6 +165,7 @@ int AddAutomationLane(const std::string& target)
     AppState& st = State();
     SeqLane check;
     if (!ResolveAutoTarget(target, check)) { st.notify("CAN NOT AUTOMATE " + target); return 0; }
+    if (IsModulated(target)) { st.notify("A MODULATOR MOVES IT: REMOVE THE MODULATOR (OR ITS TARGET) FIRST"); return 0; }
     for (const AutoLane& l : st.song.automation)
         if (l.target == target) { st.autoLane = l.id; return l.id; }
     AutoLane l;
@@ -348,6 +350,10 @@ size_t StateHash()
             o << "chip";
             for (int k = 0; k < ChipParams::kCount; ++k) o << ',' << eng.chip[c].Get(k);
         }
+        if (eng.IsVocal(c)) {
+            o << "vocal" << eng.VocalVoice(c);
+            for (int k = 0; k < VocalParams::kCount; ++k) o << ',' << eng.vocal[c].Get(k);
+        }
         if (eng.IsDrumSampler(c)) {
             o << "dsamp";
             for (int k = 0; k < DrumSamplerParams::kCount; ++k) o << ',' << eng.dsamp[c].Get(k);
@@ -443,6 +449,15 @@ static void setInstrument(int ch, Instrument kind)
     else if (kind == Instrument::NoiseGen) { eng.ngen[ch].Reset(); eng.SetNoiseGen(ch); }
     else if (kind == Instrument::Chip) { eng.chip[ch].Reset(); eng.SetChip(ch); }
     else if (kind == Instrument::DrumSampler) { eng.dsamp[ch].Reset(); eng.SetDrumSampler(ch); eng.SetDrumPads(ch, nullptr); }
+    else if (kind == Instrument::Vocal) { // the first voice found (none: it says so in the Instrument window)
+        eng.vocal[ch].Reset();
+        eng.SetVocal(ch);
+        if (eng.VocalVoice(ch).empty()) {
+            const auto voices = VocalVoiceFiles();
+            if (!voices.empty()) SetVocalVoiceFile(ch, voices.front());
+            else State().notify("NO MBROLA VOICES: PUT ONE (E.G. US1) IN DOCUMENTS/CITRUX-FILES/VOICES");
+        }
+    }
     else if (kind == Instrument::Empty) eng.SetEmptyChannel(ch); // no instrument (its SoundFont went above)
     else if (kind == Instrument::Drums) { eng.drum[ch].Reset(); eng.SetDrumSynth(ch); } // the default kit (GM keys)
     else if (kind == Instrument::Slicer) { eng.slicer[ch].Reset(); eng.SetSlicer(ch); eng.SetSlices(ch, nullptr); }
@@ -885,6 +900,19 @@ void applyInstrument(const Values& v, int c, const std::string& n)
         eng.SetEmptyChannel(c);
         return;
     }
+    if (auto vv = v.find("vocal" + n); vv != v.end()) { // vocalN=parameters, vocalvoiceN=the voice
+        eng.vocal[c].Reset();
+        std::stringstream ps(vv->second);
+        int k = 0;
+        for (std::string pv; std::getline(ps, pv, ',') && k < VocalParams::kCount; ++k) eng.vocal[c].Set(k, float(std::atof(pv.c_str())));
+        eng.SetVocal(c);
+        if (auto vp = v.find("vocalvoice" + n); vp != v.end() && !vp->second.empty()) {
+            std::string path = loadPath(vp->second);
+            std::error_code ec;
+            if (!std::filesystem::exists(path, ec)) path = std::filesystem::path(path).filename().string(); // moved: the same name elsewhere
+            SetVocalVoiceFile(c, path);
+        }
+    }
     if (auto dv = v.find("dsamp" + n); dv != v.end()) { // dsampN=parameters, dsamppadsN=the pads' samples (| between)
         eng.dsamp[c].Reset();
         std::stringstream ps(dv->second);
@@ -1130,6 +1158,11 @@ void writeInstrument(std::ostream& out, int c, const std::string& n, bool withSo
         for (int k = 0; k < OldParams::kCount; ++k) out << (k ? "," : "") << eng.old[c].Get(k);
         out << "\n";
     }
+    if (eng.IsVocal(c)) { // vocalN=all parameters, vocalvoiceN=the voice database
+        out << "vocal" << n << "=";
+        for (int k = 0; k < VocalParams::kCount; ++k) out << (k ? "," : "") << eng.vocal[c].Get(k);
+        out << "\nvocalvoice" << n << "=" << storePath(eng.VocalVoice(c)) << "\n";
+    }
     if (eng.IsDrumSampler(c)) { // dsampN=all parameters, dsamppadsN=the pads' samples
         out << "dsamp" << n << "=";
         for (int k = 0; k < DrumSamplerParams::kCount; ++k) out << (k ? "," : "") << eng.dsamp[c].Get(k);
@@ -1226,6 +1259,9 @@ void LoadSession()
     st.uiScale = std::clamp(geti("ui_scale", 100), 50, 250) / 100.f;
     st.keyLayout = std::clamp(geti("keyboard_layout", 0), 0, 1);
     st.keyReverse = geti("keyboard_reverse", 0) != 0;
+    st.backdrop = gets("backdrop", "");
+    st.backdropTint = geti("backdrop_tint", 0) != 0;
+    st.language = gets("language", "en");
     Audio().SetDeviceOptions(gets("audio_device", "default"), std::clamp(geti("audio_buffer_ms", 20), 2, 500));
     Audio().SetMetronomeVolume(std::clamp(geti("metronome_volume", 70), 0, 100) / 100.f);
     SetColorScheme(geti("color_scheme", kSchemeDefault)); // the stylesheet follows when the window is loaded
@@ -1269,19 +1305,111 @@ void SaveSession()
     out << "ui_scale=" << int(std::lround(st.uiScale * 100)) << "\n";
     out << "color_scheme=" << ColorScheme() << "\n";
     out << "keyboard_layout=" << st.keyLayout << "\nkeyboard_reverse=" << (st.keyReverse ? 1 : 0) << "\n";
+    out << "backdrop=" << st.backdrop << "\nbackdrop_tint=" << (st.backdropTint ? 1 : 0) << "\nlanguage=" << st.language << "\n";
 }
 
 /* ------------------------------------------------------------ song files */
 
-std::string SongsDir() { return State().root + "/resources/songs"; }
+std::string SongsDir() { return UserFilesDir() + "/songs"; } // the user's songs (~/Documents/citrux-files/songs)
+std::string ShippedSongsDir() { return State().root + "/resources/songs"; }
 std::string ExportsDir() { return State().root + "/resources/exports"; }
 
-std::string SongFilePath(const std::string& nameOrPath)
+std::string UserFilesDir()
+{
+    const char* home = std::getenv("HOME");
+    return std::string(home && *home ? home : ".") + "/Documents/citrux-files";
+}
+
+std::vector<std::string> BackdropFiles()
+{
+    namespace fs = std::filesystem;
+    std::vector<std::string> out;
+    std::error_code ec;
+    for (const auto& e : fs::directory_iterator(fs::path(State().root) / "resources" / "backdrops", ec)) {
+        std::string ext = e.path().extension().string();
+        for (char& c : ext) c = char(std::tolower((unsigned char)c));
+        if (e.is_regular_file(ec) && (ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".gif" || ext == ".bmp" || ext == ".tga"))
+            out.push_back(e.path().filename().string());
+    }
+    std::sort(out.begin(), out.end(), [](const std::string& a, const std::string& b) {
+        return std::lexicographical_compare(a.begin(), a.end(), b.begin(), b.end(), [](char x, char y) { return std::tolower((unsigned char)x) < std::tolower((unsigned char)y); });
+    });
+    return out;
+}
+
+void ApplyBackdrop(Rml::ElementDocument* doc)
+{
+    Rml::Element* w = doc ? doc->GetElementById("workspace") : nullptr;
+    if (!w) return;
+    const std::string& b = State().backdrop;
+    std::error_code ec;
+    if (b.empty() || b.find('/') != std::string::npos || !std::filesystem::exists(State().root + "/resources/backdrops/" + b, ec)) {
+        w->SetProperty("decorator", "none"); // None: the scheme's background color only
+        return;
+    }
+    std::string deco = "image(../../resources/backdrops/" + b + " repeat)"; // tiled from the top left
+    if (State().backdropTint) { // the scheme's background color over it, mostly opaque
+        w->RemoveProperty("decorator");
+        const Rml::Colourb c = w->GetProperty<Rml::Colourb>("background-color");
+        char col[32];
+        std::snprintf(col, sizeof col, "#%02x%02x%02xc0", c.red, c.green, c.blue);
+        deco = "linear-gradient(180deg, " + std::string(col) + ", " + col + "), " + deco; // the first is drawn on top
+    }
+    w->SetProperty("decorator", deco);
+}
+
+std::vector<std::string> VocalVoiceFiles()
+{
+    namespace fs = std::filesystem;
+    std::vector<std::string> out;
+    std::error_code ec;
+    for (const fs::path& dir : {fs::path(UserFilesDir()) / "voices", fs::path(State().root) / "resources" / "voices"})
+        for (auto it = fs::recursive_directory_iterator(dir, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
+            if (!it->is_regular_file(ec)) continue;
+            std::string ext = it->path().extension().string();
+            for (char& c : ext) c = char(std::tolower((unsigned char)c));
+            // an MBROLA voice: a file without an extension (us1, de2...), not small; its readme and samples are not
+            if (!ext.empty() || it->file_size(ec) < 100000) continue;
+            out.push_back(it->path().string());
+        }
+    std::sort(out.begin(), out.end(), [](const std::string& a, const std::string& b) { return fs::path(a).filename() < fs::path(b).filename(); });
+    return out;
+}
+
+bool SetVocalVoiceFile(int ch, const std::string& pathOrName)
+{
+    namespace fs = std::filesystem;
+    std::string path = pathOrName;
+    if (!path.empty() && path.find('/') == std::string::npos) // a name: the voice with that file name
+        for (const std::string& f : VocalVoiceFiles())
+            if (fs::path(f).filename() == path) { path = f; break; }
+    std::string err;
+    if (!Audio().SetVocalVoice(ch, path, err)) { State().notify(err); return false; }
+    State().touch();
+    return true;
+}
+
+void MakeUserFilesDir()
+{
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    const fs::path user = UserFilesDir();
+    fs::create_directories(user, ec);
+    if (ec) { std::fprintf(stderr, "cannot create %s: %s\n", user.c_str(), ec.message().c_str()); return; }
+    for (const auto& e : fs::directory_iterator(fs::path(State().root) / "resources", ec)) // resources/'s folders (not their contents)
+        if (e.is_directory(ec)) fs::create_directories(user / e.path().filename(), ec);
+    fs::create_directories(user / "voices", ec); // MBROLA voices for the Vocal instrument (not shipped: their licences)
+}
+
+std::string SongFilePath(const std::string& nameOrPath, bool forSave)
 {
     std::string p = nameOrPath;
     if (fs::path(p).extension() != ".dsong") p += ".dsong";
     if (fs::path(p).is_absolute() || p.find('/') != std::string::npos) return p;
-    return SongsDir() + "/" + p;
+    // the user's folder; a name only the shipped songs have loads from there (saving one goes to the user's)
+    const std::string user = SongsDir() + "/" + p, shipped = ShippedSongsDir() + "/" + p;
+    std::error_code ec;
+    return !forSave && !fs::exists(user, ec) && fs::exists(shipped, ec) ? shipped : user;
 }
 
 bool SaveSongFile(const std::string& path, std::string& error)
@@ -1412,22 +1540,131 @@ bool LoadBlockFile(const std::string& path, int track, double beat, std::string&
     return true;
 }
 
-bool AddPlaylistSample(const std::string& path, int track, double beat, std::string& error)
+static int addClipChannel(const std::string& path, std::string& error);
+
+namespace {
+std::vector<float> gTake;
+bool gTakeOn = false;
+}
+
+void ClipRecStart()
+{
+    gTake.clear();
+    Audio().StartCapture();
+    gTakeOn = true;
+}
+
+void ClipRecPoll()
+{
+    if (gTakeOn) Audio().DrainCapture(gTake);
+}
+
+std::string ClipRecStop(std::string& error)
+{
+    if (!gTakeOn) { error = "not recording"; return ""; }
+    Audio().StopCapture();
+    Audio().DrainCapture(gTake); // the last blocks
+    gTakeOn = false;
+    const std::string name = AddRecordedClip(gTake, error);
+    gTake.clear();
+    return name;
+}
+
+bool ClipRecording() { return gTakeOn; }
+double ClipRecSeconds() { return double(gTake.size() / 2) / std::max(1, Audio().SampleRate()); }
+
+std::string AddRecordedClip(const std::vector<float>& lr, std::string& error)
+{
+    namespace fs = std::filesystem;
+    const size_t frames = lr.size() / 2;
+    if (frames == 0) { error = "nothing was recorded"; return ""; }
+    const int rate = Audio().SampleRate();
+    // the next number after the highest clip_N.wav there
+    const fs::path dir = fs::path(UserFilesDir()) / "samples" / "recordings";
+    std::error_code ec;
+    fs::create_directories(dir, ec);
+    int next = 1;
+    for (const auto& e : fs::directory_iterator(dir, ec)) {
+        const std::string stem = e.path().stem().string();
+        if (stem.rfind("clip_", 0) == 0 && e.path().extension() == ".wav") next = std::max(next, std::atoi(stem.c_str() + 5) + 1);
+    }
+    const std::string name = "clip_" + std::to_string(next);
+    const fs::path path = dir / (name + ".wav");
+    // 24-bit PCM stereo
+    FILE* f = std::fopen(path.c_str(), "wb");
+    if (!f) { error = "can not write " + path.string(); return ""; }
+    const uint16_t channels = 2, bits = 24, format = 1, align = channels * bits / 8;
+    const uint32_t r = uint32_t(rate), byteRate = r * align, fmtLen = 16, dataBytes = uint32_t(frames * align), riff = 36 + dataBytes;
+    std::fwrite("RIFF", 1, 4, f); std::fwrite(&riff, 4, 1, f); std::fwrite("WAVEfmt ", 1, 8, f);
+    std::fwrite(&fmtLen, 4, 1, f); std::fwrite(&format, 2, 1, f); std::fwrite(&channels, 2, 1, f);
+    std::fwrite(&r, 4, 1, f); std::fwrite(&byteRate, 4, 1, f); std::fwrite(&align, 2, 1, f); std::fwrite(&bits, 2, 1, f);
+    std::fwrite("data", 1, 4, f); std::fwrite(&dataBytes, 4, 1, f);
+    std::vector<uint8_t> bytes;
+    bytes.reserve(lr.size() * 3);
+    for (float x : lr) {
+        const int32_t v = int32_t(std::lround(std::clamp(x, -1.f, 1.f) * 8388607.f));
+        bytes.push_back(uint8_t(v & 255));
+        bytes.push_back(uint8_t((v >> 8) & 255));
+        bytes.push_back(uint8_t((v >> 16) & 255));
+    }
+    std::fwrite(bytes.data(), 1, bytes.size(), f);
+    const bool ok = std::ferror(f) == 0;
+    std::fclose(f);
+    if (!ok) { error = "writing " + path.string() + " failed"; return ""; }
+    if (addClipChannel(path.string(), error) < 0) return ""; // an Audio Clip (not put on the playlist: drag it there)
+    return name;
+}
+
+// a new Audio Clip channel playing that file (its pattern: one note as long as the sample); -1: error
+static int addClipChannel(const std::string& path, std::string& error)
 {
     AppState& st = State();
     Engine& eng = Audio();
     int ch = -1;
     for (int c = 0; c < kChannels && ch < 0; ++c)
         if (!st.used[size_t(c)]) ch = c;
-    if (ch < 0) { error = "all 32 channels are in use"; return false; }
+    if (ch < 0) { error = "all 32 channels are in use"; return -1; }
     eng.ClearFx(ch);
     Strip& s = eng.strip[ch];
     s.gain = 1.f; s.pan = 0.f; s.mute = false; s.solo = false; s.pre = false; s.route = -1;
     for (auto& x : s.send) x = 0.f;
     setInstrument(ch, Instrument::PlaylistSample); // (its route: the master)
-    if (!eng.LoadSample(ch, path, error)) return false;
+    if (!eng.LoadSample(ch, path, error)) return -1;
     UseChannel(ch);
     SyncClipPattern(ch);
+    st.clipSel = ch; // the new clip: selected in the Audio Clips window
+    st.touch();
+    return ch;
+}
+
+bool SendClipToPlaylist(int ch, double beat, std::string& error)
+{
+    AppState& st = State();
+    if (!IsClipChannel(ch)) { error = "not an audio clip"; return false; }
+    Pattern* p = nullptr;
+    for (Pattern& x : st.song.patterns)
+        if (x.channel == ch) { p = &x; break; }
+    if (!p) { error = "the audio clip has no pattern"; return false; }
+    beat = std::max(0.0, beat);
+    int track = 0;
+    bool found = false;
+    for (int t = 0; t < int(st.song.tracks.size()) && !found; ++t) { // the first track with nothing there
+        bool busy = false;
+        for (const Clip& c : st.song.clips)
+            busy |= c.track == t && c.start < beat + p->length && beat < c.start + c.length;
+        if (!busy) { track = t; found = true; }
+    }
+    if (!found) { error = "every track is busy there"; return false; }
+    st.song.clips.push_back({st.song.newId(), track, p->id, beat, p->length, false});
+    st.touch();
+    return true;
+}
+
+bool AddPlaylistSample(const std::string& path, int track, double beat, std::string& error)
+{
+    AppState& st = State();
+    const int ch = addClipChannel(path, error);
+    if (ch < 0) return false;
     Pattern* p = nullptr;
     for (Pattern& x : st.song.patterns)
         if (x.channel == ch) { p = &x; break; }

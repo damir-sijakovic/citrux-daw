@@ -35,6 +35,8 @@ private:
     std::vector<int> shownDis_;
     int shownPreset_ = -2; // the preset the menu shows (-1 = none)
     bool syncing_ = false;
+    bool rerender_ = false; // renderOptions on the next Update
+    int modType_ = 0; // a modulator's Type list: 0 instrument, 1 Midi FX, 2 effects
     int userParam_ = -1;                                   // the slider the user moved last, and when
     std::chrono::steady_clock::time_point userTime_{};
 };

@@ -43,6 +43,8 @@ struct FxContext {
     // (interleaved stereo, `frames` long); a channel an effect listens to (SourceChannel) is rendered
     // before the others, so its tap is this block's
     const float* const* taps = nullptr;
+    // every channel's loudness in the last block (RMS after its effects; 0 when silent): the Follower
+    const float* levels = nullptr;
 };
 
 // A note travelling through a channel's note effects to its instrument. `from` >= 0 asks the
@@ -115,6 +117,7 @@ public:
     // block (`in`) into the notes for the next stage (`out`); called once per block, also with no
     // input, so they can generate notes over time. Process() is not used for them.
     virtual bool IsNoteFx() const { return false; }
+    virtual bool IsModFx() const { return false; } // a modulator (ModFx.h): first in the chain, moves a slider
     virtual int SourceChannel() const { return -1; } // a channel (0-based) whose audio this effect hears
     virtual void Notes(const NoteBuf& in, NoteBuf& out, int frames, const FxContext& ctx) {}
     virtual void NotesReset() {} // forget held / sounding notes (panic, chain changes)

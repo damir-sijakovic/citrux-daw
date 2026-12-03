@@ -57,6 +57,7 @@ void EffectsPanel::Update()
     int& s = sel();
     if (eng.FxCount(ch) == 0) s = -1;
     else s = std::clamp(s, 0, eng.FxCount(ch) - 1);
+    if (rerender_) { rerender_ = false; renderOptions(); } // asked for from inside an event (its select must not go mid-event)
 
     // preset files: save the selected effect, or load one (on the selected effect when it is that
     // type, else as a new effect after it); from the Load / Save buttons or dropped from the browser
@@ -120,13 +121,16 @@ void EffectsPanel::renderAvailable()
     if (!list) return;
     const bool master = State().fxTarget() >= kMasterFx; // the master or a send bus
     std::string rml;
-    for (int note = 1; note >= 0; --note) { // note effects first (they come before the instrument)
-        if (note && master) continue;      // the master and the send buses have no notes
-        rml += std::string("<div class=\"row cat\"><span class=\"tw\"/><span class=\"nm\">") + (note ? "Note FX" : "Audio FX") + "</span></div>";
+    for (int sec = 0; sec < 3; ++sec) { // modulators, note effects (they come before the instrument), audio effects
+        if (sec < 2 && master) continue;   // the master and the send buses have no notes
+        static const char* const kSec[3] = {"Modulation FX", "Note FX", "Audio FX"};
+        static const char* const kIc[3] = {"ic-mod", "ic-note", "ic-fx"};
+        rml += std::string("<div class=\"row cat\"><span class=\"tw\"/><span class=\"nm\">") + kSec[sec] + "</span></div>";
         for (const EffectType& t : EffectTypes()) {
-            if (t.make()->IsNoteFx() != bool(note)) continue;
+            const auto probe = t.make();
+            if ((probe->IsModFx() ? 0 : probe->IsNoteFx() ? 1 : 2) != sec) continue;
             rml += std::string("<div class=\"row\" fxadd=\"") + t.id + "\" title=\"" + esc(t.info) +
-                   " (click to add)\"><span class=\"tw\">+</span><div class=\"ic " + (note ? "ic-note" : "ic-fx") + "\"/><span class=\"nm\">" +
+                   " (click to add)\"><span class=\"tw\"/><div class=\"ic " + kIc[sec] + "\"/><span class=\"nm\">" +
                    esc(t.name) + "</span></div>";
         }
     }
@@ -140,11 +144,12 @@ void EffectsPanel::renderChain()
     Engine& eng = Audio();
     const int ch = State().fxTarget(), n = eng.FxCount(ch);
     std::string rml;
-    const int nNote = eng.NoteFxCount(ch);
+    const int nNote = eng.NoteFxCount(ch), nMod = eng.ModFxCount(ch);
     for (int i = 0; i < n; ++i) {
         const Effect* fx = eng.Fx(ch, i);
         const std::string si = std::to_string(i);
-        if (i == 0 && nNote > 0) rml += "<div class=\"row cat\"><span class=\"tw\"/><span class=\"nm\">Note FX -> instrument</span></div>";
+        if (i == 0 && nMod > 0) rml += "<div class=\"row cat\"><span class=\"tw\"/><span class=\"nm\">Modulation FX</span></div>";
+        if (i == nMod && nNote > nMod) rml += "<div class=\"row cat\"><span class=\"tw\"/><span class=\"nm\">Note FX -> instrument</span></div>";
         if (i == nNote) rml += "<div class=\"row cat\"><span class=\"tw\"/><span class=\"nm\">Audio FX</span></div>";
         rml += std::string("<div class=\"row fxrow") + (i == sel() ? " sel" : "") + "\" fxsel=\"" + si + "\"><span class=\"pn\">" +
                std::to_string(i + 1) + "</span><div class=\"led fxled" + (fx->bypass ? "" : " on") + "\" id=\"fxled" + si +
@@ -170,6 +175,18 @@ void EffectsPanel::renderOptions()
     }
     const auto& ps = fx->Params();
     std::string rml;
+    if (fx->IsModFx()) { // what it moves: the type, then the slider (the ones free of automation and other modulators)
+        const int ch = State().fxTarget();
+        const std::string cur = ModTargetOf(ch, sel());
+        if (!cur.empty()) modType_ = ModTargetType(ch, cur);
+        static const char* const kTypes[3] = {"Instrument", "Midi FX", "Effects"};
+        rml += "<div class=\"fxp\"><span class=\"fxpn\">Type</span><select class=\"fxsel\" id=\"fx-modtype\">";
+        for (int k = 0; k < 3; ++k) rml += "<option value=\"" + std::to_string(k) + "\">" + kTypes[k] + "</option>";
+        rml += "</select><div class=\"grow\"/></div>";
+        rml += "<div class=\"fxp\"><span class=\"fxpn\">Slider</span><select class=\"fxsel\" id=\"fx-modtarget\"><option value=\"\">(none)</option>";
+        for (const auto& [t, label] : ModTargetsFor(ch, modType_, cur)) rml += "<option value=\"" + esc(t) + "\">" + esc(label) + "</option>";
+        rml += "</select><div class=\"grow\"/></div>";
+    }
     if (const char* tag = fx->ViewTag()) rml += std::string("<") + tag + " id=\"fx-view\"/>";
     if (!fx->Presets().empty()) { // a menu of named settings
         rml += "<div class=\"fxp\"><span class=\"fxpn\">Preset</span><select class=\"fxsel\" id=\"fx-preset\"><option value=\"\">-</option>";
@@ -226,6 +243,10 @@ void EffectsPanel::renderOptions()
     }
     syncing_ = true;
     box->SetInnerRML(rml);
+    if (fx->IsModFx()) { // the drop-downs show the modulator's target
+        if (auto* s = dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("fx-modtype"))) s->SetValue(std::to_string(modType_));
+        if (auto* s = dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("fx-modtarget"))) s->SetValue(ModTargetOf(State().fxTarget(), sel()));
+    }
     syncing_ = false;
     if (auto* view = dynamic_cast<FxView*>(doc_->GetElementById("fx-view"))) view->SetTarget(State().fxTarget(), sel());
     shownVals_.assign(ps.size(), std::string("\x01"));
@@ -261,8 +282,11 @@ void EffectsPanel::refreshValues(bool sliders)
                 const std::string want = normStr(ParamToNorm(p, v));
                 if (in->GetValue() != want) in->SetValue(want);
             }
-        if (Rml::Element* n = doc_->GetElementById("fxn" + si)) // automated: the name in green
-            n->SetClass("auto", IsAutomated("fx:" + AutoChainToken(State().fxTarget()) + ":" + std::to_string(sel() + 1) + ":" + fx->TypeId() + ":" + si));
+        if (Rml::Element* n = doc_->GetElementById("fxn" + si)) { // automated: the name in green; modulated: in orange
+            const std::string target = "fx:" + AutoChainToken(State().fxTarget()) + ":" + std::to_string(sel() + 1) + ":" + fx->TypeId() + ":" + si;
+            n->SetClass("auto", IsAutomated(target));
+            n->SetClass("mod", IsModulated(target));
+        }
         const int dis = p.disabledBy >= 0 && fx->Get(p.disabledBy) != 0 ? 1 : 0;
         if (dis != shownDis_[i]) {
             shownDis_[i] = dis;
@@ -312,6 +336,18 @@ void EffectsPanel::ProcessEvent(Rml::Event& e)
         if (!syncing_ && t->GetId() == "fx-preset") {
             const std::string v = e.GetParameter<Rml::String>("value", "");
             if (Effect* fx = selected(); fx && !v.empty()) { fx->ApplyPreset(size_t(std::atoi(v.c_str()))); refreshValues(true); }
+            return;
+        }
+        if (!syncing_ && (t->GetId() == "fx-modtype" || t->GetId() == "fx-modtarget")) { // a modulator's target
+            const std::string v = e.GetParameter<Rml::String>("value", "");
+            if (t->GetId() == "fx-modtype") {
+                modType_ = std::clamp(std::atoi(v.c_str()), 0, 2);
+                SetModTarget(ch, sel(), ""); // another type: no slider yet (the old one gets its value back)
+            } else {
+                SetModTarget(ch, sel(), v);
+                if (!v.empty()) State().notify("MODULATES: " + DescribeAutoTarget(v).label);
+            }
+            rerender_ = true; // next frame: rebuilding now would delete the select whose event this is
             return;
         }
         if (syncing_ || !t->HasAttribute("pi")) return;
@@ -374,7 +410,10 @@ void EffectsPanel::ProcessEvent(Rml::Event& e)
             if (cmd == "up" && sel() > 0) { if (eng.MoveFx(ch, sel(), -1)) --sel(); }
             else if (cmd == "down" && sel() + 1 < eng.FxCount(ch)) { if (eng.MoveFx(ch, sel(), 1)) ++sel(); }
             else if (cmd == "bypass") fx->bypass = !fx->bypass;
-            else if (cmd == "remove") eng.RemoveFx(ch, sel());
+            else if (cmd == "remove") {
+                SetModTarget(ch, sel(), ""); // a modulator: its slider back where it was
+                eng.RemoveFx(ch, sel());
+            }
             else if (cmd == "reset") { fx->ResetParams(); refreshValues(true); }
             else if (cmd == "load" || cmd == "save") {
                 State().presetDialog = cmd == "load" ? "fxload" : "fxsave";

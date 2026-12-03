@@ -1,5 +1,6 @@
 #include "ui/InstrumentPanel.h"
 #include "AppState.h"
+#include "Locale.h"
 #include "Presets.h"
 #include "Automation.h"
 #include "audio/Engine.h"
@@ -226,6 +227,15 @@ void InstrumentPanel::Attach(Rml::ElementDocument* doc)
         }
         if (Rml::Element* e = doc->GetElementById("drum-params")) e->SetInnerRML(dr);
         drumShown_.assign(size_t(DrumPadParams::kCount), std::string("\x01"));
+    }
+
+    // Vocal rows
+    {
+        std::string vr;
+        const auto& vps = VocalParams::Params();
+        for (int i = 0; i < VocalParams::kCount; ++i) vr += paramRow(vps[size_t(i)], "vcp", i);
+        if (Rml::Element* e = doc->GetElementById("vocal-params")) e->SetInnerRML(vr);
+        vocalShown_.assign(size_t(VocalParams::kCount), std::string("\x01"));
     }
 
     // Drum Sampler: Starting note, then the selected pad's rows
@@ -500,6 +510,41 @@ void InstrumentPanel::refreshDSamp(bool sliders)
         if (e->GetInnerRML() != esc(b)) e->SetInnerRML(esc(b));
 }
 
+void InstrumentPanel::refreshVocal(bool sliders)
+{
+    Engine& eng = Audio();
+    const int ch = State().channel;
+    syncing_ = true;
+    const auto& ps = VocalParams::Params();
+    for (int i = 0; i < VocalParams::kCount; ++i) syncRow(ps[size_t(i)], "vcp", i, eng.vocal[ch].Get(i), vocalShown_[size_t(i)], sliders);
+    // the voices found (read again when the window shows another channel), the one in use
+    const std::string cur = eng.VocalVoice(ch);
+    if (sliders || vocalSig_.empty() || vocalSig_.rfind(cur + "|", 0) != 0) { // (another voice: next frame, not in its own event)
+        const auto files = VocalVoiceFiles();
+        std::string sig = cur + "|";
+        for (const auto& f : files) sig += f + "|";
+        if (sig != vocalSig_) {
+            vocalSig_ = sig;
+            if (auto* sel = dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("vocal-voice"))) {
+                sel->RemoveAll();
+                bool found = cur.empty();
+                if (cur.empty()) sel->Add(files.empty() ? "(none found)" : "(none)", "");
+                for (const auto& f : files) { sel->Add(std::filesystem::path(f).filename().string(), f); found |= f == cur; }
+                if (!found) sel->Add(std::filesystem::path(cur).filename().string() + " (elsewhere)", cur);
+                sel->SetValue(cur);
+            }
+            std::string hint;
+            if (files.empty() && cur.empty())
+                hint = "No MBROLA voices found. Download one (e.g. us1 from github.com/numediart/MBROLA-voices, the file in data/us1) into Documents/citrux-files/voices, then pick it here.";
+            if (Rml::Element* h = doc_->GetElementById("vocal-hint")) { // only when there is nothing to pick
+                h->SetInnerRML(esc(hint));
+                h->SetProperty("display", hint.empty() ? "none" : "block");
+            }
+        }
+    }
+    syncing_ = false;
+}
+
 void InstrumentPanel::refreshSlicer(bool sliders)
 {
     Engine& eng = Audio();
@@ -654,15 +699,18 @@ void InstrumentPanel::Update()
     if (cpOn) refreshChip(ch != chipChannel_);
     chipChannel_ = cpOn ? ch : -1;
     { // automated parameters: their names in green (checked when the lanes or the channel change)
-        std::string asig = std::to_string(ch) + "|" + std::to_string(st.songRevision);
+        std::string asig = std::to_string(ch) + "|" + std::to_string(st.songRevision) + "|" + std::to_string(eng.FxRevision());
         if (asig != autoSig_) {
             autoSig_ = asig;
-            static const std::pair<const char*, const char*> kRows[] = {{"mnp", "mono"}, {"wtp", "wt"}, {"hx", "hex"}, {"dxp", "fm"}, {"sfp", "sfenv"}, {"slp", "slicer"}, {"stp", "string"}, {"acp", "acid"}, {"olp", "oldtimer"}, {"ngp", "noise"}, {"chp", "chip"}};
-            static const int kCounts[] = {MonoParams::kCount, WtParams::kCount, HexParams::kCount, DexedParams::kCount, SfParams::kCount, SlicerParams::kCount, StringParams::kCount, AcidParams::kCount, OldParams::kCount, NoiseGenParams::kCount, ChipParams::kCount};
-            for (int r = 0; r < 11; ++r)
+            static const std::pair<const char*, const char*> kRows[] = {{"mnp", "mono"}, {"wtp", "wt"}, {"hx", "hex"}, {"dxp", "fm"}, {"sfp", "sfenv"}, {"slp", "slicer"}, {"stp", "string"}, {"acp", "acid"}, {"olp", "oldtimer"}, {"ngp", "noise"}, {"chp", "chip"}, {"vcp", "vocal"}};
+            static const int kCounts[] = {MonoParams::kCount, WtParams::kCount, HexParams::kCount, DexedParams::kCount, SfParams::kCount, SlicerParams::kCount, StringParams::kCount, AcidParams::kCount, OldParams::kCount, NoiseGenParams::kCount, ChipParams::kCount, VocalParams::kCount};
+            for (int r = 0; r < 12; ++r)
                 for (int i = 0; i < kCounts[r]; ++i)
-                    if (Rml::Element* n = doc_->GetElementById(std::string(kRows[r].first) + "n" + std::to_string(i)))
-                        n->SetClass("auto", IsAutomated(std::string(kRows[r].second) + ":" + AutoChainToken(ch) + ":" + std::to_string(i)));
+                    if (Rml::Element* n = doc_->GetElementById(std::string(kRows[r].first) + "n" + std::to_string(i))) {
+                        const std::string target = std::string(kRows[r].second) + ":" + AutoChainToken(ch) + ":" + std::to_string(i);
+                        n->SetClass("auto", IsAutomated(target));
+                        n->SetClass("mod", IsModulated(target)); // a modulator moves it
+                    }
         }
     }
     const bool drOn = eng.IsDrumSynth(ch);
@@ -676,6 +724,9 @@ void InstrumentPanel::Update()
                     n->SetClass("auto", IsAutomated("drums:" + AutoChainToken(ch) + ":" + std::to_string(sel * DrumPadParams::kCount + i)));
         }
     }
+    const bool vcOn = eng.IsVocal(ch);
+    if (vcOn) refreshVocal(ch != vocalChannel_);
+    vocalChannel_ = vcOn ? ch : -1;
     const bool dsOn = eng.IsDrumSampler(ch);
     if (dsOn) refreshDSamp(ch != dsampChannel_);
     dsampChannel_ = dsOn ? ch : -1;
@@ -718,10 +769,11 @@ void InstrumentPanel::Update()
         show("inst-slicer", eng.IsSlicer(ch));
         show("inst-drum", eng.IsDrumSynth(ch));
         show("inst-dsamp", eng.IsDrumSampler(ch));
+        show("inst-vocal", eng.IsVocal(ch));
         if (sample) {
             std::snprintf(b, sizeof b, "%s   %.2f s  %s  %d kHz", sample->name.c_str(), sample->Seconds(), sample->channels == 2 ? "stereo" : "mono",
                           (sample->rate + 500) / 1000);
-            set("inst-smpname", b);
+            set("inst-smpname", std::string(kNoTrMark) + b); // a file name: not translated
         } else set("inst-smpname", "no sample: Choose... or click one in the browser's Samples tab");
         set("smp-root", noteName(p.root));
         // a Audio Clip: fade in / fade out instead of root, 1-shot, attack, release
@@ -783,7 +835,7 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
                 if (AddAutomationLane(target)) { st.openAutomation = true; st.notify("AUTOMATION: " + DescribeAutoTarget(target).label); }
                 return;
             }
-        static const std::pair<const char*, const char*> kRows[] = {{"mnpdef", "mono"}, {"wtpdef", "wt"}, {"hxdef", "hex"}, {"dxpdef", "fm"}, {"sfpdef", "sfenv"}, {"slpdef", "slicer"}, {"stpdef", "string"}, {"acpdef", "acid"}, {"olpdef", "oldtimer"}, {"ngpdef", "noise"}, {"chpdef", "chip"}};
+        static const std::pair<const char*, const char*> kRows[] = {{"mnpdef", "mono"}, {"wtpdef", "wt"}, {"hxdef", "hex"}, {"dxpdef", "fm"}, {"sfpdef", "sfenv"}, {"slpdef", "slicer"}, {"stpdef", "string"}, {"acpdef", "acid"}, {"olpdef", "oldtimer"}, {"ngpdef", "noise"}, {"chpdef", "chip"}, {"vcpdef", "vocal"}};
         for (Rml::Element* x = t; x; x = x->GetParentNode())
             for (const auto& [attr, token] : kRows)
                 if (x->HasAttribute(attr)) {
@@ -1243,6 +1295,52 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
                 const int i = g->GetAttribute<int>("ngptog", -1);
                 if (i >= 0 && i < NoiseGenParams::kCount) eng.ngen[ch].Set(i, eng.ngen[ch].Get(i) >= .5f ? 0.f : 1.f);
                 refreshNoise(true);
+                return;
+            }
+    }
+    if (eng.IsVocal(ch)) { // Vocal: the voice, the rows
+        if (e.GetId() == Rml::EventId::Change && t->GetId() == "vocal-voice") {
+            if (syncing_) return;
+            SetVocalVoiceFile(ch, e.GetParameter<Rml::String>("value", ""));
+            return;
+        }
+        VocalParams& vp = eng.vocal[ch];
+        auto up = [&](const char* attr) { Rml::Element* x = t; while (x && !x->HasAttribute(attr)) x = x->GetParentNode(); return x; };
+        if (e.GetId() == Rml::EventId::Change && t->HasAttribute("vcp")) {
+            if (syncing_) return;
+            const int i = t->GetAttribute<int>("vcp", -1);
+            if (i < 0 || i >= VocalParams::kCount) return;
+            const ParamInfo& p = VocalParams::Params()[size_t(i)];
+            const float raw = float(std::atof(e.GetParameter<Rml::String>("value", "0").c_str()));
+            vp.Set(i, p.kind == ParamInfo::Kind::Choice ? raw : ParamFromNorm(p, raw));
+            st.touch();
+            refreshVocal(false);
+            return;
+        }
+        if (e.GetId() == Rml::EventId::Dblclick)
+            if (Rml::Element* d = up("vcpdef")) {
+                const int i = d->GetAttribute<int>("vcpdef", -1);
+                if (i >= 0 && i < VocalParams::kCount) vp.Set(i, VocalParams::Params()[size_t(i)].def);
+                refreshVocal(true);
+                return;
+            }
+        if (e.GetId() == Rml::EventId::Mousescroll)
+            if (Rml::Element* sl = up("vcp")) {
+                const int i = sl->GetAttribute<int>("vcp", -1);
+                if (i < 0 || i >= VocalParams::kCount) return;
+                const ParamInfo& p = VocalParams::Params()[size_t(i)];
+                const int dir = e.GetParameter<float>("wheel_delta_y", 0.f) < 0 ? 1 : -1;
+                if (p.kind == ParamInfo::Kind::Choice) vp.Set(i, vp.Get(i) + float(dir));
+                else vp.Set(i, ParamFromNorm(p, ParamToNorm(p, vp.Get(i)) + dir * (e.GetParameter<int>("shift_key", 0) ? .002f : .01f)));
+                refreshVocal(true);
+                e.StopPropagation();
+                return;
+            }
+        if (e.GetId() == Rml::EventId::Click)
+            if (Rml::Element* g = up("vcptog")) {
+                const int i = g->GetAttribute<int>("vcptog", -1);
+                if (i >= 0 && i < VocalParams::kCount) vp.Set(i, vp.Get(i) >= .5f ? 0.f : 1.f);
+                refreshVocal(true);
                 return;
             }
     }

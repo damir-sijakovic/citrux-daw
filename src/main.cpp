@@ -1,7 +1,7 @@
 // DS-DAW 2 — SoundFont channel rack + mixer.
 // GLFW window, RmlUi (chrome) + nanovg (keyboard, mixer), TinySoundFont + ALSA (audio, MIDI in).
 //
-//   ds-daw2 [main.sf2] [--screenshot out.png] [--frames N] [--size WxH] [--open channels,keyboard,mixer]
+//   citrux [main.sf2] [--screenshot out.png] [--frames N] [--size WxH] [--open channels,keyboard,mixer]
 //           [--notes 60,64,67]   (debug: hold these notes on the selected channel)
 //           [--play]             (start the transport)
 //           [--channel N]        (select rack channel N, 1-based; 0 = master)
@@ -42,6 +42,8 @@
 #include "ui/TrackerView.h"
 #include "ui/DrumPadsView.h"
 #include "ui/GlitchView.h"
+#include "ui/StepsView.h"
+#include "Locale.h"
 #include "ui/AutomationView.h"
 #include "ui/AutomationPanel.h"
 #include "ui/IconView.h"
@@ -96,8 +98,9 @@ class UiRenderer : public RenderInterface_GL3 {
 public:
     Rml::TextureHandle LoadTexture(Rml::Vector2i& dims, const Rml::String& source) override
     {
-        const std::string ext = std::filesystem::path(source).extension().string();
-        if (ext != ".png" && ext != ".jpg" && ext != ".jpeg") return RenderInterface_GL3::LoadTexture(dims, source);
+        std::string ext = std::filesystem::path(source).extension().string();
+        for (char& c : ext) c = char(std::tolower((unsigned char)c)); // .JPG too
+        if (ext != ".png" && ext != ".jpg" && ext != ".jpeg" && ext != ".gif" && ext != ".bmp") return RenderInterface_GL3::LoadTexture(dims, source);
         int w = 0, h = 0, n = 0;
         unsigned char* px = stbi_load(source.c_str(), &w, &h, &n, 4);
         if (!px) return 0;
@@ -125,6 +128,12 @@ public:
     {
         if (type != Rml::Log::LT_ALWAYS && type <= Rml::Log::LT_WARNING) std::fprintf(stderr, "rmlui: %s\n", message.c_str());
         return true;
+    }
+    // every text RmlUi builds (the layout, panels made at run time): into the language (Settings > Language)
+    int TranslateString(Rml::String& translated, const Rml::String& input) override
+    {
+        translated = daw::Tr(input);
+        return translated == input ? 0 : 1;
     }
 };
 
@@ -259,7 +268,14 @@ void setupCallbacks(GLFWwindow* w)
         if (textFocused()) RmlGLFW::ProcessCharCallback(app.context, cp);
     });
     glfwSetCursorEnterCallback(w, [](GLFWwindow*, int entered) { RmlGLFW::ProcessCursorEnterCallback(app.context, entered); });
-    glfwSetCursorPosCallback(w, [](GLFWwindow* win, double x, double y) { RmlGLFW::ProcessCursorPosCallback(app.context, win, x, y, app.glfwMods); });
+    glfwSetCursorPosCallback(w, [](GLFWwindow* win, double x, double y) {
+        int ww = 1, wh = 1, fw = 1, fh = 1; // RmlUi's pixels (the framebuffer's), as its events give them
+        glfwGetWindowSize(win, &ww, &wh);
+        glfwGetFramebufferSize(win, &fw, &fh);
+        daw::State().mouseX = float(x * fw / std::max(ww, 1));
+        daw::State().mouseY = float(y * fh / std::max(wh, 1));
+        RmlGLFW::ProcessCursorPosCallback(app.context, win, x, y, app.glfwMods);
+    });
     glfwSetMouseButtonCallback(w, [](GLFWwindow*, int button, int action, int mods) {
         app.glfwMods = mods;
         RmlGLFW::ProcessMouseButtonCallback(app.context, button, action, mods);
@@ -311,6 +327,7 @@ int main(int argc, char** argv)
 {
     daw::AppState& st = daw::State();
     st.root = findRoot();
+    daw::MakeUserFilesDir(); // ~/Documents/citrux-files and its folders, when missing
 
     bool autoPlay = false, remote = true;
     std::string screenshot, openList = "playlist,channels,pianoroll", sfArg, debugNotes, browserTab;
@@ -333,6 +350,7 @@ int main(int argc, char** argv)
 
     // ---------------------------------------------------------------- audio
     daw::LoadSession();
+    if (!daw::LoadLocale(st.language)) std::fprintf(stderr, "locale: no %s.json, English\n", st.language.c_str()); // before the layout is built
     daw::Audio().StartDevice();
     daw::Midi().Start();
     std::string sfPath = sfArg;
@@ -403,6 +421,7 @@ int main(int argc, char** argv)
     Rml::ElementInstancerGeneric<daw::TrackerView> trackerInstancer;
     Rml::ElementInstancerGeneric<daw::DrumPadsView> drumPadsInstancer;
     Rml::ElementInstancerGeneric<daw::GlitchView> glitchInstancer;
+    Rml::ElementInstancerGeneric<daw::StepsView> stepsInstancer;
     Rml::ElementInstancerGeneric<daw::AutomationView> automationInstancer;
     Rml::ElementInstancerGeneric<daw::SpectralView> spectralInstancer;
     Rml::ElementInstancerGeneric<daw::HexWaveView> hexWaveInstancer;
@@ -430,6 +449,7 @@ int main(int argc, char** argv)
     Rml::Factory::RegisterElementInstancer("fxtracker", &trackerInstancer);
     Rml::Factory::RegisterElementInstancer("drumpads", &drumPadsInstancer);
     Rml::Factory::RegisterElementInstancer("fxglitch", &glitchInstancer);
+    Rml::Factory::RegisterElementInstancer("fxsteps", &stepsInstancer);
     Rml::Factory::RegisterElementInstancer("automationview", &automationInstancer);
     Rml::Factory::RegisterElementInstancer("fxspectral", &spectralInstancer);
     Rml::Factory::RegisterElementInstancer("hexwaveview", &hexWaveInstancer);
@@ -447,6 +467,7 @@ int main(int argc, char** argv)
 
     Rml::ElementDocument* doc = app.context->LoadDocument(st.root + "/assets/ui/main.rml");
     if (doc && daw::ColorScheme() != daw::kSchemeDefault) daw::ApplyColorScheme(doc, st.root); // Settings > Colors
+    daw::ApplyBackdrop(doc); // Settings > Backdrop
     if (!doc) { std::fprintf(stderr, "failed to load main.rml\n"); return 1; }
     doc->Show();
     app.wm.Attach(doc);

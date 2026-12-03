@@ -7,7 +7,7 @@ It is built with plain `make`, with no CMake.
 
     sudo apt install build-essential pkg-config libglfw3-dev libfreetype-dev libasound2-dev zenity
     make -j$(nproc)
-    ./ds-daw2 [some.sf2]
+    ./citrux [some.sf2]
 
 `make clean` removes only the app objects. `make distclean` also removes the vendor libraries.
 
@@ -170,6 +170,12 @@ It is built with plain `make`, with no CMake.
   before its effects: its fader, pan, sends, mute and solo then apply; e.g. several vocal clips into
   one channel with EQ and reverb), **M** (mute) and **×** (remove, with its clips on the playlist).
   Clicking a sample in the browser still loads it into the selected channel; double-click previews.
+  **Record** (the red button in the window's toolbar): records what plays, the master output after
+  its effects and fader (not the metronome), until you press it again; the take becomes a new audio
+  clip **clip_N** (the file: `~/Documents/citrux-files/samples/recordings/clip_N.wav`, 24-bit; also
+  in the browser under "my samples"). It is not put on the playlist: the window's ☰ menu > **Send to playlist** puts the selected clip
+  (click its name) there at the playhead, on the first free track (or drag the file from the browser).
+  Remote: `clip_record start` / `clip_record stop`.
 * **Slicer** (Add instrument… > Slicer): a beat slicer. **Choose…** a WAV loop (or click one in
   the browser's Samples tab with a Slicer channel selected): it is cut at its transients
   (**Slice by** Transients with **Sensitivity**, or an even 1/4, 1/8 or 1/16 grid), the loop's
@@ -207,6 +213,17 @@ It is built with plain `make`, with no CMake.
   - **FX**: Mod (stereo chorus turning into a flanger: Depth, Color) and output Drive.
   - Presets in `presets/instrument/mono` (deep-sub, acid-line, reese, pluck-bass, funky-square,
     wobble, pwm-bass, slide-lead, distorted-bass, flanged-bass); ☰ menu: load / save / randomize / reset.
+* **Vocal** (Add instrument… > Vocal): human-like voice sounds sung at the notes' pitches, chords
+  too, by the MBROLA diphone synthesizer (vendor/MBROLA-master, AGPL-3.0). No words: pick a
+  **Sound**: Aah, Ooh, Eeh, Oh, Eh, Uh, Mmm / Nnn (hums), La, Loo, Da, Doo, Ba, Ma, Wah, Ya, Ha,
+  Ahm, Ooh-Aah, Doo-wah, or **Random syllables** (each note a random consonant + vowel, scat-like).
+  The vowel holds while the key is down (it loops, seamless) and the ending follows the release.
+  **Formant** (a lighter / deeper voice at the same pitch), **Vibrato** (depth, rate, delay),
+  **Drift** (a singer's slight pitch wandering), Attack, Release, Poly, Volume.
+  **Voices are not included** (their licences mostly allow non-commercial use only): download one,
+  e.g. `us1` from github.com/numediart/MBROLA-voices (the file in `data/us1`), into
+  `~/Documents/citrux-files/voices/` (any folder below it) and pick it under **Voice**. A new Vocal
+  channel takes the first voice found. Remote: `vocal <ch> voice=us1 sound=ooh formant=3`.
 * **Drum Sampler** (Add instrument… > Drum Sampler): 16 pads, a sample each (WAV / FLAC). The
   selected pad's waveform on top, the pads 4 x 4 below: pad 1 (top left) plays on the **Starting
   note** (C3 by default, C1..C7), the next pads on the semitones above it, left to right, row by
@@ -262,6 +279,20 @@ It is built with plain `make`, with no CMake.
   - **Rev** (reverse), **Att** / **Rel** (attack / release), **Start** / **End** (trim, Shift+wheel = fine)
   - ←/→ (or the ▲▼ arrows) step to the previous / next WAV in the same folder
   The sampler reads 8/16/24/32-bit PCM and 32/64-bit float WAVs, mono or stereo.
+* **Modulation FX.** Before the note effects a channel can have modulators: they make no sound
+  and move one slider of the channel all by themselves. In the Effects window pick its **Type**
+  (Instrument, Midi FX, Effects) and **Slider** (the instrument's, a note effect's or an effect's);
+  **Min** / **Max** set the part of the slider's range it moves through. A slider moved by a
+  modulator has an orange name; it cannot also be automated (and an automated slider is not offered
+  to modulators). Removing a modulator (or picking another slider) puts the slider back where it
+  was. Remote: `fx_add <ch> lfo target=hex:3:8` (targets as `auto_targets` names them).
+  - **LFO**: Shape (sine, triangle, saw up / down, square), Rate (Hz) or Sync (4 bars .. 1/32, on
+    the song position), Retrigger (each note restarts it), Phase.
+  - **Random**: a new random value each period, Step (jumps, sample & hold) or Smooth (glides);
+    Rate or Sync.
+  - **Env Follower**: the loudness of this channel or another (Source): Attack, Release, Gain,
+    Invert (ducking). E.g. the kick opens a pad's filter.
+  - **Steps**: 8 / 16 bars you draw (right-click: 0), Step 1/4 .. 1/32 on the tempo, Glide.
 * **Note effects (MIDI effects).** A channel's chain starts with note effects, which change the
   notes before they reach the instrument: your keys / MIDI / piano roll → **Note FX** → instrument
   → **Audio FX** → mixer. They are listed in their own section of the Effects window (and are not
@@ -660,6 +691,25 @@ The program always starts with a new, empty song (an empty rack); songs are open
 SoundFonts load with their one SoundFont on every SoundFont channel). Preferences (default SoundFont, octave, velocity, MIDI routing,
 song / pattern mode) are kept in `~/.config/ds-daw2/session.ini`.
 
+## Languages
+
+Settings > Interface > **Language** (it changes when Citrux starts again). The texts are in
+`resources/locale/<code>.json` (and `~/Documents/citrux-files/locale/`, which wins): a flat JSON
+object, the English text as the key, its translation as the value, plus `"_language"` (the name in
+the list). A text a file lacks shows in English, so a file can be partial.
+`resources/locale/en.json` lists every text (`python3 tools/locale_extract.py` writes it again from
+the layout and the code; `--check` lists what each language file still lacks). To add a language:
+copy en.json to e.g. `de.json`, set `"_language": "Deutsch"`, translate the values. Shipped:
+English, Croatian (`hr.json`, the main windows, menus, settings and common parameters so far).
+File, folder, sample and preset names are never translated.
+
+## Your files
+
+At start Citrux makes `~/Documents/citrux-files` when it is missing, with empty folders named as
+in `resources/` (samples, presets, songs, soundfonts, wavetables...). Nothing is copied there: it
+is the place for your own data. The browser lists your samples (`samples/`, as "my samples") and
+presets (`presets/`, as "my presets") next to the shipped ones.
+
 ## Settings
 
 DS-DAW 2 menu (top left) › **Settings...**: the audio **Output** (the ALSA playback devices;
@@ -682,6 +732,11 @@ program (it asks to save an unsaved song first).
 | F5 / F6 / F7 / F4 / F9 / F10 / F3 / F2 | playlist / channel rack / piano roll / keyboard / mixer / effects / instrument / audio clips |
 | F11 | fullscreen on / off (on the monitor the window is on) |
 | Del, Ctrl+A, Ctrl+Q | piano roll: delete, select all, quantize |
+| Ctrl+C, Ctrl+X, Ctrl+V | piano roll: copy, cut, paste the selected notes (paste: at the beat under the mouse on the grid, else where they were; into any pattern; the pasted notes are selected) |
+| Ctrl+D | piano roll: duplicate the selection right after itself |
+| (☰ > Trim) | piano roll: every note to the start (the first on beat 1, the spacing kept), the pattern to whole bars around them; Ctrl+Z undoes it |
+| (☰ > Selection > Delete unselected) | piano roll: keep only the selected notes, moved to the start (the first on beat 1; the pattern shrinks to whole bars around them); needs a selection, Ctrl+Z undoes it |
+| Ctrl+Z, Ctrl+Y / Ctrl+Shift+Z | piano roll: undo, redo (up to 200 steps: drawing, moving, resizing, erasing, velocity, the pattern length, delete, cut, paste, duplicate, transpose, quantize, MIDI and recorder drops; an undo in another pattern shows that pattern) |
 | Ctrl+↑/↓ (+Shift) | piano roll: transpose selection by a semitone (octave) |
 | F8 | browser |
 | ↑ / ↓ | select channel (only channels in use; above the first is 00 = master) |
@@ -738,3 +793,8 @@ because it includes Dexed's GPL-3 engines. The libraries under `vendor/` keep th
 in `src/audio/GuitarDelay.cpp`, with ChowDSP's wow & flutter, GPL-3), RmlUi (MIT), nanovg
 (zlib), TinySoundFont and stb / stb_hexwave (MIT / public domain). DX7 voice banks are not
 included: put your own `.syx` files in `resources/dx7/`.
+
+The Vocal instrument links MBROLA (`vendor/MBROLA-master`), which is under the GNU Affero General
+Public License, version 3: the program built with it is distributed under the AGPL-3.0 as a whole
+(the GPL-3 parts allow that combination). MBROLA voice databases are not included; each comes with
+its own licence (most: free for non-commercial, non-military use).

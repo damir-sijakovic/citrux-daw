@@ -27,6 +27,20 @@ public:
     int TargetCount() const; // notes Quantize works on (the selection, else the pattern)
     void Transpose(int semis);
     bool HasSelection() const { return !sel_.empty(); }
+    // the clipboard (one for every pattern): copy / cut the selection; paste at the beat under the
+    // mouse (on the grid) or, the mouse elsewhere, where they were; duplicate: right after the
+    // selection. The new notes become the selection. Return how many notes.
+    // Undo / redo (Ctrl+Z, Ctrl+Y / Ctrl+Shift+Z): the notes and length of the pattern edited,
+    // kept before every edit (Checkpoint: also from outside, e.g. a MIDI drop). False: nothing to do.
+    void Checkpoint();
+    bool Undo();
+    bool Redo();
+    int Copy();
+    int Cut();
+    int Paste(bool overView); // overView: the mouse is over the piano roll (else: where they were)
+    int Duplicate();
+    int KeepSelection(); // delete the unselected notes, the selected ones to the start (first note at 0)
+    int Trim();          // every note to the start (the first at 0), the pattern to whole bars around them
 
 protected:
     void Draw(NVGcontext* vg, float w, float h) override;
@@ -78,6 +92,7 @@ private:
     float scrollX_ = 0, scrollY_ = -1; // -1: center on the notes on first draw
     float laneH_ = 72;
     std::vector<int> sel_;
+    int insert(const std::vector<Note>& notes, double offset); // copies of them into the pattern, selected
     double lastLen_ = 1, lastPos_ = -2;
     int lastVel_ = 100;
     int lastRev_ = -1, shownPattern_ = -1;
@@ -90,6 +105,9 @@ private:
     std::vector<Orig> orig_;
     int anchorId_ = 0, anchorKey_ = -1;
     float scroll0_ = 0, laneH0_ = 0;
+    struct Snapshot { int pattern; std::vector<Note> notes; double length; };
+    std::vector<Snapshot> undo_, redo_;
+    static bool same(const Snapshot& s, const Pattern& p);
     std::vector<Note> undoNotes_; // Quantize window undo
     int undoPattern_ = -1;
     double undoLength_ = 0;

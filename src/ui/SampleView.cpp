@@ -10,9 +10,15 @@
 namespace daw {
 using namespace theme;
 
+int SampleView::channel() const
+{
+    return const_cast<SampleView*>(this)->HasAttribute("clip") ? State().clipSel : State().channel;
+}
+
 void SampleView::Tick(double)
 {
-    const int ch = State().channel;
+    const int ch = channel();
+    if (ch < 0 || ch >= kChannels) { if (sig_ != "-") { sig_ = "-"; MarkDirty(); } return; }
     const SamplerParams& p = Audio().sampler[ch];
     auto s = Audio().ChannelSample(ch);
     char b[96];
@@ -23,12 +29,12 @@ void SampleView::Tick(double)
 void SampleView::Draw(NVGcontext* vg, float w, float h)
 {
     nvgBeginPath(vg); nvgRect(vg, 0, 0, w, h); nvgFillColor(vg, screen()); nvgFill(vg);
-    const int ch = State().channel;
-    auto s = Audio().ChannelSample(ch);
+    const int ch = channel();
+    auto s = ch >= 0 && ch < kChannels ? Audio().ChannelSample(ch) : nullptr;
     nvgFontFace(vg, kMonoFont); nvgFontSize(vg, 11);
     if (!s) {
         nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE); nvgFillColor(vg, rgb(77, 90, 94));
-        nvgText(vg, w / 2, h / 2, "no sample", nullptr);
+        nvgText(vg, w / 2, h / 2, HasAttribute("clip") ? "select an audio clip above" : "no sample", nullptr);
         return;
     }
     const int cols = std::max(1, int(w));
@@ -77,7 +83,8 @@ void SampleView::Draw(NVGcontext* vg, float w, float h)
 void SampleView::ProcessDefaultAction(Rml::Event& e)
 {
     NvgView::ProcessDefaultAction(e);
-    const int ch = State().channel;
+    const int ch = channel();
+    if (ch < 0 || ch >= kChannels) return;
     SamplerParams& p = Audio().sampler[ch];
     if (!Audio().ChannelSample(ch)) return;
     const float w = std::max(1.f, ContentSize().x);
@@ -92,7 +99,10 @@ void SampleView::ProcessDefaultAction(Rml::Event& e)
         MarkDirty();
         break;
     case Rml::EventId::Dragend:
-    case Rml::EventId::Mouseup: drag_ = Drag::None; break;
+    case Rml::EventId::Mouseup:
+        if (drag_ != Drag::None && IsClipChannel(ch)) { SyncClipPattern(ch); State().touch(); } // an audio clip follows its trim
+        drag_ = Drag::None;
+        break;
     default: break;
     }
 }

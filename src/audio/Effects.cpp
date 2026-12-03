@@ -70,7 +70,15 @@ void Effect::ApplyPreset(size_t i)
 {
     const auto& pr = Presets();
     if (i >= pr.size()) return;
+    // what presets do not set stays: hidden values (a modulator's target, a Sidechain's ID), the
+    // channel / sidechain picked
+    const auto& ps = Params();
+    std::vector<float> keep(ps.size());
+    auto kept = [&](size_t k) { return ps[k].kind == ParamInfo::Kind::Hidden || ps[k].kind == ParamInfo::Kind::SidechainRef || ps[k].kind == ParamInfo::Kind::ChannelRef; };
+    for (size_t k = 0; k < ps.size() && k < size_t(kMaxParams); ++k) keep[k] = Get(int(k));
     ResetParams();
+    for (size_t k = 0; k < ps.size() && k < size_t(kMaxParams); ++k)
+        if (kept(k)) p_[k].store(keep[k], std::memory_order_relaxed);
     for (const auto& [k, v] : pr[i].values) Set(k, v);
 }
 
@@ -81,6 +89,7 @@ int Effect::MatchPreset() const
     for (size_t i = 0; i < pr.size(); ++i) {
         bool same = true;
         for (size_t k = 0; k < ps.size() && same; ++k) {
+            if (ps[k].kind == ParamInfo::Kind::Hidden || ps[k].kind == ParamInfo::Kind::SidechainRef || ps[k].kind == ParamInfo::Kind::ChannelRef) continue;
             float want = ps[k].def;
             for (const auto& [idx, v] : pr[i].values)
                 if (size_t(idx) == k) want = v;
@@ -3381,6 +3390,10 @@ std::unique_ptr<Effect> MakeLimiter();   // Limiter.cpp
 std::unique_ptr<Effect> MakeHighPass();  // HighPass.cpp
 std::unique_ptr<Effect> MakeLowPass();   // LowPass.cpp
 std::unique_ptr<Effect> MakeGlitchFx();  // GlitchFx.cpp
+std::unique_ptr<Effect> MakeLfoMod();    // ModFx.cpp
+std::unique_ptr<Effect> MakeRandomMod();
+std::unique_ptr<Effect> MakeFollowerMod();
+std::unique_ptr<Effect> MakeStepsMod();
 std::unique_ptr<Effect> MakeScaleFx();   // ScaleFx.cpp
 std::unique_ptr<Effect> MakePitchFx();   // PitchFx.cpp
 std::unique_ptr<Effect> MakeVelocityFx(); // VelocityFx.cpp
@@ -3417,6 +3430,10 @@ const std::vector<EffectType>& EffectTypes()
         {"sidechain", "Sidechain", "Peak controller: drives a Compressor's sidechain by ID", &make<Sidechain>},
         {"stereoscope", "Stereoscope", "Goniometer, polar and per-frequency panorama; correlation", &make<Stereoscope>},
         {"squash", "Squash", "3-band upward + downward compressor (OTT-style)", &make<Squash>},
+        {"lfo", "LFO", "Modulation: moves a slider with a wave (sine, triangle, saw, square), Hz or tempo-synced", &MakeLfoMod},
+        {"random", "Random", "Modulation: moves a slider to random values, in steps or gliding", &MakeRandomMod},
+        {"follower", "Env Follower", "Modulation (envelope follower): moves a slider with the loudness of this or another channel", &MakeFollowerMod},
+        {"steps", "Steps", "Modulation: moves a slider through 8 / 16 drawn values, tempo-synced", &MakeStepsMod},
         {"arp", "Arpeggiator", "Note effect: plays held notes in a pattern, tempo-synced", &make<Arpeggiator>},
         {"glide", "Note Glide", "Note effect: mono, pitch slides between notes", &make<NoteGlide>},
         {"pattern", "Pattern", "Note effect: a 16 / 32-step bass line (note, octave, accent, slide, tie / rest) started by a key", &MakePatternFx},

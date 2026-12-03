@@ -29,4 +29,13 @@ std::vector<std::pair<std::string, std::string>> AutoTargetsFor(int chain);
 std::string AutoChainToken(int chain); // "3", "0", "b1"
 bool IsAutomated(const std::string& target); // a lane (on or off) moves it
 
+// Modulation (ModFx.h): what a modulator on `chain` can move, by type: 0 the instrument, 1 the note
+// effects, 2 the effects (the ones already automated or modulated left out; `keep` stays listed)
+std::vector<std::pair<std::string, std::string>> ModTargetsFor(int chain, int type, const std::string& keep = "");
+std::string ModTargetOf(int chain, int modIndex);  // the target (as automation names it) of that modulator, "" none
+int ModTargetType(int chain, const std::string& target); // 0 / 1 / 2 as above
+bool IsModulated(const std::string& target);       // a modulator moves it
+// point a modulator at a target ("" = none): the old target gets its value back, the new one's is kept
+void SetModTarget(int chain, int modIndex, const std::string& target);
+
 } // namespace daw

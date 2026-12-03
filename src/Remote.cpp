@@ -398,6 +398,11 @@ std::string channelJson(int c)
             o += "}";
         }
         o += "]";
+    } else if (eng.IsVocal(c)) {
+        o += ",\"type\":\"vocal\",\"voice\":" + q(eng.VocalVoice(c)) + ",\"params\":{";
+        const auto& ps = VocalParams::Params();
+        for (size_t k = 0; k < ps.size(); ++k) o += std::string(k ? "," : "") + q(squash(ps[k].name)) + ":" + q(FormatParam(ps[k], eng.vocal[c].Get(int(k))));
+        o += "}";
     } else if (eng.IsDrumSampler(c)) {
         o += ",\"type\":\"drumsampler\",\"startingnote\":" + q(noteName(eng.dsamp[c].StartKey())) + ",\"pads\":[";
         auto pads = eng.DrumPads(c);
@@ -494,6 +499,24 @@ std::string fxListJson(int c)
     return o + "]";
 }
 
+// target=<what automation calls it> (e.g. hex:1:17, fx:1:3:echo:2) or none: what a modulator moves
+void setModTargetOpt(int c, int i, const std::map<std::string, std::string>& opts)
+{
+    auto it = opts.find("target");
+    if (it == opts.end()) return;
+    Effect* fx = Audio().Fx(c, i);
+    if (!fx || !fx->IsModFx()) fail("target= is for modulators (lfo, random, follower, steps)");
+    if (it->second == "none" || it->second.empty()) { SetModTarget(c, i, ""); return; }
+    const std::string cur = ModTargetOf(c, i);
+    std::string names;
+    for (int type = 0; type < 3; ++type)
+        for (const auto& [t, label] : ModTargetsFor(c, type, cur)) {
+            if (t == it->second) { SetModTarget(c, i, t); return; }
+            names += (names.empty() ? "" : ", ") + t;
+        }
+    fail("cannot modulate '" + it->second + "' (free targets: " + names + ")");
+}
+
 void setFxParams(Effect* fx, const std::map<std::string, std::string>& opts)
 {
     const auto& ps = fx->Params();
@@ -511,7 +534,7 @@ void setFxParams(Effect* fx, const std::map<std::string, std::string>& opts)
     }
     for (const auto& [key, val] : opts) {
         if (key == "bypass") { fx->bypass = toBool(val); continue; }
-        if (key == "preset") continue;
+        if (key == "preset" || key == "target") continue; // target: a modulator's, set by the caller
         int idx = -1;
         for (size_t k = 0; k < ps.size(); ++k)
             if (squash(ps[k].name) == key) idx = int(k);
@@ -780,18 +803,18 @@ std::string RemoteServer::handle(const std::string& line)
         if (cmd == "channel_replace") { // channel_replace <ch> soundfont|sample|hexwave|fm|wavetable|mono|slicer: patterns, mixer, effects stay
             const int c = channelArg(arg(t, 1, "channel"), false, false);
             const std::string kind = lower(arg(t, 2, "instrument kind"));
-            if (kind != "soundfont" && kind != "sample" && kind != "hexwave" && kind != "fm" && kind != "dexed" && kind != "wavetable" && kind != "mono" && kind != "slicer" && kind != "drums" && kind != "string" && kind != "acid" && kind != "oldtimer" && kind != "noise" && kind != "empty" && kind != "chip" && kind != "drumsampler")
-                fail("channel_replace takes soundfont, sample, hexwave, fm, wavetable, mono, slicer, drums, string, acid, oldtimer, noise, empty, chip or drumsampler");
-            ReplaceInstrument(c, kind == "sample" ? Instrument::Sample : kind == "hexwave" ? Instrument::HexWave : kind == "mono" ? Instrument::Mono : kind == "drums" ? Instrument::Drums : kind == "string" ? Instrument::String : kind == "acid" ? Instrument::Acid : kind == "oldtimer" ? Instrument::Oldtimer : kind == "noise" ? Instrument::NoiseGen : kind == "empty" ? Instrument::Empty : kind == "drumsampler" ? Instrument::DrumSampler : kind == "chip" ? Instrument::Chip
+            if (kind != "soundfont" && kind != "sample" && kind != "hexwave" && kind != "fm" && kind != "dexed" && kind != "wavetable" && kind != "mono" && kind != "slicer" && kind != "drums" && kind != "string" && kind != "acid" && kind != "oldtimer" && kind != "noise" && kind != "empty" && kind != "chip" && kind != "drumsampler" && kind != "vocal")
+                fail("channel_replace takes soundfont, sample, hexwave, fm, wavetable, mono, slicer, drums, string, acid, oldtimer, noise, empty, chip, drumsampler or vocal");
+            ReplaceInstrument(c, kind == "sample" ? Instrument::Sample : kind == "hexwave" ? Instrument::HexWave : kind == "mono" ? Instrument::Mono : kind == "drums" ? Instrument::Drums : kind == "string" ? Instrument::String : kind == "acid" ? Instrument::Acid : kind == "oldtimer" ? Instrument::Oldtimer : kind == "noise" ? Instrument::NoiseGen : kind == "empty" ? Instrument::Empty : kind == "drumsampler" ? Instrument::DrumSampler : kind == "vocal" ? Instrument::Vocal : kind == "chip" ? Instrument::Chip
                                  : kind == "slicer" ? Instrument::Slicer : kind == "wavetable" ? Instrument::Wavetable
                                  : kind == "fm" || kind == "dexed" ? Instrument::Dexed : Instrument::SoundFont);
             return "{\"ok\":true," + channelJson(c).substr(1) + "}";
         }
         if (cmd == "channel_add") { // channel_add soundfont|sample|hexwave -> the new channel
             const std::string kind = lower(arg(t, 1, "soundfont, sample or hexwave"));
-            if (kind != "soundfont" && kind != "sample" && kind != "hexwave" && kind != "fm" && kind != "wavetable" && kind != "dexed" && kind != "mono" && kind != "slicer" && kind != "drums" && kind != "string" && kind != "acid" && kind != "oldtimer" && kind != "noise" && kind != "empty" && kind != "chip" && kind != "drumsampler")
-                fail("channel_add takes soundfont, sample, hexwave, fm (Dexed), wavetable, mono, slicer, drums (Drum Synth), string, acid, oldtimer, noise, empty, chip or drumsampler");
-            const int c = AddInstrument(kind == "sample" ? Instrument::Sample : kind == "hexwave" ? Instrument::HexWave : kind == "mono" ? Instrument::Mono : kind == "drums" ? Instrument::Drums : kind == "string" ? Instrument::String : kind == "acid" ? Instrument::Acid : kind == "oldtimer" ? Instrument::Oldtimer : kind == "noise" ? Instrument::NoiseGen : kind == "empty" ? Instrument::Empty : kind == "drumsampler" ? Instrument::DrumSampler : kind == "chip" ? Instrument::Chip : kind == "slicer" ? Instrument::Slicer
+            if (kind != "soundfont" && kind != "sample" && kind != "hexwave" && kind != "fm" && kind != "wavetable" && kind != "dexed" && kind != "mono" && kind != "slicer" && kind != "drums" && kind != "string" && kind != "acid" && kind != "oldtimer" && kind != "noise" && kind != "empty" && kind != "chip" && kind != "drumsampler" && kind != "vocal")
+                fail("channel_add takes soundfont, sample, hexwave, fm (Dexed), wavetable, mono, slicer, drums (Drum Synth), string, acid, oldtimer, noise, empty, chip, drumsampler or vocal");
+            const int c = AddInstrument(kind == "sample" ? Instrument::Sample : kind == "hexwave" ? Instrument::HexWave : kind == "mono" ? Instrument::Mono : kind == "drums" ? Instrument::Drums : kind == "string" ? Instrument::String : kind == "acid" ? Instrument::Acid : kind == "oldtimer" ? Instrument::Oldtimer : kind == "noise" ? Instrument::NoiseGen : kind == "empty" ? Instrument::Empty : kind == "drumsampler" ? Instrument::DrumSampler : kind == "vocal" ? Instrument::Vocal : kind == "chip" ? Instrument::Chip : kind == "slicer" ? Instrument::Slicer
                                         : kind == "wavetable" ? Instrument::Wavetable : kind == "dexed" || kind == "fm" ? Instrument::Dexed
                                         : Instrument::SoundFont);
             if (c < 0) fail("all " + std::to_string(kChannels) + " channels are in use");
@@ -1195,6 +1218,49 @@ std::string RemoteServer::handle(const std::string& line)
                 else v = float(toNum(val, p.name));
                 if (v < p.min || v > p.max) fail(std::string(p.name) + " must be " + num(p.min) + ".." + num(p.max));
                 eng.ngen[c].Set(idx, v);
+            }
+            st.touch();
+            return "{\"ok\":true," + channelJson(c).substr(1) + "}";
+        }
+        if (cmd == "clip_record") { // clip_record start|stop: record what plays into a new Audio Clip (clip_N)
+            const std::string a = lower(arg(t, 1, "start or stop"));
+            if (a == "start") { ClipRecStart(); return OK; }
+            if (a != "stop") fail("clip_record start|stop");
+            ClipRecPoll();
+            std::string err;
+            const std::string name = ClipRecStop(err);
+            if (name.empty()) fail(err);
+            return "{\"ok\":true,\"clip\":" + q(name) + "}";
+        }
+        if (cmd == "vocal") { // vocal <ch> [voice=us1|path|none] [sound=aah] [formant= vibrato= ...]: the Vocal instrument
+            const int c = channelArg(arg(t, 1, "channel"), false);
+            if (!eng.IsVocal(c)) ReplaceInstrument(c, Instrument::Vocal);
+            const auto& ps = VocalParams::Params();
+            for (const auto& [key, val] : options(t, 2)) {
+                if (key == "voice") {
+                    st.noticeTime = 0;
+                    if (!SetVocalVoiceFile(c, val == "none" ? std::string() : val)) fail(st.notice.empty() ? "cannot load voice " + val : st.notice);
+                    continue;
+                }
+                int idx = -1;
+                for (size_t k = 0; k < ps.size(); ++k)
+                    if (squash(ps[k].name) == key) idx = int(k);
+                if (idx < 0) {
+                    std::string names = "voice";
+                    for (const auto& p : ps) names += ", " + squash(p.name);
+                    fail("Vocal has no parameter '" + key + "' (has: " + names + ")");
+                }
+                const ParamInfo& p = ps[size_t(idx)];
+                float v;
+                if (p.kind == ParamInfo::Kind::Choice) {
+                    v = -1;
+                    for (size_t k = 0; k < p.choices.size(); ++k)
+                        if (squash(p.choices[k]).rfind(squash(val), 0) == 0) { v = float(k); break; } // "aah", "mmm", "random"
+                    if (v < 0) v = float(toInt(val, p.name));
+                } else if (p.kind == ParamInfo::Kind::Toggle) v = toBool(val) ? 1.f : 0.f;
+                else v = float(toNum(val, p.name));
+                if (v < p.min || v > p.max) fail(std::string(p.name) + " must be " + num(p.min) + ".." + num(p.max));
+                eng.vocal[c].Set(idx, v);
             }
             st.touch();
             return "{\"ok\":true," + channelJson(c).substr(1) + "}";
@@ -1629,16 +1695,18 @@ std::string RemoteServer::handle(const std::string& line)
                 if (probe->IsNoteFx() && c == kMasterFx) fail(std::string(probe->Name()) + " is a note effect: it goes on a channel, not the master");
                 fail("effect chain is full");
             }
-            try { setFxParams(fx, opts); } catch (const Error&) { eng.RemoveFx(c, eng.FxCount(c) - 1); throw; }
-            return "{\"ok\":true,\"index\":" + std::to_string(eng.FxCount(c)) + ",\"chain\":" + fxListJson(c) + "}";
+            int at = 0;
+            while (at < eng.FxCount(c) && eng.Fx(c, at) != fx) ++at; // its place (modulators and note effects go first)
+            try { setFxParams(fx, opts); setModTargetOpt(c, at, opts); } catch (const Error&) { eng.RemoveFx(c, at); throw; }
+            return "{\"ok\":true,\"index\":" + std::to_string(at + 1) + ",\"chain\":" + fxListJson(c) + "}";
         }
         if (cmd == "fx_set" || cmd == "fx_remove") {
             const int c = channelArg(arg(t, 1, "channel"), true);
             const int i = toInt(arg(t, 2, "effect index"), "effect index") - 1;
             Effect* fx = eng.Fx(c, i);
             if (!fx) fail("no effect " + std::to_string(i + 1) + " on that channel (it has " + std::to_string(eng.FxCount(c)) + ")");
-            if (cmd == "fx_remove") eng.RemoveFx(c, i);
-            else setFxParams(fx, options(t, 3));
+            if (cmd == "fx_remove") { SetModTarget(c, i, ""); eng.RemoveFx(c, i); } // a modulator gives its slider back
+            else { const auto o = options(t, 3); setFxParams(fx, o); setModTargetOpt(c, i, o); }
             return "{\"ok\":true,\"chain\":" + fxListJson(c) + "}";
         }
         if (cmd == "fx_move") { // fx_move <ch|0> <index> up|down (within its section: note / audio)
@@ -1687,8 +1755,11 @@ std::string RemoteServer::handle(const std::string& line)
             namespace fs = std::filesystem;
             std::vector<std::pair<std::string, std::string>> files;
             std::error_code ec;
-            for (auto it = fs::directory_iterator(SongsDir(), ec); !ec && it != fs::directory_iterator(); it.increment(ec))
-                if (it->path().extension() == ".dsong") files.push_back({it->path().stem().string(), it->path().string()});
+            for (const std::string& dir : {SongsDir(), ShippedSongsDir()}) { // the user's, then the shipped ones
+                for (auto it = fs::directory_iterator(dir, ec); !ec && it != fs::directory_iterator(); it.increment(ec))
+                    if (it->path().extension() == ".dsong") files.push_back({it->path().stem().string(), it->path().string()});
+                ec.clear();
+            }
             std::sort(files.begin(), files.end());
             std::string o = "{\"ok\":true,\"dir\":" + q(SongsDir()) + ",\"current\":" + q(st.songFile) + ",\"songs\":[";
             for (size_t i = 0; i < files.size(); ++i) o += std::string(i ? "," : "") + "{\"name\":" + q(files[i].first) + ",\"path\":" + q(files[i].second) + "}";
@@ -1699,7 +1770,7 @@ std::string RemoteServer::handle(const std::string& line)
             for (size_t i = 1; i < t.size(); ++i) name += (i > 1 ? " " : "") + t[i];
             if (name.empty()) fail("missing song name");
             if (name.find("..") != std::string::npos) fail("song name must not contain '..'");
-            const std::string path = SongFilePath(name);
+            const std::string path = SongFilePath(name, cmd == "song_save");
             std::string err;
             if (cmd == "song_save" ? !SaveSongFile(path, err) : !LoadSongFile(path, err)) fail(err);
             return "{\"ok\":true,\"path\":" + q(path) + "}";

@@ -109,10 +109,172 @@ void PianoRollView::DeleteSelected()
 {
     Pattern* p = pattern();
     if (!p || sel_.empty()) return;
+    Checkpoint();
     auto& v = p->notes;
     v.erase(std::remove_if(v.begin(), v.end(), [this](const Note& n) { return selected(n.id); }), v.end());
     sel_.clear();
     State().touch();
+}
+
+namespace {
+std::vector<Note> gClipboard; // the copied notes as they were (their own starts)
+constexpr size_t kUndoSteps = 200;
+}
+
+bool PianoRollView::same(const Snapshot& s, const Pattern& p)
+{
+    if (s.pattern != p.id || s.length != p.length || s.notes.size() != p.notes.size()) return false;
+    for (size_t i = 0; i < s.notes.size(); ++i) {
+        const Note &a = s.notes[i], &b = p.notes[i];
+        if (a.id != b.id || a.key != b.key || a.start != b.start || a.length != b.length || a.velocity != b.velocity) return false;
+    }
+    return true;
+}
+
+void PianoRollView::Checkpoint()
+{
+    Pattern* p = pattern();
+    if (!p) return;
+    if (!undo_.empty() && same(undo_.back(), *p)) return; // nothing changed since the last one
+    undo_.push_back({p->id, p->notes, p->length});
+    if (undo_.size() > kUndoSteps) undo_.erase(undo_.begin());
+    redo_.clear(); // a new edit: what was undone stays undone
+}
+
+bool PianoRollView::Undo()
+{
+    // the newest step that differs from now (a click that changed nothing left a copy of now)
+    while (!undo_.empty()) {
+        Snapshot s = std::move(undo_.back());
+        undo_.pop_back();
+        Pattern* p = State().song.findPattern(s.pattern);
+        if (!p || same(s, *p)) continue;
+        redo_.push_back({p->id, p->notes, p->length});
+        p->notes = std::move(s.notes);
+        p->length = s.length;
+        if (State().currentPattern != p->id) State().selectPattern(p->id); // show what changed
+        sel_.clear();
+        State().touch();
+        MarkDirty();
+        return true;
+    }
+    return false;
+}
+
+bool PianoRollView::Redo()
+{
+    while (!redo_.empty()) {
+        Snapshot s = std::move(redo_.back());
+        redo_.pop_back();
+        Pattern* p = State().song.findPattern(s.pattern);
+        if (!p || same(s, *p)) continue;
+        undo_.push_back({p->id, p->notes, p->length});
+        p->notes = std::move(s.notes);
+        p->length = s.length;
+        if (State().currentPattern != p->id) State().selectPattern(p->id);
+        sel_.clear();
+        State().touch();
+        MarkDirty();
+        return true;
+    }
+    return false;
+}
+
+int PianoRollView::Copy()
+{
+    Pattern* p = pattern();
+    if (!p || sel_.empty()) return 0;
+    gClipboard.clear();
+    for (const Note& n : p->notes)
+        if (selected(n.id)) gClipboard.push_back(n);
+    return int(gClipboard.size());
+}
+
+int PianoRollView::Cut()
+{
+    const int n = Copy();
+    if (n) DeleteSelected();
+    return n;
+}
+
+int PianoRollView::insert(const std::vector<Note>& notes, double offset)
+{
+    Pattern* p = pattern();
+    if (!p || notes.empty()) return 0;
+    Checkpoint();
+    sel_.clear();
+    double end = 0;
+    for (Note n : notes) {
+        n.id = State().song.newId();
+        n.start = std::max(0.0, n.start + offset);
+        p->notes.push_back(n);
+        sel_.push_back(n.id);
+        end = std::max(end, n.start + n.length);
+    }
+    if (end > p->length) p->length = std::min(1024.0, std::ceil(end / 4 - 1e-9) * 4); // grows to whole bars
+    State().touch();
+    MarkDirty();
+    return int(notes.size());
+}
+
+int PianoRollView::Paste(bool overView)
+{
+    if (gClipboard.empty()) return 0;
+    double first = gClipboard.front().start;
+    for (const Note& n : gClipboard) first = std::min(first, n.start);
+    double offset = 0; // the mouse elsewhere: where they were
+    const Rml::Vector2f m = LocalPoint(State().mouseX, State().mouseY); // the mouse now
+    if (overView && layout().grid.hit(m)) offset = snapped(beatAtX(m.x), true) - first;
+    return insert(gClipboard, offset);
+}
+
+int PianoRollView::Trim()
+{
+    Pattern* p = pattern();
+    if (!p || p->notes.empty()) return 0;
+    Checkpoint();
+    double first = p->notes.front().start, end = 0;
+    for (const Note& n : p->notes) first = std::min(first, n.start);
+    for (Note& n : p->notes) { n.start -= first; end = std::max(end, n.start + n.length); }
+    p->length = std::clamp(std::ceil(end / 4 - 1e-9) * 4, 4.0, 1024.0); // whole bars around them
+    State().touch();
+    MarkDirty();
+    return int(p->notes.size());
+}
+
+int PianoRollView::KeepSelection()
+{
+    Pattern* p = pattern();
+    if (!p || sel_.empty()) return 0;
+    Checkpoint();
+    auto& v = p->notes;
+    v.erase(std::remove_if(v.begin(), v.end(), [this](const Note& n) { return !selected(n.id); }), v.end());
+    if (v.empty()) return 0;
+    double first = v.front().start, end = 0;
+    for (const Note& n : v) first = std::min(first, n.start);
+    for (Note& n : v) { n.start -= first; end = std::max(end, n.start + n.length); }
+    p->length = std::clamp(std::ceil(end / 4 - 1e-9) * 4, 4.0, 1024.0); // whole bars around them
+    State().touch();
+    MarkDirty();
+    return int(v.size());
+}
+
+int PianoRollView::Duplicate()
+{
+    Pattern* p = pattern();
+    if (!p || sel_.empty()) return 0;
+    std::vector<Note> notes;
+    double first = 1e9, end = 0;
+    for (const Note& n : p->notes)
+        if (selected(n.id)) {
+            notes.push_back(n);
+            first = std::min(first, n.start);
+            end = std::max(end, n.start + n.length);
+        }
+    // right after it, by its length rounded up to the grid (a 1-bar phrase repeats a bar later)
+    const double s = snapLen();
+    const double span = std::max(s, std::ceil((end - first) / s - 1e-9) * s);
+    return insert(notes, span);
 }
 
 void PianoRollView::SelectAll()
@@ -128,6 +290,7 @@ void PianoRollView::Quantize()
     Pattern* p = pattern();
     const double s = State().pianoSnap;
     if (!p || s <= 0) return;
+    Checkpoint();
     for (Note& n : p->notes)
         if (sel_.empty() || selected(n.id)) {
             const double end = std::round((n.start + n.length) / s) * s;
@@ -151,6 +314,7 @@ int PianoRollView::Quantize(const QuantizeSettings& q)
 {
     Pattern* p = pattern();
     if (!p || q.grid <= 0) return 0;
+    Checkpoint();
     undoNotes_ = p->notes; // one step of undo for the window
     undoPattern_ = p->id;
     undoLength_ = p->length;
@@ -182,6 +346,7 @@ void PianoRollView::Transpose(int semis)
 {
     Pattern* p = pattern();
     if (!p) return;
+    Checkpoint();
     for (Note& n : p->notes)
         if (sel_.empty() || selected(n.id)) n.key = std::clamp(n.key + semis, 0, 127);
     State().touch();
@@ -481,6 +646,7 @@ void PianoRollView::onPress(Rml::Vector2f pt, int button, bool shift, bool ctrl)
     AppState& st = State();
     Pattern* p = pattern();
     if (!p) return;
+    Checkpoint(); // whatever the press and its drag change (draw, move, resize, erase, velocity, the length)
     const Layout L = layout();
     m0_ = m1_ = pt;
 

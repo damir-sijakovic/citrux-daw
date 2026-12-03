@@ -41,7 +41,8 @@ icon { display: block; width: 16dp; height: 16dp; }
 
 /* ---------- top bar ---------- */
 #topbar { height: 32dp; display: flex; align-items: center; padding: 0 8dp; gap: 4dp; }
-.logo { font-size: 13dp; color: #b7dea7; margin-right: 8dp; padding: 2dp 4dp; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
+.logo { display: flex; align-items: center; font-size: 15dp; color: #b7dea7; margin-right: 8dp; padding: 0dp 2dp; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
+.logoimg { width: 52dp; height: 31dp; position: relative; top: 2dp; } /* logo.png: its drawn part (76 x 45, the img rect) to the toolbar's height */
 .logo:hover, .logo.on { color: #ffffff; background-color: #ffffff18; }
 .caret { font-family: "JetBrains Mono"; font-weight: normal; font-size: 11dp; margin-left: 4dp; color: #9ba4ae; }
 .menu { display: none; position: absolute; left: 6dp; top: 30dp; z-index: 10000; min-width: 170dp; padding: 3dp;
@@ -193,9 +194,13 @@ scope { display: block; height: 64dp; }
 .mitem.on .chk { background-color: #5cff3c; border-color: #5cff3c; } /* a menu item's checkbox, on */
 #kb-file { drag: drag; cursor: move; }
 #kb-len { min-width: 30dp; }
+#clip-rec.armed { decorator: linear-gradient(180deg, #a04a3e, #7a3226); }
+#clip-rectime { width: 64dp; text-align: center; }
 #kb-rec.armed { decorator: linear-gradient(180deg, #6a4a30, #4a3020); }
 .mitem.on { color: #5cff3c; }
 .mitem.msub { position: relative; }
+.mitem.dis { color: #6c7478; } /* can not be used now (e.g. needs a selection) */
+.mitem.dis:hover { decorator: none; }
 .mhead { height: 18dp; padding: 0 8dp; line-height: 18dp; font-size: 9dp; text-transform: uppercase; color: #9ba4ae;
 	border-bottom: 1dp #00000088; margin-bottom: 2dp; white-space: nowrap; }
 .mcaret { float: right; margin-left: 12dp; color: #9ba4ae; }
@@ -281,6 +286,9 @@ select selectbox option:hover, select selectbox option:checked { background-colo
 /* channel rack */
 #rack { flex: 1 1 0; overflow-y: auto; padding: 2dp; }
 #clips { flex: 1 1 0; overflow-y: auto; padding: 2dp; }
+#clip-edit { flex: 0 0 auto; display: flex; flex-direction: column; gap: 3dp; padding-top: 4dp; }
+#clip-wave { display: block; flex: 0 0 auto; height: 90dp; min-height: 90dp; }
+#clip-editname { min-width: 60dp; color: #b7dea7; }
 #clips .cliproute { width: 150dp; }
 .clipsempty { padding: 20dp 10dp; text-align: center; color: #6f7c84; font-size: 10dp; }
 .crow { display: flex; align-items: center; height: 24dp; gap: 4dp; padding: 0 4dp; margin-bottom: 1dp;
@@ -355,6 +363,7 @@ mixer { display: block; flex: 1 1 0; drag: drag; }
 	font-family: "JetBrains Mono"; font-weight: normal; font-size: 13dp; color: #d9d9d9; }
 .ic-fx { border-color: #e2c46e; background-color: #3f3720; }
 .ic-note { border-color: #8fd0ff; background-color: #1d3140; }
+.ic-mod { border-color: #ffb050; background-color: #40301d; }
 .fxrow .pn { width: 22dp; text-align: right; margin-right: 6dp; }
 .fxled { margin-right: 6dp; cursor: pointer; }
 #fx-opts { flex: 1 1 0; overflow-y: auto; padding: 6dp 8dp; }
@@ -364,6 +373,7 @@ automationview { display: block; flex: 1 1 0; drag: drag; border-width: 1dp; bor
 fxcurvegate { display: block; height: 180dp; margin-bottom: 6dp; drag: drag; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }
 fxvelocity { display: block; height: 200dp; margin-bottom: 6dp; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }
 drumpads { display: block; height: 380dp; margin-bottom: 6dp; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }
+fxsteps { display: block; height: 110dp; margin-bottom: 6dp; drag: drag; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }
 fxglitch { display: block; height: 170dp; margin-bottom: 6dp; drag: drag; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }
 fxtracker { display: block; height: 280dp; margin-bottom: 6dp; drag: drag; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; } /* 280: kViewH in TrackerView.cpp */
 fxpattern { display: block; height: 190dp; margin-bottom: 6dp; drag: drag; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }
@@ -377,6 +387,7 @@ fxbands { display: block; height: 130dp; margin-bottom: 6dp; border-width: 1dp; 
 .fxp.dis { opacity: 0.35; }
 .fxpn { width: 70dp; color: #9ba4ae; font-size: 9dp; text-transform: uppercase; cursor: pointer; }
 .fxpn.auto { color: #5cff3c; } /* the parameter has an automation lane */
+.fxpn.mod { color: #ffb050; } /* a modulator moves it */
 .fxp .grow { flex: 1; }
 .fxpv { width: 76dp; height: 18dp; padding: 0 5dp; line-height: 16dp; text-align: right;
 	font-family: "JetBrains Mono"; font-weight: normal; font-size: 12dp; color: #b7dea7; }

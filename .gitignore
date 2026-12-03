@@ -1,5 +1,6 @@
 build/
 ds-daw2
+citrux
 *.o
 *.d
 # large binary: >100 MB, keep outside git

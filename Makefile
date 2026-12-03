@@ -1,6 +1,6 @@
 # DS-DAW 2 — SoundFont channel rack + mixer.
 #
-#   make            build ./ds-daw2 (parallel: make -j$(nproc))
+#   make            build ./citrux (parallel: make -j$(nproc))
 #   make run        build and run
 #   make clean      remove app objects (keeps the vendor libraries)
 #   make distclean  remove everything that was built
@@ -10,7 +10,7 @@
 CXX      ?= g++
 CC       ?= gcc
 BUILD    := build
-TARGET   := ds-daw2
+TARGET   := citrux
 
 OPT      ?= -O2 -g
 PKGS     := glfw3 freetype2 alsa
@@ -48,6 +48,17 @@ DEX_SRC  := $(addprefix $(DEX)/msfa/,dx7note.cc env.cc exp2.cc fm_core.cc fm_op_
             $(DEX)/engine/EngineMkI.cpp $(DEX)/engine/EngineOpl.cpp
 DEX_OBJ  := $(patsubst %,$(BUILD)/%.o,$(basename $(DEX_SRC)))
 
+# MBROLA (AGPL-3.0), the Vocal instrument's speech engine: C, built as is behind src/audio/MbrolaGlue.c
+# (its headers redefine bool; its header guard names MULTICHANNEL_MODE where the code says MULTI_CHANNEL)
+MBR      := vendor/MBROLA-master
+MBR_FLAGS := -std=gnu11 -D_DEFAULT_SOURCE -DLIBRARY -DMULTI_CHANNEL -DMULTICHANNEL_MODE -DROMDATABASE_INIT -include unistd.h \
+            -I$(MBR)/Parser -I$(MBR)/Misc -I$(MBR)/LibMultiChannel -I$(MBR)/Engine -I$(MBR)/Database
+MBR_SRC  := $(addprefix $(MBR)/,Engine/mbrola.c Engine/diphone.c Parser/phone.c Misc/audio.c Misc/g711.c Misc/vp_error.c \
+            Misc/mbralloc.c Misc/common.c Database/database.c Database/database_old.c Database/diphone_info.c \
+            Database/little_big.c Database/hash_tab.c Database/zstring_list.c Database/rom_handling.c \
+            Database/rom_database.c LibMultiChannel/multichannel.c) src/audio/MbrolaGlue.c
+MBR_OBJ  := $(MBR_SRC:%.c=$(BUILD)/mbr/%.o)
+
 LIB_RML  := $(BUILD)/librmlui.a
 LIB_NVG  := $(BUILD)/libnanovgx2.a
 
@@ -55,8 +66,13 @@ LIB_NVG  := $(BUILD)/libnanovgx2.a
 .PHONY: all run clean distclean
 all: $(TARGET)
 
-$(TARGET): $(APP_OBJ) $(DEX_OBJ) $(LIB_RML) $(LIB_NVG)
-	$(CXX) -o $@ $(APP_OBJ) $(DEX_OBJ) $(LIB_RML) $(LIB_NVG) $(LDLIBS)
+$(TARGET): $(APP_OBJ) $(DEX_OBJ) $(MBR_OBJ) $(LIB_RML) $(LIB_NVG)
+	$(CXX) -o $@ $(APP_OBJ) $(DEX_OBJ) $(MBR_OBJ) $(LIB_RML) $(LIB_NVG) $(LDLIBS)
+
+$(BUILD)/mbr/%.o: %.c
+	@mkdir -p $(@D)
+	@echo "  CC   $<"
+	@$(CC) $(OPT) -MMD -MP -Isrc $(MBR_FLAGS) -w -c $< -o $@
 
 $(LIB_RML): $(RML_OBJ)
 	@rm -f $@
