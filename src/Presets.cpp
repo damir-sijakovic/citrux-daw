@@ -159,6 +159,7 @@ void startSynth(int ch, const std::string& kind)
     else if (kind == "oldtimer") eng.SetOldtimer(ch);
     else if (kind == "noise") eng.SetNoiseGen(ch);
     else if (kind == "chip") eng.SetChip(ch);
+    else if (kind == "granular") eng.SetGranular(ch);
 }
 
 } // namespace
@@ -178,6 +179,7 @@ std::string InstrumentKind(int ch)
     if (eng.IsOldtimer(ch)) return "oldtimer";
     if (eng.IsNoiseGen(ch)) return "noise";
     if (eng.IsChip(ch)) return "chip";
+    if (eng.IsGranular(ch)) return "granular";
     return {};
 }
 
@@ -196,7 +198,11 @@ bool SaveInstrumentPreset(int ch, const std::string& path, std::string& error)
     const std::string kind = InstrumentKind(ch);
     std::ostringstream o;
     o << "kind=" << kind << "\n";
-    if (kind == "chip") {
+    if (kind == "granular") { // its settings and its sample (a path)
+        auto smp = eng.GranularSample(ch);
+        o << "sample=" << (smp ? smp->path : std::string()) << "\n";
+        o << paramLines(GranularParams::Params(), [&](int i) { return eng.gran[ch].Get(i); });
+    } else if (kind == "chip") {
         o << paramLines(ChipParams::Params(), [&](int i) { return eng.chip[ch].Get(i); });
     } else if (kind == "noise") {
         o << paramLines(NoiseGenParams::Params(), [&](int i) { return eng.ngen[ch].Get(i); });
@@ -227,7 +233,7 @@ bool SaveInstrumentPreset(int ch, const std::string& path, std::string& error)
         for (uint8_t b : d.voice) { std::snprintf(hx, sizeof hx, "%02x", b); o << hx; }
         o << "\n" << paramLines(DexedParams::Params(), [&](int i) { return d.Get(i); });
     } else {
-        error = "only HexWave, FM, wavetable, Mono, String, Acid, Oldtimer, Noise Generator, Chip and Drum Synth channels have presets";
+        error = "only HexWave, FM, wavetable, Mono, String, Acid, Oldtimer, Noise Generator, Chip, Granular and Drum Synth channels have presets";
         return false;
     }
     return writeFile(path, o.str(), error);
@@ -239,7 +245,15 @@ bool LoadInstrumentPreset(int ch, const std::string& path, std::string& error)
     if (!readFile(path, v, error)) return false;
     Engine& eng = Audio();
     const std::string kind = v["kind"] == "drums" ? std::string("drumsynth") : v["kind"]; // kits from before the rename
-    if (kind == "chip") {
+    if (kind == "granular") {
+        GranularParams& gp = eng.gran[ch];
+        gp.Reset();
+        applyParams(GranularParams::Params(), v, [&](int i, float x) { gp.Set(i, x); });
+        if (!v["sample"].empty()) { // its sample, when it is there
+            std::string err;
+            if (auto smp = LoadWav(v["sample"], err)) eng.SetGranularSample(ch, std::move(smp));
+        }
+    } else if (kind == "chip") {
         ChipParams& cp = eng.chip[ch];
         cp.Reset();
         applyParams(ChipParams::Params(), v, [&](int i, float x) { cp.Set(i, x); });
@@ -307,7 +321,12 @@ void RandomizeInstrument(int ch)
 {
     Engine& eng = Audio();
     const std::string kind = InstrumentKind(ch);
-    if (kind == "chip") { // another chip sound: a playable envelope, sweeps and arps sometimes
+    if (kind == "granular") { // every option, but Volume and Root (not silent / too loud, the same key); the sample stays
+        GranularParams& gp = eng.gran[ch];
+        const auto& ps = GranularParams::Params();
+        for (int i = 0; i < GranularParams::kCount; ++i)
+            if (i != GranularParams::kVolume && i != GranularParams::kRoot) gp.Set(i, randomValue(ps[size_t(i)]));
+    } else if (kind == "chip") { // another chip sound: a playable envelope, sweeps and arps sometimes
         ChipParams& cp = eng.chip[ch];
         const auto& ps = ChipParams::Params();
         for (int i = 0; i < ChipParams::kCount; ++i)
@@ -419,6 +438,7 @@ void ResetInstrument(int ch)
     else if (kind == "oldtimer") eng.old[ch].Reset();
     else if (kind == "noise") eng.ngen[ch].Reset();
     else if (kind == "chip") eng.chip[ch].Reset();
+    else if (kind == "granular") eng.gran[ch].Reset(); // (the sample stays)
     else if (kind == "drumsynth") eng.drum[ch].Reset();
     else if (kind == "hexwave") eng.hex[ch].Reset();
     else if (kind == "wavetable") { eng.wt[ch].Reset(); MakeWavetableSynth(ch); }

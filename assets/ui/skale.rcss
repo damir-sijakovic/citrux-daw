@@ -163,7 +163,7 @@ scope { display: block; height: 64dp; }
 /* ---------- workspace + floating windows ---------- */
 #workspace {
 	flex: 1 1 0; position: relative; overflow: hidden; margin: 6dp;
-	background-color: #121517;
+	background-color: #111416; /* (not the screens' #121517: light schemes give the workspace its own grey) */
 	decorator:
 		repeating-linear-gradient(90deg, #2f4034 0dp, #2f4034 1dp, transparent 1dp, transparent 64dp),
 		repeating-linear-gradient(180deg, #2f4034 0dp, #2f4034 1dp, transparent 1dp, transparent 64dp),
@@ -287,6 +287,7 @@ select selectbox option:hover, select selectbox option:checked { background-colo
 #rack { flex: 1 1 0; overflow-y: auto; padding: 2dp; }
 #clips { flex: 1 1 0; overflow-y: auto; padding: 2dp; }
 #clip-edit { flex: 0 0 auto; display: flex; flex-direction: column; gap: 3dp; padding-top: 4dp; }
+#gran-wave { flex: 0 0 auto; height: 110dp; min-height: 110dp; }
 #clip-wave { display: block; flex: 0 0 auto; height: 90dp; min-height: 90dp; }
 #clip-editname { min-width: 60dp; color: #b7dea7; }
 #clips .cliproute { width: 150dp; }
@@ -335,6 +336,8 @@ slicerview { display: block; height: 170dp; flex-shrink: 0; border-width: 1dp; b
 #slicer-params { display: block; }
 samplewave { display: block; flex: 1 1 0; min-height: 80dp; drag: drag; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }
 #rack-add { width: 160dp; }
+#rack-add selectbox { width: 230dp; } /* the open list wider than the box: every name on one line */
+#rack-add selectbox option { white-space: nowrap; }
 .crow .btn.cdel { width: 18dp; color: #9ba4ae; }
 .crow .btn.cdel.warn { color: #ffffff; decorator: linear-gradient(180deg, #8a3a30, #6a2820); }
 .crow .cname.smp { color: #8fd0ff; }

@@ -47,6 +47,9 @@ const std::vector<ParamInfo>& DexedParams::Params()
         {"Wheel to pitch", K::Toggle, 0, 1, 1},
         {"Wheel to amp", K::Toggle, 0, 1, 0},
         {"Wheel to EG bias", K::Toggle, 0, 1, 0},
+        {"Poly", K::Toggle, 0, 1, 1},
+        {"Legato", K::Toggle, 0, 1, 0},
+        {"Porta time", K::Linear, 0, 2000, 0, "ms"}, // 0: off
     };
     return ps;
 }
@@ -156,18 +159,53 @@ void DexedSynth::SetVoice(const std::array<uint8_t, 156>& v)
         if (x.live) x.note->update(patch_.data(), x.key, 100, 1);
 }
 
-void DexedSynth::NoteOn(int key, int velocity)
+int DexedSynth::portaRate(int semis, double seconds)
+{
+    // msfa's porta (porta.cpp): 2100 * 2^(-0.062 * rate) semitones a second
+    const double sps = std::max(1, semis) / std::max(.001, seconds);
+    return std::clamp(int(std::lround(std::log2(2100.0 / sps) / .062)), 0, 127);
+}
+
+void DexedSynth::NoteOn(int key, int velocity, int from, float glideSec)
 {
     if (velocity <= 0) { NoteOff(key); return; }
     key = std::clamp(key, 0, 127);
+    const bool poly = !params_ || params_->Get(DexedParams::kPoly) >= .5f;
+    const bool legato = params_ && params_->Get(DexedParams::kLegato) >= .5f;
+    const double porta = params_ ? params_->Get(DexedParams::kPortaTime) / 1000.0 : 0;
+    // the glide: from a note effect's `from`, else (Porta time) from the last note played
+    Voice* last = nullptr;
+    for (Voice& x : voices_)
+        if (x.live && (!last || x.seq > last->seq)) last = &x;
+    Voice* src = nullptr;
+    double glide = 0;
+    if (from >= 0 && glideSec > 0) {
+        for (Voice& x : voices_)
+            if (x.live && x.key == from && (!src || x.keydown > src->keydown || x.seq > src->seq)) src = &x;
+        glide = glideSec;
+    } else if (porta > 0 && last && (!legato || last->keydown)) { // (Legato: only while a key is held)
+        src = last;
+        glide = porta;
+    }
+    // mono legato: a key while another is held moves that note (no new attack), gliding if Porta time
+    if (!poly && legato && last && last->keydown) {
+        applyControllers();
+        const int semis = std::abs(key - last->key);
+        last->note->update(patch_.data(), key, std::clamp(velocity, 1, 127), 1); // (its pitch glides from where it is)
+        last->portaCc = glide > 0 ? portaRate(semis, glide) : 0; // (no Porta time: a jump)
+        last->key = key;
+        last->seq = ++seq_;
+        return;
+    }
     // Dexed's choice: a silent voice, then one whose key is up, then the same key; oldest first
     bool anyDown = false;
     Voice* best = nullptr;
     int bestScore = -1;
     for (Voice& v : voices_) {
         anyDown |= v.keydown;
+        if (&v == src && glide > 0) continue; // (the source must keep its pitch to glide from)
         const int score = (!v.note->isPlaying() || !v.live ? 4 : 0) + (!v.keydown ? 2 : 0) + (v.key == key ? 1 : 0);
-        if (score > bestScore || (score == bestScore && v.seq < best->seq)) { best = &v; bestScore = score; }
+        if (!best || score > bestScore || (score == bestScore && v.seq < best->seq)) { best = &v; bestScore = score; }
     }
     if (!anyDown) lfo_->keydown(); // the LFO restarts when the first key goes down
     Voice& v = *best;
@@ -175,6 +213,14 @@ void DexedSynth::NoteOn(int key, int velocity)
     applyControllers();
     v.note->init(patch_.data(), key, std::clamp(velocity, 1, 127), 1, ctrls_.get());
     if (patch_[136] && !steal) v.note->oscSync(); // oscillator key sync (not when stealing: no click)
+    v.portaCc = -1;
+    if (src && src != &v && glide > 0 && src->key != key) { // it starts at the source's pitch and slides
+        v.note->initPortamento(*src->note);
+        v.portaCc = portaRate(std::abs(key - src->key), glide);
+    }
+    if (!poly) // mono: the other notes end
+        for (Voice& x : voices_)
+            if (&x != &v && x.live && (x.keydown || x.sustained)) { x.keydown = x.sustained = false; x.note->keyup(); }
     v.key = key;
     v.keydown = true;
     v.sustained = false;
@@ -235,6 +281,8 @@ void DexedSynth::block(float* mono)
         if (!v.live) continue;
         if (!v.keydown && !v.sustained && !v.note->isPlaying()) { v.live = false; continue; }
         std::fill(buf.get(), buf.get() + N, 0);
+        ctrls_->portamento_enable_cc = v.portaCc >= 0; // its own glide rate (Porta time / a note effect's glide)
+        ctrls_->portamento_cc = std::max(0, v.portaCc);
         v.note->compute(buf.get(), lfoValue, lfoDelay, ctrls_.get());
         for (int j = 0; j < N; ++j) { // msfa's output scaling, as Dexed
             const int32_t val = buf.get()[j] >> 4;

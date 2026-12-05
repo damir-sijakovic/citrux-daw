@@ -9,6 +9,9 @@
 //   Cactus: deep teal to treasury green greys, soft green / soft teal highlights.
 //   Nightwatch: blood-dark maroon to signal red, pink-white text, orange / gold / green / blue accents.
 //   Buzz: bee-stripe brown-black to honey amber and wax cream, warm honey / orange accents.
+//   Gray Alien: a light scheme (Ableton-like greys): the dark greys become light greys, light text
+//   becomes near black (the ramp folds over), accents orange / yellow / green / teal / blue, their
+//   light variants darkened to stay readable on grey.
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -17,9 +20,9 @@ namespace Rml { class ElementDocument; }
 
 namespace daw {
 
-enum ColorSchemeId { kSchemeDefault, kSchemeHighContrast, kSchemeMonokai, kSchemeDracula, kSchemeM2000, kSchemeCactus, kSchemeNightwatch, kSchemeBuzz, kSchemeCount };
+enum ColorSchemeId { kSchemeDefault, kSchemeHighContrast, kSchemeMonokai, kSchemeDracula, kSchemeM2000, kSchemeCactus, kSchemeNightwatch, kSchemeBuzz, kSchemeGrayAlien, kSchemeCount };
 
-const std::vector<const char*>& ColorSchemeNames(); // "Default", "High contrast", "Monokai", "Dracula", "M2000", "Cactus", "Nightwatch", "Buzz"
+const std::vector<const char*>& ColorSchemeNames(); // "Default", "High contrast", "Monokai", "Dracula", "M2000", "Cactus", "Nightwatch", "Buzz", "Gray Alien"
 int ColorScheme();
 int ColorSchemeRevision();       // changes with the scheme: views redraw
 void SetColorScheme(int scheme); // the drawn views (call ApplyColorScheme for the stylesheet)

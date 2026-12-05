@@ -24,6 +24,8 @@ struct Palette {
     std::vector<uint32_t> accents;
     uint32_t dark, light;        // what dark / light accents blend toward
     uint32_t muted = 0;          // muted colors (title bars) as this color; 0: the nearest accent
+    std::vector<std::pair<uint32_t, uint32_t>> exact = {}; // these colors as these (what lightness alone gets wrong)
+    bool lightBg = false;        // a light scheme: light accents (readouts, waveforms) darkened to stay readable
 };
 
 Rgb fromHex(uint32_t h) { return {float((h >> 16) & 255) / 255.f, float((h >> 8) & 255) / 255.f, float(h & 255) / 255.f}; }
@@ -89,15 +91,47 @@ const Palette& palette(int s)
         {{0, 0x120a03}, {.08f, 0x1c1006}, {.15f, 0x281708}, {.25f, 0x3a220b}, {.35f, 0x5a3410}, {.45f, 0x8a5016}, {.60f, 0xc8782a}, {.80f, 0xf0cc8c}, {1, 0xfff6e2}},
         {0xf2b632, 0xffd24d, 0xe8782a, 0xd8481e, 0xa8c04a, 0x7aa8c8},
         0x1c1006, 0xfff6e2, 0xa8601a};
-    return s == kSchemeHighContrast ? hc : s == kSchemeMonokai ? monokai : s == kSchemeDracula ? dracula : s == kSchemeM2000 ? m2000 : s == kSchemeCactus ? cactus : s == kSchemeNightwatch ? nightwatch : buzz;
+    static const Palette grayAlien = { // light: the darks (backgrounds, screens) to Ableton greys, the lights (text) to black
+        {{0, 0xcfcfcf}, {.05f, 0xc6c6c6}, {.10f, 0xb4b4b4}, {.18f, 0xbdbdbd}, {.28f, 0xc8c8c8}, {.40f, 0xd3d3d3}, {.55f, 0xe2e2e2},
+         {.56f, 0x6c6c6c}, {.65f, 0x484848}, {.80f, 0x242424}, {1, 0x000000}},
+        {0xff9f1a, 0xf2c200, 0x5cb82e, 0x18a8a0, 0x3a78d6, 0xe0402c, 0xc8449c},
+        0xc8c8c8, 0x1a1a1a, 0x8fa4b8,
+        {{0x121517, 0xdadada},  // screens: light fields
+         {0x111416, 0xa8a8a8},  // the workspace behind the windows: a darker grey
+         {0x000000, 0x6a6a6a}, {0x1a2024, 0x7c7c7c}, // borders: mid greys
+         {0xe2e6e4, 0xf4f4f4}, {0xd6dcde, 0xe8e8e8}, {0xfafcfa, 0xffffff}, // white keys stay white
+         {0x181c1e, 0x2c2c2c}, {0x141618, 0x2c2c2c}, {0x3c464c, 0x505050}, // black keys stay black
+         {0xb7dea7, 0x3a6a26}, {0x5cff3c, 0x2a8a14}, {0x8fd0ff, 0x2a6aaa}}, // readouts, waveforms: dark enough
+        true};
+    return s == kSchemeHighContrast ? hc : s == kSchemeMonokai ? monokai : s == kSchemeDracula ? dracula : s == kSchemeM2000 ? m2000 : s == kSchemeCactus ? cactus : s == kSchemeNightwatch ? nightwatch : s == kSchemeGrayAlien ? grayAlien : buzz;
 }
+
+Rgb mapAccent(Rgb c, const Palette& p, float h, float sat, float l);
 
 Rgb mapRgb(Rgb c, int s)
 {
     float h, sat, l;
     toHsl(c, h, sat, l);
     const Palette& p = palette(s);
-    if (sat < .22f || l < .03f || l > .97f) return ramp(p.greys, l); // a grey (the Skale greys have a slight tint)
+    if (!p.exact.empty()) {
+        auto to8 = [](float v) { return uint32_t(std::lround(std::clamp(v, 0.f, 1.f) * 255)); };
+        const uint32_t key = (to8(c.r) << 16) | (to8(c.g) << 8) | to8(c.b);
+        for (const auto& [from, to] : p.exact)
+            if (from == key) return fromHex(to);
+    }
+    if (sat < .22f || l < .03f || l > .97f) return ramp(p.greys, l);
+    Rgb a = mapAccent(c, p, h, sat, l);
+    if (p.lightBg) { // on light greys: a light accent darkened (text, lines, readouts)
+        float ah, as, al;
+        toHsl(a, ah, as, al);
+        if (al > .5f) a = mix(a, Rgb{0, 0, 0}, std::min(.55f, (al - .5f) * 1.4f));
+    }
+    return a;
+}
+
+Rgb mapAccent(Rgb c, const Palette& p, float h, float sat, float l)
+{
+    (void)c;
     // an accent: the palette's nearest hue, as dark / light as the original
     uint32_t best = p.accents.front();
     float bd = 1e9f;
@@ -119,7 +153,7 @@ Rgb mapRgb(Rgb c, int s)
 
 const std::vector<const char*>& ColorSchemeNames()
 {
-    static const std::vector<const char*> n = {"Default", "High contrast", "Monokai", "Dracula", "M2000", "Cactus", "Nightwatch", "Buzz"};
+    static const std::vector<const char*> n = {"Default", "High contrast", "Monokai", "Dracula", "M2000", "Cactus", "Nightwatch", "Buzz", "Gray Alien"};
     return n;
 }
 

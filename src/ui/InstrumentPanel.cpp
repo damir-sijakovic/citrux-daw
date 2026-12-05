@@ -229,6 +229,15 @@ void InstrumentPanel::Attach(Rml::ElementDocument* doc)
         drumShown_.assign(size_t(DrumPadParams::kCount), std::string("\x01"));
     }
 
+    // Granular rows
+    {
+        std::string gr;
+        const auto& gps = GranularParams::Params();
+        for (int i = 0; i < GranularParams::kCount; ++i) gr += paramRow(gps[size_t(i)], "grp", i);
+        if (Rml::Element* e = doc->GetElementById("gran-params")) e->SetInnerRML(gr);
+        granShown_.assign(size_t(GranularParams::kCount), std::string("\x01"));
+    }
+
     // Vocal rows
     {
         std::string vr;
@@ -510,6 +519,23 @@ void InstrumentPanel::refreshDSamp(bool sliders)
         if (e->GetInnerRML() != esc(b)) e->SetInnerRML(esc(b));
 }
 
+void InstrumentPanel::refreshGranular(bool sliders)
+{
+    Engine& eng = Audio();
+    const int ch = State().channel;
+    syncing_ = true;
+    const auto& ps = GranularParams::Params();
+    for (int i = 0; i < GranularParams::kCount; ++i) syncRow(ps[size_t(i)], "grp", i, eng.gran[ch].Get(i), granShown_[size_t(i)], sliders);
+    syncing_ = false;
+    auto smp = eng.GranularSample(ch);
+    char b[256];
+    if (smp) std::snprintf(b, sizeof b, "%s   %.2f s  %s", smp->name.c_str(), smp->Seconds(), smp->channels == 2 ? "stereo" : "mono");
+    else std::snprintf(b, sizeof b, "no sample");
+    const std::string shown = (smp ? std::string(kNoTrMark) : std::string()) + esc(b);
+    if (Rml::Element* e = doc_->GetElementById("gran-name"))
+        if (e->GetInnerRML() != shown) e->SetInnerRML(shown);
+}
+
 void InstrumentPanel::refreshVocal(bool sliders)
 {
     Engine& eng = Audio();
@@ -665,10 +691,25 @@ void InstrumentPanel::Update()
         } else st.notify(err);
     }
     const std::string synthKind = InstrumentKind(ch);
+    const bool smpMenu = synthKind.empty() && eng.IsSampler(ch) && !IsClipChannel(ch); // the Sampler: its sample's edits
     if (Rml::Element* b = doc_->GetElementById("inst-menu-btn")) {
-        if (b->IsClassSet("off") != synthKind.empty()) {
-            b->SetClass("off", synthKind.empty());
+        const bool off = synthKind.empty() && !smpMenu;
+        if (b->IsClassSet("off") != off) {
+            b->SetClass("off", off);
             if (Rml::Element* m = doc_->GetElementById("instmenu")) m->SetClass("open", false);
+        }
+    }
+    if (Rml::Element* m = doc_->GetElementById("instmenu")) { // presets for the synths, sample edits for the Sampler
+        Rml::ElementList items;
+        m->GetElementsByClassName(items, "ipset");
+        for (Rml::Element* e : items) e->SetProperty("display", smpMenu ? "none" : "block");
+        items.clear();
+        m->GetElementsByClassName(items, "ipsmp");
+        const bool hasSmp = smpMenu && eng.ChannelSample(ch);
+        const bool range = hasSmp && st.smpRangeCh == ch && st.smpRangeA >= 0;
+        for (Rml::Element* e : items) {
+            e->SetProperty("display", smpMenu ? "block" : "none");
+            e->SetClass("dis", e->GetId() == "mi-smpnorm" ? !hasSmp : !range);
         }
     }
     const bool sfOn = eng.HasSoundFont(ch) && !eng.IsSampler(ch) && !eng.IsSynth(ch);
@@ -702,9 +743,9 @@ void InstrumentPanel::Update()
         std::string asig = std::to_string(ch) + "|" + std::to_string(st.songRevision) + "|" + std::to_string(eng.FxRevision());
         if (asig != autoSig_) {
             autoSig_ = asig;
-            static const std::pair<const char*, const char*> kRows[] = {{"mnp", "mono"}, {"wtp", "wt"}, {"hx", "hex"}, {"dxp", "fm"}, {"sfp", "sfenv"}, {"slp", "slicer"}, {"stp", "string"}, {"acp", "acid"}, {"olp", "oldtimer"}, {"ngp", "noise"}, {"chp", "chip"}, {"vcp", "vocal"}};
-            static const int kCounts[] = {MonoParams::kCount, WtParams::kCount, HexParams::kCount, DexedParams::kCount, SfParams::kCount, SlicerParams::kCount, StringParams::kCount, AcidParams::kCount, OldParams::kCount, NoiseGenParams::kCount, ChipParams::kCount, VocalParams::kCount};
-            for (int r = 0; r < 12; ++r)
+            static const std::pair<const char*, const char*> kRows[] = {{"mnp", "mono"}, {"wtp", "wt"}, {"hx", "hex"}, {"dxp", "fm"}, {"sfp", "sfenv"}, {"slp", "slicer"}, {"stp", "string"}, {"acp", "acid"}, {"olp", "oldtimer"}, {"ngp", "noise"}, {"chp", "chip"}, {"vcp", "vocal"}, {"grp", "granular"}};
+            static const int kCounts[] = {MonoParams::kCount, WtParams::kCount, HexParams::kCount, DexedParams::kCount, SfParams::kCount, SlicerParams::kCount, StringParams::kCount, AcidParams::kCount, OldParams::kCount, NoiseGenParams::kCount, ChipParams::kCount, VocalParams::kCount, GranularParams::kCount};
+            for (int r = 0; r < 13; ++r)
                 for (int i = 0; i < kCounts[r]; ++i)
                     if (Rml::Element* n = doc_->GetElementById(std::string(kRows[r].first) + "n" + std::to_string(i))) {
                         const std::string target = std::string(kRows[r].second) + ":" + AutoChainToken(ch) + ":" + std::to_string(i);
@@ -724,6 +765,9 @@ void InstrumentPanel::Update()
                     n->SetClass("auto", IsAutomated("drums:" + AutoChainToken(ch) + ":" + std::to_string(sel * DrumPadParams::kCount + i)));
         }
     }
+    const bool grOn = eng.IsGranular(ch);
+    if (grOn) refreshGranular(ch != granChannel_);
+    granChannel_ = grOn ? ch : -1;
     const bool vcOn = eng.IsVocal(ch);
     if (vcOn) refreshVocal(ch != vocalChannel_);
     vocalChannel_ = vcOn ? ch : -1;
@@ -770,6 +814,7 @@ void InstrumentPanel::Update()
         show("inst-drum", eng.IsDrumSynth(ch));
         show("inst-dsamp", eng.IsDrumSampler(ch));
         show("inst-vocal", eng.IsVocal(ch));
+        show("inst-granular", eng.IsGranular(ch));
         if (sample) {
             std::snprintf(b, sizeof b, "%s   %.2f s  %s  %d kHz", sample->name.c_str(), sample->Seconds(), sample->channels == 2 ? "stereo" : "mono",
                           (sample->rate + 500) / 1000);
@@ -835,7 +880,7 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
                 if (AddAutomationLane(target)) { st.openAutomation = true; st.notify("AUTOMATION: " + DescribeAutoTarget(target).label); }
                 return;
             }
-        static const std::pair<const char*, const char*> kRows[] = {{"mnpdef", "mono"}, {"wtpdef", "wt"}, {"hxdef", "hex"}, {"dxpdef", "fm"}, {"sfpdef", "sfenv"}, {"slpdef", "slicer"}, {"stpdef", "string"}, {"acpdef", "acid"}, {"olpdef", "oldtimer"}, {"ngpdef", "noise"}, {"chpdef", "chip"}, {"vcpdef", "vocal"}};
+        static const std::pair<const char*, const char*> kRows[] = {{"mnpdef", "mono"}, {"wtpdef", "wt"}, {"hxdef", "hex"}, {"dxpdef", "fm"}, {"sfpdef", "sfenv"}, {"slpdef", "slicer"}, {"stpdef", "string"}, {"acpdef", "acid"}, {"olpdef", "oldtimer"}, {"ngpdef", "noise"}, {"chpdef", "chip"}, {"vcpdef", "vocal"}, {"grpdef", "granular"}};
         for (Rml::Element* x = t; x; x = x->GetParentNode())
             for (const auto& [attr, token] : kRows)
                 if (x->HasAttribute(attr)) {
@@ -1344,6 +1389,47 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
                 return;
             }
     }
+    if (eng.IsGranular(ch)) { // Granular rows
+        GranularParams& vp = eng.gran[ch];
+        auto up = [&](const char* attr) { Rml::Element* x = t; while (x && !x->HasAttribute(attr)) x = x->GetParentNode(); return x; };
+        if (e.GetId() == Rml::EventId::Change && t->HasAttribute("grp")) {
+            if (syncing_) return;
+            const int i = t->GetAttribute<int>("grp", -1);
+            if (i < 0 || i >= GranularParams::kCount) return;
+            const ParamInfo& p = GranularParams::Params()[size_t(i)];
+            const float raw = float(std::atof(e.GetParameter<Rml::String>("value", "0").c_str()));
+            vp.Set(i, p.kind == ParamInfo::Kind::Choice ? raw : ParamFromNorm(p, raw));
+            st.touch();
+            refreshGranular(false);
+            return;
+        }
+        if (e.GetId() == Rml::EventId::Dblclick)
+            if (Rml::Element* d = up("grpdef")) {
+                const int i = d->GetAttribute<int>("grpdef", -1);
+                if (i >= 0 && i < GranularParams::kCount) vp.Set(i, GranularParams::Params()[size_t(i)].def);
+                refreshGranular(true);
+                return;
+            }
+        if (e.GetId() == Rml::EventId::Mousescroll)
+            if (Rml::Element* sl = up("grp")) {
+                const int i = sl->GetAttribute<int>("grp", -1);
+                if (i < 0 || i >= GranularParams::kCount) return;
+                const ParamInfo& p = GranularParams::Params()[size_t(i)];
+                const int dir = e.GetParameter<float>("wheel_delta_y", 0.f) < 0 ? 1 : -1;
+                if (p.kind == ParamInfo::Kind::Choice) vp.Set(i, vp.Get(i) + float(dir));
+                else vp.Set(i, ParamFromNorm(p, ParamToNorm(p, vp.Get(i)) + dir * (e.GetParameter<int>("shift_key", 0) ? .002f : .01f)));
+                refreshGranular(true);
+                e.StopPropagation();
+                return;
+            }
+        if (e.GetId() == Rml::EventId::Click)
+            if (Rml::Element* g = up("grptog")) {
+                const int i = g->GetAttribute<int>("grptog", -1);
+                if (i >= 0 && i < GranularParams::kCount) vp.Set(i, vp.Get(i) >= .5f ? 0.f : 1.f);
+                refreshGranular(true);
+                return;
+            }
+    }
     if (eng.IsChip(ch)) { // Chip rows
         if (e.GetId() == Rml::EventId::Change && t->HasAttribute("chp")) {
             if (syncing_) return;
@@ -1579,7 +1665,8 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
         return;
     }
     if (verb == "instmenu") { // the presets menu (HexWave, FM, wavetable)
-        if (Rml::Element* m = doc_->GetElementById("instmenu")) m->SetClass("open", !m->IsClassSet("open") && !InstrumentKind(ch).empty());
+        const bool any = !InstrumentKind(ch).empty() || (eng.IsSampler(ch) && !IsClipChannel(ch));
+        if (Rml::Element* m = doc_->GetElementById("instmenu")) m->SetClass("open", !m->IsClassSet("open") && any);
         return;
     }
     if (verb == "wt") { // wt:load:<osc>: a file dialog for that oscillator's table
@@ -1589,6 +1676,23 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
     if (verb == "ip") {
         if (Rml::Element* m = doc_->GetElementById("instmenu")) m->SetClass("open", false);
         const std::string kind = InstrumentKind(ch);
+        if (kind.empty() && eng.IsSampler(ch) && !IsClipChannel(ch)) { // the Sampler: edits of its sample (the waveform's selected range)
+            std::string err;
+            const bool range = st.smpRangeCh == ch && st.smpRangeA >= 0;
+            const float a = range ? st.smpRangeA : -1, b = range ? st.smpRangeB : -1;
+            if (rest != "normalize" && !range) { st.notify("SELECT A RANGE FIRST: DRAG ACROSS THE WAVEFORM"); return; }
+            if (rest == "fadein" || rest == "fadeout") {
+                if (FadeClipRange(ch, a, b, rest == "fadein", err)) st.notify(rest == "fadein" ? "FADED IN" : "FADED OUT");
+                else st.notify(err);
+            } else if (rest == "normalize") {
+                if (NormalizeClipRange(ch, a, b, err)) st.notify(range ? "SELECTION NORMALIZED" : "SAMPLE NORMALIZED");
+                else st.notify(err);
+            } else if (rest == "delsel") {
+                if (DeleteClipRange(ch, a, b, err)) { st.smpRangeA = st.smpRangeB = -1; st.notify("SELECTION DELETED"); }
+                else st.notify(err);
+            }
+            return;
+        }
         if (kind.empty()) return;
         if (rest == "load" || rest == "save") {
             st.presetDialog = rest == "load" ? "instload" : "instsave";
@@ -1598,6 +1702,7 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
         if (rest == "random") RandomizeInstrument(ch);
         else if (rest == "reset") ResetInstrument(ch);
         hexChannel_ = wtChannel_ = dexedChannel_ = -1; // rows and sliders from the new values
+        stringChannel_ = acidChannel_ = oldChannel_ = ngenChannel_ = chipChannel_ = granChannel_ = -1;
         wtTableShown_[0] = wtTableShown_[1] = dexedVoiceShown_ = "\x01";
         return;
     }

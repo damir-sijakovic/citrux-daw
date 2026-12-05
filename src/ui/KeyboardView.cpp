@@ -106,7 +106,7 @@ void KeyboardView::Draw(NVGcontext* vg, float w, float h)
         const KeyRect r = keyRect(n, w, h);
         nvgBeginPath(vg); nvgRoundedRectVarying(vg, r.x, r.y, r.w, r.h, 0, 0, 2, 2);
         if (shown_[n]) nvgFillPaint(vg, nvgLinearGradient(vg, 0, r.y, 0, r.y + r.h, rgb(40, 90, 30), pressedColor(shown_[n])));
-        else nvgFillPaint(vg, nvgLinearGradient(vg, 0, r.y, 0, r.y + r.h, rgb(18, 21, 23), rgb(70, 82, 88)));
+        else nvgFillPaint(vg, nvgLinearGradient(vg, 0, r.y, 0, r.y + r.h, rgb(20, 22, 24), rgb(60, 70, 76))); // (not the screens' color: light schemes keep black keys black)
         nvgFill(vg);
         nvgStrokeColor(vg, rgb(0, 0, 0)); nvgStrokeWidth(vg, 1); nvgStroke(vg);
     }

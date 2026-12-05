@@ -398,6 +398,11 @@ std::string channelJson(int c)
             o += "}";
         }
         o += "]";
+    } else if (eng.IsGranular(c)) {
+        o += ",\"type\":\"granular\",\"sample\":" + q(eng.GranularSample(c) ? eng.GranularSample(c)->path : std::string()) + ",\"params\":{";
+        const auto& ps = GranularParams::Params();
+        for (size_t k = 0; k < ps.size(); ++k) o += std::string(k ? "," : "") + q(squash(ps[k].name)) + ":" + q(FormatParam(ps[k], eng.gran[c].Get(int(k))));
+        o += "}";
     } else if (eng.IsVocal(c)) {
         o += ",\"type\":\"vocal\",\"voice\":" + q(eng.VocalVoice(c)) + ",\"params\":{";
         const auto& ps = VocalParams::Params();
@@ -803,18 +808,18 @@ std::string RemoteServer::handle(const std::string& line)
         if (cmd == "channel_replace") { // channel_replace <ch> soundfont|sample|hexwave|fm|wavetable|mono|slicer: patterns, mixer, effects stay
             const int c = channelArg(arg(t, 1, "channel"), false, false);
             const std::string kind = lower(arg(t, 2, "instrument kind"));
-            if (kind != "soundfont" && kind != "sample" && kind != "hexwave" && kind != "fm" && kind != "dexed" && kind != "wavetable" && kind != "mono" && kind != "slicer" && kind != "drums" && kind != "string" && kind != "acid" && kind != "oldtimer" && kind != "noise" && kind != "empty" && kind != "chip" && kind != "drumsampler" && kind != "vocal")
-                fail("channel_replace takes soundfont, sample, hexwave, fm, wavetable, mono, slicer, drums, string, acid, oldtimer, noise, empty, chip, drumsampler or vocal");
-            ReplaceInstrument(c, kind == "sample" ? Instrument::Sample : kind == "hexwave" ? Instrument::HexWave : kind == "mono" ? Instrument::Mono : kind == "drums" ? Instrument::Drums : kind == "string" ? Instrument::String : kind == "acid" ? Instrument::Acid : kind == "oldtimer" ? Instrument::Oldtimer : kind == "noise" ? Instrument::NoiseGen : kind == "empty" ? Instrument::Empty : kind == "drumsampler" ? Instrument::DrumSampler : kind == "vocal" ? Instrument::Vocal : kind == "chip" ? Instrument::Chip
+            if (kind != "soundfont" && kind != "sample" && kind != "hexwave" && kind != "fm" && kind != "dexed" && kind != "wavetable" && kind != "mono" && kind != "slicer" && kind != "drums" && kind != "string" && kind != "acid" && kind != "oldtimer" && kind != "noise" && kind != "empty" && kind != "chip" && kind != "drumsampler" && kind != "vocal" && kind != "granular")
+                fail("channel_replace takes soundfont, sample, hexwave, fm, wavetable, mono, slicer, drums, string, acid, oldtimer, noise, empty, chip, drumsampler, vocal or granular");
+            ReplaceInstrument(c, kind == "sample" ? Instrument::Sample : kind == "hexwave" ? Instrument::HexWave : kind == "mono" ? Instrument::Mono : kind == "drums" ? Instrument::Drums : kind == "string" ? Instrument::String : kind == "acid" ? Instrument::Acid : kind == "oldtimer" ? Instrument::Oldtimer : kind == "noise" ? Instrument::NoiseGen : kind == "empty" ? Instrument::Empty : kind == "drumsampler" ? Instrument::DrumSampler : kind == "vocal" ? Instrument::Vocal : kind == "granular" ? Instrument::Granular : kind == "chip" ? Instrument::Chip
                                  : kind == "slicer" ? Instrument::Slicer : kind == "wavetable" ? Instrument::Wavetable
                                  : kind == "fm" || kind == "dexed" ? Instrument::Dexed : Instrument::SoundFont);
             return "{\"ok\":true," + channelJson(c).substr(1) + "}";
         }
         if (cmd == "channel_add") { // channel_add soundfont|sample|hexwave -> the new channel
             const std::string kind = lower(arg(t, 1, "soundfont, sample or hexwave"));
-            if (kind != "soundfont" && kind != "sample" && kind != "hexwave" && kind != "fm" && kind != "wavetable" && kind != "dexed" && kind != "mono" && kind != "slicer" && kind != "drums" && kind != "string" && kind != "acid" && kind != "oldtimer" && kind != "noise" && kind != "empty" && kind != "chip" && kind != "drumsampler" && kind != "vocal")
-                fail("channel_add takes soundfont, sample, hexwave, fm (Dexed), wavetable, mono, slicer, drums (Drum Synth), string, acid, oldtimer, noise, empty, chip, drumsampler or vocal");
-            const int c = AddInstrument(kind == "sample" ? Instrument::Sample : kind == "hexwave" ? Instrument::HexWave : kind == "mono" ? Instrument::Mono : kind == "drums" ? Instrument::Drums : kind == "string" ? Instrument::String : kind == "acid" ? Instrument::Acid : kind == "oldtimer" ? Instrument::Oldtimer : kind == "noise" ? Instrument::NoiseGen : kind == "empty" ? Instrument::Empty : kind == "drumsampler" ? Instrument::DrumSampler : kind == "vocal" ? Instrument::Vocal : kind == "chip" ? Instrument::Chip : kind == "slicer" ? Instrument::Slicer
+            if (kind != "soundfont" && kind != "sample" && kind != "hexwave" && kind != "fm" && kind != "wavetable" && kind != "dexed" && kind != "mono" && kind != "slicer" && kind != "drums" && kind != "string" && kind != "acid" && kind != "oldtimer" && kind != "noise" && kind != "empty" && kind != "chip" && kind != "drumsampler" && kind != "vocal" && kind != "granular")
+                fail("channel_add takes soundfont, sample, hexwave, fm (Dexed), wavetable, mono, slicer, drums (Drum Synth), string, acid, oldtimer, noise, empty, chip, drumsampler, vocal or granular");
+            const int c = AddInstrument(kind == "sample" ? Instrument::Sample : kind == "hexwave" ? Instrument::HexWave : kind == "mono" ? Instrument::Mono : kind == "drums" ? Instrument::Drums : kind == "string" ? Instrument::String : kind == "acid" ? Instrument::Acid : kind == "oldtimer" ? Instrument::Oldtimer : kind == "noise" ? Instrument::NoiseGen : kind == "empty" ? Instrument::Empty : kind == "drumsampler" ? Instrument::DrumSampler : kind == "vocal" ? Instrument::Vocal : kind == "granular" ? Instrument::Granular : kind == "chip" ? Instrument::Chip : kind == "slicer" ? Instrument::Slicer
                                         : kind == "wavetable" ? Instrument::Wavetable : kind == "dexed" || kind == "fm" ? Instrument::Dexed
                                         : Instrument::SoundFont);
             if (c < 0) fail("all " + std::to_string(kChannels) + " channels are in use");
@@ -1241,6 +1246,43 @@ std::string RemoteServer::handle(const std::string& line)
             const std::string name = ClipRecStop(err);
             if (name.empty()) fail(err);
             return "{\"ok\":true,\"clip\":" + q(name) + "}";
+        }
+        if (cmd == "granular") { // granular <ch> [sample=path] [position= scan= spray= grainsize= density= ... root=C4]
+            const int c = channelArg(arg(t, 1, "channel"), false);
+            if (!eng.IsGranular(c)) ReplaceInstrument(c, Instrument::Granular);
+            const auto& ps = GranularParams::Params();
+            for (const auto& [key, val] : options(t, 2)) {
+                if (key == "sample") {
+                    std::string path = val;
+                    if (!std::filesystem::path(path).is_absolute()) {
+                        const std::string inSamples = st.root + "/resources/samples/" + path;
+                        path = std::filesystem::exists(inSamples) ? inSamples : st.root + "/" + path;
+                    }
+                    st.noticeTime = 0;
+                    if (!LoadGranularSample(c, path)) fail(st.notice.empty() ? "cannot load " + path : st.notice);
+                    continue;
+                }
+                int idx = -1;
+                for (size_t k = 0; k < ps.size(); ++k)
+                    if (squash(ps[k].name) == key) idx = int(k);
+                if (idx < 0) {
+                    std::string names = "sample";
+                    for (const auto& p : ps) names += ", " + squash(p.name);
+                    fail("Granular has no parameter '" + key + "' (has: " + names + ")");
+                }
+                const ParamInfo& p = ps[size_t(idx)];
+                float v;
+                if (p.kind == ParamInfo::Kind::Choice) {
+                    v = -1;
+                    for (size_t k = 0; k < p.choices.size(); ++k)
+                        if (squash(p.choices[k]) == squash(val)) v = float(k);
+                    if (v < 0) fail(std::string(p.name) + " must be a note C1..C7 (e.g. C4)");
+                } else v = float(toNum(val, p.name));
+                if (v < p.min || v > p.max) fail(std::string(p.name) + " must be " + num(p.min) + ".." + num(p.max));
+                eng.gran[c].Set(idx, v);
+            }
+            st.touch();
+            return "{\"ok\":true," + channelJson(c).substr(1) + "}";
         }
         if (cmd == "vocal") { // vocal <ch> [voice=us1|path|none] [sound=aah] [formant= vibrato= ...]: the Vocal instrument
             const int c = channelArg(arg(t, 1, "channel"), false);

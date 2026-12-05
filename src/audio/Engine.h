@@ -19,6 +19,7 @@
 #include "audio/ChipSynth.h"
 #include "audio/DrumSampler.h"
 #include "audio/VocalSynth.h"
+#include "audio/GranularSynth.h"
 #include "audio/Slicer.h"
 #include "audio/WtSynth.h"
 #include "audio/DexedSynth.h"
@@ -85,7 +86,7 @@ struct SeqNote {
 };
 // An automation lane, resolved for the audio thread (see Automation.h).
 struct SeqLane {
-    enum Kind : uint8_t { Volume, Pan, Send, Fx, Mono, Wavetable, Hex, Fm, SfEnv, Slicer, Drums, String, Acid, Oldtimer, NoiseGen, Chip, Vocal } kind = Volume;
+    enum Kind : uint8_t { Volume, Pan, Send, Fx, Mono, Wavetable, Hex, Fm, SfEnv, Slicer, Drums, String, Acid, Oldtimer, NoiseGen, Chip, Vocal, Granular } kind = Volume;
     int ch = 0;          // channel (Volume / Pan: -1 master, kBusFx + b a bus); Fx: the chain
     int index = 0;       // Fx: effect index in the chain; Send: the bus
     int param = 0;
@@ -201,6 +202,13 @@ public:
     DrumSamplerParams dsamp[kChannels];
     void SetDrumPads(int ch, std::shared_ptr<const DrumPadSet> pads); // UI thread; the audio side gets it under the lock
     std::shared_ptr<const DrumPadSet> DrumPads(int ch) const { return ch >= 0 && ch < kChannels ? uiPads_[ch] : nullptr; }
+    // Granular channel: a sample as a cloud of grains (settings in gran[ch], the sample via SetGranularSample)
+    void SetGranular(int ch);
+    bool IsGranular(int ch) const { return ch >= 0 && ch < kChannels && granMode_[ch].load(std::memory_order_relaxed); }
+    GranularParams gran[kChannels];
+    void SetGranularSample(int ch, std::shared_ptr<const SampleData> s); // UI thread; the audio side under the lock
+    std::shared_ptr<const SampleData> GranularSample(int ch) const { return ch >= 0 && ch < kChannels ? uiGran_[ch] : nullptr; }
+    float GranularPosition(int ch) const { return ch >= 0 && ch < kChannels ? granSynths_[ch].ShownPosition() : -1.f; }
     // Vocal channel: MBROLA sings Sounds at the notes (settings in vocal[ch], the voice via SetVocalVoice)
     void SetVocal(int ch);
     bool IsVocal(int ch) const { return ch >= 0 && ch < kChannels && vocalMode_[ch].load(std::memory_order_relaxed); }
@@ -223,7 +231,7 @@ public:
     SlicerParams slicer[kChannels];
     void SetSlices(int ch, std::shared_ptr<const SliceSet> set); // UI thread; the audio side gets it under the lock
     std::shared_ptr<const SliceSet> Slices(int ch) const { return ch >= 0 && ch < kChannels ? uiSlices_[ch] : nullptr; }
-    bool IsSynth(int ch) const { return IsHexSynth(ch) || IsWavetable(ch) || IsDexed(ch) || IsMono(ch) || IsSlicer(ch) || IsDrumSynth(ch) || IsString(ch) || IsAcid(ch) || IsOldtimer(ch) || IsNoiseGen(ch) || IsChip(ch) || IsDrumSampler(ch) || IsVocal(ch); }
+    bool IsSynth(int ch) const { return IsHexSynth(ch) || IsWavetable(ch) || IsDexed(ch) || IsMono(ch) || IsSlicer(ch) || IsDrumSynth(ch) || IsString(ch) || IsAcid(ch) || IsOldtimer(ch) || IsNoiseGen(ch) || IsChip(ch) || IsDrumSampler(ch) || IsVocal(ch) || IsGranular(ch); }
     // Wavetable synth channel (settings in wt[ch]); the tables are loaded by the caller (WavetableGet).
     void SetWavetableSynth(int ch);
     void SetWavetable(int ch, int osc, std::shared_ptr<const Wavetable> t); // osc 0 = A, 1 = B
@@ -391,6 +399,9 @@ private:
     std::atomic<bool> dsampMode_[kChannels] = {};               // Drum Sampler channel
     DrumSamplerSynth dsampSynths_[kChannels];
     std::shared_ptr<const DrumPadSet> uiPads_[kChannels];       // UI side copy
+    std::atomic<bool> granMode_[kChannels] = {};                // Granular channel
+    GranularSynth granSynths_[kChannels];
+    std::shared_ptr<const SampleData> uiGran_[kChannels];       // UI side copy
     std::atomic<bool> vocalMode_[kChannels] = {};               // Vocal channel
     std::unique_ptr<VocalSynth> vocalSynths_[kChannels];        // made on first use (its buffers, its thread)
     void makeVocal(int ch);

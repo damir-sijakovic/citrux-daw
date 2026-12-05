@@ -34,6 +34,7 @@ private:
     void refreshDrum(bool sliders); // Drum Synth: pads, the selected pad's rows
     void refreshDSamp(bool sliders); // Drum Sampler: the selected pad's rows, its sample's name
     void refreshVocal(bool sliders); // Vocal: the voice list, its rows
+    void refreshGranular(bool sliders); // Granular: its rows, the sample's name
     void fillDexedVoices(int bank);
     void syncRow(const ParamInfo& p, const std::string& prefix, int i, float v, std::string& shown, bool sliders);
 
@@ -63,7 +64,8 @@ private:
     int stringChannel_ = -1, acidChannel_ = -1, oldChannel_ = -1, ngenChannel_ = -1, chipChannel_ = -1;
     std::vector<std::string> drumShown_, dsampShown_;
     int dsampChannel_ = -1, dsampShownPad_ = -1;
-    std::vector<std::string> vocalShown_;
+    std::vector<std::string> vocalShown_, granShown_;
+    int granChannel_ = -1;
     int vocalChannel_ = -1;
     std::string vocalSig_; // the voice list as shown
     std::string drumSig_, drumAutoSig_;

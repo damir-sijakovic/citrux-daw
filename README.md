@@ -107,7 +107,11 @@ It is built with plain `make`, with no CMake.
   - **Engine**: Mark I (Dexed's default, closest to the DX7), Modern (msfa), OPL (a Yamaha OPL
     chip's flavour); **Volume**, **Bend range**, **mod wheel** range and targets (pitch, amp, EG
     bias); sustain pedal
-  - pitch bend, mod wheel, sustain pedal; Note Glide does not slide FM channels
+  - **Poly** (off: one note at a time), **Legato** (Poly off: a key while another is held moves
+    that note, no new attack; Poly on: glide only while a key is held), **Porta time** (0 = off,
+    up to 2 s: a new note slides from the last one, in about that time whatever the interval; the
+    DX7's own portamento, msfa). Note effects' glides (Chord's Glide, Pattern's slides) slide too.
+  - pitch bend, mod wheel, sustain pedal
 * **Wavetable synth.** *Add instrument… → Wavetable*: two wavetable oscillators (16 voices):
   - **Tables**: built in — Basic shapes (sine → triangle → saw → square), PWM, Sync, Vowels,
     Harmonics, Saw stack, and six harsh ones for dubstep / drum & bass basses: **Junkyard**
@@ -213,6 +217,15 @@ It is built with plain `make`, with no CMake.
   - **FX**: Mod (stereo chorus turning into a flanger: Depth, Color) and output Drive.
   - Presets in `presets/instrument/mono` (deep-sub, acid-line, reese, pluck-bass, funky-square,
     wobble, pwm-bass, slide-lead, distorted-bass, flanged-bass); ☰ menu: load / save / randomize / reset.
+* **Granular** (Add instrument… > Granular): a sample played as a cloud of grains (short windowed
+  slices) at the notes' pitches. Load it with Choose…, or click / drag one from the browser's
+  Samples tab. The waveform shows **Position** (click or drag on it to set it), the **Spray** area
+  and where the grains are now. **Scan** moves the position while a note is held (%/s; 0 =
+  frozen), **Spray** scatters it, **Grain size**, **Density** (grains a second), **Pitch spread**
+  and **Pan spread** (random per grain), **Reverse** (the chance a grain plays backwards),
+  **Attack**, **Release**, **Root** (the key that plays the sample at its own pitch), **Volume**.
+  8 voices, up to 64 grains each. All of it can be automated and modulated (an LFO or Random on
+  Position is the classic granular move). Built to grow: new grain features come as new settings.
 * **Vocal** (Add instrument… > Vocal): human-like voice sounds sung at the notes' pitches, chords
   too, by the MBROLA diphone synthesizer (vendor/MBROLA-master, AGPL-3.0). No words: pick a
   **Sound**: Aah, Ooh, Eeh, Oh, Eh, Uh, Mmm / Nnn (hums), La, Loo, Da, Doo, Ba, Ma, Wah, Ya, Ha,
@@ -278,6 +291,12 @@ It is built with plain `make`, with no CMake.
     plays to its end whatever the note length (drum hits)
   - **Rev** (reverse), **Att** / **Rel** (attack / release), **Start** / **End** (trim, Shift+wheel = fine)
   - ←/→ (or the ▲▼ arrows) step to the previous / next WAV in the same folder
+  - the waveform: drag to select a range (a click clears it); Shift + left-click sets **Start**
+    there, Shift + right-click **End**
+  - ☰ menu: **Fade In** / **Fade Out** / **Delete selection** (on the selected range) and
+    **Normalize** (the selection, or the whole sample: its peak to -0.1 dBFS). Your own files (in
+    Documents/citrux-files) are changed in place; other samples get an edited copy in
+    citrux-files/samples/edited
   The sampler reads 8/16/24/32-bit PCM and 32/64-bit float WAVs, mono or stereo.
 * **Modulation FX.** Before the note effects a channel can have modulators: they make no sound
   and move one slider of the channel all by themselves. In the Effects window pick its **Type**
@@ -309,6 +328,18 @@ It is built with plain `make`, with no CMake.
     rest). Rate 1/8 .. 1/32 with triplets and Swing (song tempo), Gate, Slide time. The grid: drag
     a note up / down (or the wheel), click Octave / Time to cycle (right-click: back), click or
     drag across Accent / Slide; buttons 1-16 / 17-32, Clear, Random, shift < >. Presets: acid lines
+  - **Chord**: every note also plays up to six more: **Shift 1-6** (-36..+36 semitones, 0 = off),
+    each with an **Amount** (Mode **Velocity**: its velocity, % of the played one; **Chance**: how
+    often it sounds). **Strum**: the notes start one after another, upward, Strum ms apart;
+    **Tension** curves the spacing (+ faster and faster, - slower), **Crescendo** the velocities
+    along it (+ louder upward). Letting go ends all of the key's notes (strummed ones still to come
+    too). **Glide** (Off / Legato: while the last chord still sounds / Always): each new chord slides
+    from the one before, every note from a note of it (**Pairing**: By position, lowest to lowest and
+    top to top, or Nearest), **Glide time** ms or **Glide sync** (1/32 .. 1 bar); a note both chords
+    share keeps sounding; notes within 30 ms count as one chord (with all shifts at 0 it glides the
+    chords you play). Synths that glide per voice slide (HexWave, Mono, Acid, Oldtimer, Wavetable,
+    SoundFont). Presets: triads, 7ths, sus, power, octaves, strummed guitar, harp roll, wide pad,
+    liquid chords, future bass slide, glide only.
   - **Tracker**: one tracker column (1-64 rows) in the spirit of the Amiga trackers, MIDI only,
     started like Pattern: a key plays it from row 00, another key restarts it, letting go stops it
     (**Latch**: runs on), **Loop** (else once). **Mode** Transpose: the key moves it (C-4 plays as
@@ -716,7 +747,7 @@ DS-DAW 2 menu (top left) › **Settings...**: the audio **Output** (the ALSA pla
 **Rescan** after plugging one in) and **Buffer** (5-80 ms: less delay when you play, or no dropouts
 on a busy computer), applied with **Apply** (the audio restarts; **Now** shows what runs); the
 **MIDI** input routing (as the toolbar's switch); the interface **Scale** (75-200 %, at once);
-the **Colors** of the whole interface (Default, High contrast, Monokai, Dracula, M2000, Cactus, Nightwatch, Buzz; at once: one
+the **Colors** of the whole interface (Default, High contrast, Monokai, Dracula, M2000, Cactus, Nightwatch, Buzz, Gray Alien (light: Ableton-like greys); at once: one
 color mapping applied to the stylesheet and to every drawn view);
 **Ask before exit** (an unsaved song always asks); the **Tempo** of new songs; the **Metronome**
 volume. They are kept in `~/.config/ds-daw2/session.ini`. **Exit** in the same menu closes the

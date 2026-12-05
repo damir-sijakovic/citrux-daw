@@ -83,6 +83,18 @@ bool LoadSlicerSample(int ch, const std::string& path)
     return true;
 }
 
+bool LoadGranularSample(int ch, const std::string& path)
+{
+    Engine& eng = Audio();
+    std::string err;
+    auto s = LoadWav(path, err);
+    if (!s) { State().notify(err); return false; }
+    if (!eng.IsGranular(ch)) { eng.gran[ch].Reset(); eng.SetGranular(ch); }
+    eng.SetGranularSample(ch, std::move(s));
+    State().touch();
+    return true;
+}
+
 bool LoadDrumPad(int ch, int pad, const std::string& path)
 {
     Engine& eng = Audio();
@@ -231,6 +243,7 @@ bool AssignSample(int ch, const std::string& path)
     Engine& eng = Audio();
     if (eng.IsSlicer(ch)) return LoadSlicerSample(ch, path);
     if (eng.IsDrumSampler(ch)) return LoadDrumPad(ch, State().drumPad, path); // onto the selected pad
+    if (eng.IsGranular(ch)) return LoadGranularSample(ch, path);
     if (IsClipChannel(ch)) { // an Audio Clip keeps its settings; the pattern follows the new file
         std::string err;
         if (!eng.LoadSample(ch, path, err)) { State().notify(err); return false; }
@@ -350,6 +363,10 @@ size_t StateHash()
             o << "chip";
             for (int k = 0; k < ChipParams::kCount; ++k) o << ',' << eng.chip[c].Get(k);
         }
+        if (eng.IsGranular(c)) {
+            o << "granular" << (eng.GranularSample(c) ? eng.GranularSample(c)->path : std::string());
+            for (int k = 0; k < GranularParams::kCount; ++k) o << ',' << eng.gran[c].Get(k);
+        }
         if (eng.IsVocal(c)) {
             o << "vocal" << eng.VocalVoice(c);
             for (int k = 0; k < VocalParams::kCount; ++k) o << ',' << eng.vocal[c].Get(k);
@@ -430,6 +447,7 @@ static void setInstrument(int ch, Instrument kind)
     eng.strip[ch].route = -1; // its own mixer strip (an Audio Clip sets its route below)
     if (kind != Instrument::Slicer) eng.SetSlices(ch, nullptr);     // a Slicer's loop goes
     if (kind != Instrument::DrumSampler) eng.SetDrumPads(ch, nullptr); // a Drum Sampler's samples
+    if (kind != Instrument::Granular) eng.SetGranularSample(ch, nullptr); // a Granular's
     if (kind != Instrument::SoundFont) eng.ClearChannelSoundFont(ch); // and a SoundFont file
     if (kind == Instrument::Sample) { eng.ClearSample(ch); eng.SetEmptySampler(ch); }
     else if (kind == Instrument::PlaylistSample) { // an audio clip: gated (the clip's end stops it), short release
@@ -449,6 +467,7 @@ static void setInstrument(int ch, Instrument kind)
     else if (kind == Instrument::NoiseGen) { eng.ngen[ch].Reset(); eng.SetNoiseGen(ch); }
     else if (kind == Instrument::Chip) { eng.chip[ch].Reset(); eng.SetChip(ch); }
     else if (kind == Instrument::DrumSampler) { eng.dsamp[ch].Reset(); eng.SetDrumSampler(ch); eng.SetDrumPads(ch, nullptr); }
+    else if (kind == Instrument::Granular) { eng.gran[ch].Reset(); eng.SetGranular(ch); eng.SetGranularSample(ch, nullptr); }
     else if (kind == Instrument::Vocal) { // the first voice found (none: it says so in the Instrument window)
         eng.vocal[ch].Reset();
         eng.SetVocal(ch);
@@ -900,6 +919,19 @@ void applyInstrument(const Values& v, int c, const std::string& n)
         eng.SetEmptyChannel(c);
         return;
     }
+    if (auto gv = v.find("granular" + n); gv != v.end()) { // granularN=parameters, granularsmpN=the sample
+        eng.gran[c].Reset();
+        std::stringstream ps(gv->second);
+        int k = 0;
+        for (std::string pv; std::getline(ps, pv, ',') && k < GranularParams::kCount; ++k) eng.gran[c].Set(k, float(std::atof(pv.c_str())));
+        eng.SetGranular(c);
+        eng.SetGranularSample(c, nullptr);
+        if (auto sp = v.find("granularsmp" + n); sp != v.end() && !sp->second.empty()) {
+            std::string err;
+            if (auto smp = LoadWav(loadPath(sp->second), err)) eng.SetGranularSample(c, std::move(smp));
+            else State().notify(err);
+        }
+    }
     if (auto vv = v.find("vocal" + n); vv != v.end()) { // vocalN=parameters, vocalvoiceN=the voice
         eng.vocal[c].Reset();
         std::stringstream ps(vv->second);
@@ -1157,6 +1189,11 @@ void writeInstrument(std::ostream& out, int c, const std::string& n, bool withSo
         out << "oldtimer" << n << "=";
         for (int k = 0; k < OldParams::kCount; ++k) out << (k ? "," : "") << eng.old[c].Get(k);
         out << "\n";
+    }
+    if (eng.IsGranular(c)) { // granularN=all parameters, granularsmpN=the sample
+        out << "granular" << n << "=";
+        for (int k = 0; k < GranularParams::kCount; ++k) out << (k ? "," : "") << eng.gran[c].Get(k);
+        out << "\ngranularsmp" << n << "=" << (eng.GranularSample(c) ? storePath(eng.GranularSample(c)->path) : std::string()) << "\n";
     }
     if (eng.IsVocal(c)) { // vocalN=all parameters, vocalvoiceN=the voice database
         out << "vocal" << n << "=";
@@ -1576,8 +1613,8 @@ static bool saveClipEdit(int ch, const SampleData& smp, const std::vector<float>
 bool FadeClipRange(int ch, float a, float b, bool fadeIn, std::string& error)
 {
     Engine& eng = Audio();
-    auto smp = IsClipChannel(ch) ? eng.ChannelSample(ch) : nullptr;
-    if (!smp || smp->frames < 2) { error = "no audio clip"; return false; }
+    auto smp = eng.IsSampler(ch) ? eng.ChannelSample(ch) : nullptr; // (an Audio Clip or a Sampler)
+    if (!smp || smp->frames < 2) { error = "no sample"; return false; }
     a = std::clamp(a, 0.f, 1.f);
     b = std::clamp(b, a, 1.f);
     const size_t f0 = size_t(a * float(smp->frames)), f1 = std::max(f0 + 1, size_t(b * float(smp->frames)));
@@ -1594,8 +1631,8 @@ bool FadeClipRange(int ch, float a, float b, bool fadeIn, std::string& error)
 bool NormalizeClipRange(int ch, float a, float b, std::string& error)
 {
     Engine& eng = Audio();
-    auto smp = IsClipChannel(ch) ? eng.ChannelSample(ch) : nullptr;
-    if (!smp || smp->frames < 2) { error = "no audio clip"; return false; }
+    auto smp = eng.IsSampler(ch) ? eng.ChannelSample(ch) : nullptr; // (an Audio Clip or a Sampler)
+    if (!smp || smp->frames < 2) { error = "no sample"; return false; }
     if (a < 0 || b <= a) { a = 0; b = 1; } // nothing selected: all of it
     a = std::clamp(a, 0.f, 1.f);
     b = std::clamp(b, a, 1.f);
@@ -1613,14 +1650,14 @@ bool NormalizeClipRange(int ch, float a, float b, std::string& error)
 bool DeleteClipRange(int ch, float a, float b, std::string& error)
 {
     Engine& eng = Audio();
-    auto smp = IsClipChannel(ch) ? eng.ChannelSample(ch) : nullptr;
-    if (!smp || smp->frames < 2) { error = "no audio clip"; return false; }
+    auto smp = eng.IsSampler(ch) ? eng.ChannelSample(ch) : nullptr; // (an Audio Clip or a Sampler)
+    if (!smp || smp->frames < 2) { error = "no sample"; return false; }
     a = std::clamp(a, 0.f, 1.f);
     b = std::clamp(b, a, 1.f);
     const size_t n = smp->frames, chs = size_t(smp->channels);
     const size_t f0 = std::min(n, size_t(a * float(n))), f1 = std::min(n, std::max(f0 + 1, size_t(b * float(n))));
     const size_t cut = f1 - f0;
-    if (cut >= n - 1) { error = "that is the whole clip: remove the clip instead (its x)"; return false; }
+    if (cut >= n - 1) { error = "that is all of the sound: nothing would be left"; return false; }
     std::vector<float> data;
     data.reserve((n - cut) * chs);
     data.insert(data.end(), smp->data.begin(), smp->data.begin() + long(f0 * chs));

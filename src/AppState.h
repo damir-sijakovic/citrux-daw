@@ -63,6 +63,8 @@ struct AppState {
     int drumPad = 0;             // the Drum Sampler's selected pad (0..15)
     int clipSel = -1;            // the Audio Clips window's selected clip (a channel; its own, not `channel`)
     float clipRangeA = -1, clipRangeB = -1; // its waveform's selected range (0..1 of the file, a < b), -1: none
+    float smpRangeA = -1, smpRangeB = -1; // the Instrument window's Sampler waveform: its selected range (as clipRange)
+    int smpRangeCh = -1;         // the channel that range belongs to (another channel shown: none)
     float clipPlayPos = -1;      // where its ▶ is now (0..1 of the file), -1: not playing
     int autoLane = 0;            // the automation lane shown in the Automation window (0 = none)
     bool openAutomation = false; // request: show the Automation window
@@ -106,6 +108,8 @@ bool AssignSample(int ch, const std::string& path); // a Slicer channel slices i
 bool LoadSlicerSample(int ch, const std::string& path);
 // Drum Sampler: a sample onto one pad (0..15); an empty path clears the pad.
 bool LoadDrumPad(int ch, int pad, const std::string& path);
+// Granular: its sample (the channel becomes Granular if it is not)
+bool LoadGranularSample(int ch, const std::string& path);
 void Reslice(int ch);
 void ToggleSliceReverse(int ch, int slice);
 int DumpSlices(int ch); // the notes written (0: nothing loaded)
@@ -122,7 +126,7 @@ std::vector<int> UsedChannels();
 std::vector<int> RackChannels(); // in use, without the Audio Clips (the Channel rack, mixer, pickers)
 std::vector<int> ClipChannels(); // the Audio Clips (the Audio Clips window)
 void UseChannel(int ch);         // show a slot in the rack (e.g. when something gives it an instrument)
-enum class Instrument { SoundFont, Sample, HexWave, Wavetable, Dexed, Mono, Slicer, PlaylistSample, Drums, String, Acid, Oldtimer, NoiseGen, Empty, Chip, DrumSampler, Vocal }; // Dexed = "FM (Dexed)"
+enum class Instrument { SoundFont, Sample, HexWave, Wavetable, Dexed, Mono, Slicer, PlaylistSample, Drums, String, Acid, Oldtimer, NoiseGen, Empty, Chip, DrumSampler, Vocal, Granular }; // Dexed = "FM (Dexed)"
 int AddInstrument(Instrument kind); // lowest free slot: SoundFont piano, empty sampler or HexWave synth; -1 if full
 void ReplaceInstrument(int ch, Instrument kind); // a new instrument on the channel; its patterns, mixer and effects stay
 // Blocks (resources/presets/block): a pattern with its channel's instrument and effects (no

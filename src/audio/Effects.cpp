@@ -3390,6 +3390,7 @@ std::unique_ptr<Effect> MakeLimiter();   // Limiter.cpp
 std::unique_ptr<Effect> MakeHighPass();  // HighPass.cpp
 std::unique_ptr<Effect> MakeLowPass();   // LowPass.cpp
 std::unique_ptr<Effect> MakeGlitchFx();  // GlitchFx.cpp
+std::unique_ptr<Effect> MakeChordFx();   // ChordFx.cpp
 std::unique_ptr<Effect> MakeLfoMod();    // ModFx.cpp
 std::unique_ptr<Effect> MakeRandomMod();
 std::unique_ptr<Effect> MakeFollowerMod();
@@ -3434,6 +3435,7 @@ const std::vector<EffectType>& EffectTypes()
         {"random", "Random", "Modulation: moves a slider to random values, in steps or gliding", &MakeRandomMod},
         {"follower", "Env Follower", "Modulation (envelope follower): moves a slider with the loudness of this or another channel", &MakeFollowerMod},
         {"steps", "Steps", "Modulation: moves a slider through 8 / 16 drawn values, tempo-synced", &MakeStepsMod},
+        {"chord", "Chord", "Note effect: every note plays up to six more (shifts), strummed, by velocity or chance", &MakeChordFx},
         {"arp", "Arpeggiator", "Note effect: plays held notes in a pattern, tempo-synced", &make<Arpeggiator>},
         {"glide", "Note Glide", "Note effect: mono, pitch slides between notes", &make<NoteGlide>},
         {"pattern", "Pattern", "Note effect: a 16 / 32-step bass line (note, octave, accent, slide, tie / rest) started by a key", &MakePatternFx},

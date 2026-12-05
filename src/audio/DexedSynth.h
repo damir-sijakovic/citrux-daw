@@ -20,7 +20,7 @@ class TuningState;
 namespace daw {
 
 struct DexedParams {
-    enum { kEngine, kVolume, kBendRange, kWheelRange, kWheelPitch, kWheelAmp, kWheelEg, kCount };
+    enum { kEngine, kVolume, kBendRange, kWheelRange, kWheelPitch, kWheelAmp, kWheelEg, kPoly, kLegato, kPortaTime, kCount };
     enum Engine { Modern, MarkI, Opl };
 
     DexedParams() { Reset(); }
@@ -50,7 +50,7 @@ public:
 
     void SetParams(const DexedParams* p) { params_ = p; }
     void SetVoice(const std::array<uint8_t, 156>& v); // sounding notes take it over (like editing on a DX7)
-    void NoteOn(int key, int velocity);
+    void NoteOn(int key, int velocity, int from = -1, float glideSec = 0); // from >= 0: glide from that note (a note effect)
     void NoteOff(int key);
     void Sustain(bool on);
     void ModWheel(int value);    // 0..127
@@ -66,7 +66,9 @@ private:
         int key = -1;
         bool keydown = false, sustained = false, live = false;
         uint32_t seq = 0;
+        int portaCc = -1; // gliding: the DX7 porta rate for it (-1: none)
     };
+    static int portaRate(int semis, double seconds); // the DX7 rate (0..127) that glides `semis` in about `seconds`
     void applyControllers();
     void block(float* mono); // 64 samples
 
