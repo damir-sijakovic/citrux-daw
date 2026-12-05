@@ -788,13 +788,15 @@ void InstrumentPanel::Update()
     auto sample = eng.ChannelSample(ch);
     const SamplerParams& p = eng.sampler[ch];
     char b[200];
-    std::snprintf(b, sizeof b, "%d|%d%d%d%d%d|%p|%d|%d%d%d|%g|%g|%g|%g|%g|%d|%s", ch, int(smp), int(hx), int(wtOn), int(dxOn), int(sfOn), (const void*)sample.get(), st.sfRevision, p.root.load(),
-                  int(p.oneShot.load()), int(p.reverse.load()), p.attack.load(), p.release.load(), p.start.load(), p.end.load(), p.fadeOut.load(),
+    std::snprintf(b, sizeof b, "%d|%d%d%d%d%d|%p|%d|%d%d%d%d|%g|%g|%g|%g|%g|%d|%s", ch, int(smp), int(hx), int(wtOn), int(dxOn), int(sfOn), (const void*)sample.get(), st.sfRevision, p.root.load(),
+                  int(p.oneShot.load()), int(p.reverse.load()), int(p.loop.load()), p.attack.load(), p.release.load(), p.start.load(), p.end.load(), p.fadeOut.load(),
                   int(p.clip.load()), eng.ChannelName(ch).c_str());
     if (sig_ != b) {
         sig_ = b;
         auto set = [&](const char* id, const std::string& v) { if (auto* e = doc_->GetElementById(id)) e->SetInnerRML(esc(v)); };
-        auto show = [&](const char* id, bool on) { if (auto* e = doc_->GetElementById(id)) e->SetProperty("display", on ? "flex" : "none"); };
+        auto show = [&](const char* id, bool on) { // shown: the stylesheet's display (a forced flex drops a button's text)
+            if (auto* e = doc_->GetElementById(id)) on ? e->RemoveProperty("display") : (void)e->SetProperty("display", "none");
+        };
         if (IsClipChannel(ch)) std::snprintf(b, sizeof b, "Audio clip - %s", sample ? sample->name.c_str() : "(empty)");
         else std::snprintf(b, sizeof b, "Instrument - CH %02d %s", ch + 1, eng.ChannelName(ch).c_str());
         set("inst-title", b);
@@ -826,7 +828,6 @@ void InstrumentPanel::Update()
         show("smp-root-c", !clip);
         show("smp-oneshot", !clip);
         show("smp-loop", !clip);
-        show("smp-cut", !clip);
         show("smp-attack-c", !clip);
         show("smp-release-c", !clip);
         show("smp-fadein-c", clip);
@@ -840,7 +841,6 @@ void InstrumentPanel::Update()
         if (auto* e = doc_->GetElementById("smp-oneshot")) e->SetClass("on", p.oneShot.load());
         if (auto* e = doc_->GetElementById("smp-reverse")) e->SetClass("on", p.reverse.load());
         if (auto* e = doc_->GetElementById("smp-loop")) e->SetClass("on", p.loop.load());
-        if (auto* e = doc_->GetElementById("smp-cut")) e->SetClass("on", p.cut.load());
     }
     // the preset drop-down follows the channel
     const std::string v = presetValue(eng.ChannelBank(ch), eng.ChannelProgram(ch));
@@ -1720,7 +1720,6 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
         if (name == "oneshot") p.oneShot = !p.oneShot.load();
         else if (name == "reverse") p.reverse = !p.reverse.load();
         else if (name == "loop") { p.loop = !p.loop.load(); st.touch(); }
-        else if (name == "cut") { p.cut = !p.cut.load(); st.touch(); }
         else if (c2 != std::string::npos) stepParam(name, rest.substr(c2 + 1) == "+" ? 1 : -1, false);
     }
 }

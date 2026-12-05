@@ -289,10 +289,10 @@ It is built with plain `make`, with no CMake.
   - **Root**: the key that plays the sample at its own pitch (default C4); other keys repitch it
   - **1-Shot**: off (default) = the sample stops when its note ends (it fades over Release), on = it
     plays to its end whatever the note length (drum hits)
-  - **Loop** (checkbox): Start..End repeats while the note is held; at note-off it releases (even
+  - **Loop** (toggle): Start..End repeats while the note is held; at note-off it releases (even
     with 1-Shot). Remote: `sample <ch> <path> loop=1`
-  - **Cut** (checkbox): a new note stops the sample still playing (a ~5 ms fade; like a hi-hat
-    choke). Remote: `cut=1`
+  - Cut (remote only, `sample <ch> <path> cut=1`): a new note stops the sample still playing (a
+    ~5 ms fade; like a hi-hat choke)
   - **Rev** (reverse), **Att** / **Rel** (attack / release), **Start** / **End** (trim, Shift+wheel = fine)
   - ←/→ (or the ▲▼ arrows) step to the previous / next WAV in the same folder
   - the waveform: drag to select a range (a click clears it); Shift + left-click sets **Start**
