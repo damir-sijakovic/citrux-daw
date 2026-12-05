@@ -568,6 +568,22 @@ void ElementText::GenerateDecoration(Mesh& mesh, const FontFaceHandle font_face_
 	}
 }
 
+// (DS-DAW patch) upper / lower case of a Latin-1 or Latin Extended-A code point (others: as they are)
+static int CaseMapLatin(int cp, bool upper)
+{
+	if (upper)
+	{
+		if (cp >= 0xE0 && cp <= 0xFE && cp != 0xF7) return cp - 0x20;
+		if ((cp >= 0x100 && cp <= 0x137 && cp != 0x131) || (cp >= 0x14A && cp <= 0x177)) return (cp & 1) ? cp - 1 : cp;
+		if ((cp >= 0x139 && cp <= 0x148) || (cp >= 0x179 && cp <= 0x17E)) return (cp & 1) ? cp : cp - 1;
+		return cp;
+	}
+	if (cp >= 0xC0 && cp <= 0xDE && cp != 0xD7) return cp + 0x20;
+	if ((cp >= 0x100 && cp <= 0x137 && cp != 0x130) || (cp >= 0x14A && cp <= 0x177)) return (cp & 1) ? cp : cp + 1;
+	if ((cp >= 0x139 && cp <= 0x148) || (cp >= 0x179 && cp <= 0x17E)) return (cp & 1) ? cp + 1 : cp;
+	return cp;
+}
+
 static bool BuildToken(String& token, const char*& token_begin, const char* string_end, bool first_token, bool collapse_white_space,
 	bool break_at_endline, Style::TextTransform text_transformation, bool decode_escape_characters)
 {
@@ -687,6 +703,23 @@ static bool BuildToken(String& token, const char*& token_begin, const char* stri
 			{
 				if (character >= 'A' && character <= 'Z')
 					character -= ('A' - 'a');
+			}
+
+			// (DS-DAW patch) two-byte UTF-8 Latin letters: Latin-1 and Latin Extended-A (e.g. č ć đ š ž)
+			if (text_transformation != Style::TextTransform::None && !token.empty() && (unsigned char)character >= 0x80 &&
+				(unsigned char)character < 0xC0)
+			{
+				const unsigned char lead = (unsigned char)token.back();
+				if (lead >= 0xC3 && lead <= 0xC5)
+				{
+					const int cp = ((lead & 0x1F) << 6) | ((unsigned char)character & 0x3F);
+					const int mapped = CaseMapLatin(cp, text_transformation == Style::TextTransform::Uppercase);
+					if (mapped != cp)
+					{
+						token.back() = char(0xC0 | (mapped >> 6));
+						character = char(0x80 | (mapped & 0x3F));
+					}
+				}
 			}
 
 			token += character;

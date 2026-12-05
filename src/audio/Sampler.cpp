@@ -91,6 +91,7 @@ void SamplerParams::Reset()
     root = 60;
     oneShot = false; // a sample stops when its note ends (1-Shot: plays to its end, e.g. drum hits)
     reverse = false;
+    loop = false;
     attack = 0.f;
     release = 0.05f;
     start = 0.f;
@@ -183,7 +184,7 @@ void Sampler::release(Voice& v, int outRate)
 
 void Sampler::NoteOff(int key, int outRate)
 {
-    if (!params_ || params_->oneShot.load(std::memory_order_relaxed)) {
+    if (!params_ || (params_->oneShot.load(std::memory_order_relaxed) && !params_->loop.load(std::memory_order_relaxed))) {
         for (Voice& v : voices_)
             if (v.key == key) v.held = false;
         return;
@@ -213,7 +214,13 @@ void Sampler::Render(float* out, int frames)
                 v.step = std::pow(2.0, v.pitch / 12.0) * s.rate / outRate_;
             }
             // end of the playable range
-            if (v.dir > 0 ? v.pos > v.hi : v.pos < v.lo) { v.stage = Stage::Off; break; }
+            const bool looping = params_ && params_->loop.load(std::memory_order_relaxed) && v.hi > v.lo;
+            if (v.dir > 0 ? v.pos > v.hi : v.pos < v.lo) {
+                if (!looping) { v.stage = Stage::Off; break; }
+                const double len = v.hi - v.lo; // loop: back to the other end (the fraction kept)
+                while (v.pos > v.hi) v.pos -= len;
+                while (v.pos < v.lo) v.pos += len;
+            }
             // envelope
             if (v.stage == Stage::Attack) {
                 v.env += v.attackInc;
@@ -229,7 +236,7 @@ void Sampler::Render(float* out, int frames)
             float g = v.gain * v.env;
             if (params_) { // fade out over the end of the played range
                 const float fo = params_->fadeOut.load(std::memory_order_relaxed);
-                if (fo > 0) {
+                if (fo > 0 && !looping) {
                     const double left = (v.dir > 0 ? v.hi - v.pos : v.pos - v.lo) / v.step / outRate_; // seconds left
                     if (left < fo) g *= float(left / fo);
                 }

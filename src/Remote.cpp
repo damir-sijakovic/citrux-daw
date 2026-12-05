@@ -53,7 +53,7 @@
 //   channel_remove <ch>                    removes it with its patterns (not the last one)
 //   bpm <value>
 //   instrument <ch> <bank> <program>       SoundFont preset (drops a sample)
-//   sample <ch> <path> [root= oneshot= reverse= attack=ms release=ms start=% end=%]
+//   sample <ch> <path> [root= oneshot= reverse= loop= attack=ms release=ms start=% end=%]
 //   pattern_new <ch> <beats> [name]        -> id (also shown in the piano roll)
 //   pattern_edit <id> [name=] [channel=] [length=beats]
 //   pattern_delete <id>                    also deletes its clips
@@ -459,7 +459,7 @@ std::string channelJson(int c)
     } else if (auto s = eng.ChannelSample(c)) {
         const SamplerParams& p = eng.sampler[c];
         o += ",\"type\":\"sample\",\"path\":" + q(s->path) + ",\"seconds\":" + num(s->Seconds()) + ",\"root\":" + std::to_string(p.root.load()) +
-             ",\"oneshot\":" + (p.oneShot ? "true" : "false");
+             ",\"oneshot\":" + (p.oneShot ? "true" : "false") + ",\"loop\":" + (p.loop ? "true" : "false");
     } else {
         o += ",\"type\":\"soundfont\",\"soundfont\":" + q(std::filesystem::path(eng.ChannelSoundFont(c)).filename().string()) +
              ",\"bank\":" + std::to_string(eng.RequestedBank(c)) + ",\"program\":" + std::to_string(eng.RequestedProgram(c)) + ",\"envelope\":{";
@@ -1585,11 +1585,12 @@ std::string RemoteServer::handle(const std::string& line)
                 if (k == "root") p.root = std::clamp(toInt(v, "root"), 0, 127);
                 else if (k == "oneshot") p.oneShot = toBool(v);
                 else if (k == "reverse") p.reverse = toBool(v);
+                else if (k == "loop") p.loop = toBool(v);
                 else if (k == "attack") p.attack = float(std::clamp(toNum(v, "attack"), 0.0, 10000.0) / 1000);
                 else if (k == "release") p.release = float(std::clamp(toNum(v, "release"), 0.0, 10000.0) / 1000);
                 else if (k == "start") p.start = float(std::clamp(toNum(v, "start"), 0.0, 100.0) / 100);
                 else if (k == "end") p.end = float(std::clamp(toNum(v, "end"), 0.0, 100.0) / 100);
-                else fail("unknown sampler option '" + k + "' (root, oneshot, reverse, attack, release, start, end)");
+                else fail("unknown sampler option '" + k + "' (root, oneshot, reverse, loop, attack, release, start, end)");
             }
             return "{\"ok\":true," + channelJson(c).substr(1) + "}";
         }

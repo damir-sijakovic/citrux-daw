@@ -3,7 +3,7 @@
 //
 // The root key plays the sample at its own pitch and rate; other keys are resampled
 // (linear interpolation). Options: root key, one-shot / gated, attack, release,
-// start / end trim and reverse. Velocity scales the volume.
+// start / end trim, reverse and loop. Velocity scales the volume.
 #include <atomic>
 #include <cstdint>
 #include <memory>
@@ -31,6 +31,7 @@ struct SamplerParams {
     std::atomic<int> root{60};          // MIDI key that plays the sample unchanged (60 = C4)
     std::atomic<bool> oneShot{false};   // false (default): the note's end stops it (Release); true: play to the end
     std::atomic<bool> reverse{false};
+    std::atomic<bool> loop{false};      // Start..End repeats while the note sounds (its end: Release, even with 1-Shot)
     std::atomic<float> attack{0.f};     // seconds
     std::atomic<float> release{0.05f};  // seconds (gated mode)
     std::atomic<float> start{0.f};      // 0..1 of the sample

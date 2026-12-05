@@ -192,6 +192,10 @@ scope { display: block; height: 64dp; }
 #instmenu, #prmenu, #mxmenu, #automenu, #kbmenu { left: 4dp; top: 20dp; }
 .mitem .chk { display: inline-block; width: 8dp; height: 8dp; margin-right: 6dp; border-width: 1dp; border-color: #9ba4ae; vertical-align: middle; }
 .mitem.on .chk { background-color: #5cff3c; border-color: #5cff3c; } /* a menu item's checkbox, on */
+.ichk { display: flex; align-items: center; padding: 0 6dp; cursor: pointer; color: #c8d0d4; } /* a checkbox in a panel (the Sampler's Loop) */
+.ichk .chk { display: inline-block; width: 9dp; height: 9dp; margin-right: 5dp; border-width: 1dp; border-color: #9ba4ae; }
+.ichk:hover .chk { border-color: #ffffff; }
+.ichk.on .chk { background-color: #5cff3c; border-color: #5cff3c; }
 #kb-file { drag: drag; cursor: move; }
 #kb-len { min-width: 30dp; }
 #clip-rec.armed { decorator: linear-gradient(180deg, #a04a3e, #7a3226); }

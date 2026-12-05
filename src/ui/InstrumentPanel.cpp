@@ -825,6 +825,7 @@ void InstrumentPanel::Update()
         const bool clip = p.clip.load();
         show("smp-root-c", !clip);
         show("smp-oneshot", !clip);
+        show("smp-loop", !clip);
         show("smp-attack-c", !clip);
         show("smp-release-c", !clip);
         show("smp-fadein-c", clip);
@@ -837,6 +838,7 @@ void InstrumentPanel::Update()
         set("smp-end", fmtPct(p.end));
         if (auto* e = doc_->GetElementById("smp-oneshot")) e->SetClass("on", p.oneShot.load());
         if (auto* e = doc_->GetElementById("smp-reverse")) e->SetClass("on", p.reverse.load());
+        if (auto* e = doc_->GetElementById("smp-loop")) e->SetClass("on", p.loop.load());
     }
     // the preset drop-down follows the channel
     const std::string v = presetValue(eng.ChannelBank(ch), eng.ChannelProgram(ch));
@@ -1715,6 +1717,7 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
         SamplerParams& p = eng.sampler[ch];
         if (name == "oneshot") p.oneShot = !p.oneShot.load();
         else if (name == "reverse") p.reverse = !p.reverse.load();
+        else if (name == "loop") { p.loop = !p.loop.load(); st.touch(); }
         else if (c2 != std::string::npos) stepParam(name, rest.substr(c2 + 1) == "+" ? 1 : -1, false);
     }
 }
