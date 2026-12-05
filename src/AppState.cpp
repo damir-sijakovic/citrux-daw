@@ -393,7 +393,7 @@ size_t StateHash()
         }
         if (auto s = eng.ChannelSample(c)) o << s->path;
         const SamplerParams& p = eng.sampler[c];
-        o << p.root.load() << p.oneShot.load() << p.reverse.load() << p.loop.load() << p.attack.load() << p.release.load() << p.start.load() << p.end.load();
+        o << p.root.load() << p.oneShot.load() << p.reverse.load() << p.loop.load() << p.cut.load() << p.attack.load() << p.release.load() << p.start.load() << p.end.load();
         strip(eng.strip[c]);
         fx(c);
     }
@@ -1001,13 +1001,14 @@ void applyInstrument(const Values& v, int c, const std::string& n)
         std::string err;
         if (!eng.LoadSample(c, loadPath(it->second), err)) State().notify(err);
     }
-    if (it != v.end()) { // samplerN=root,oneshot,reverse,attack,release,start,end[,fadeout,clip[,loop]]
+    if (it != v.end()) { // samplerN=root,oneshot,reverse,attack,release,start,end[,fadeout,clip[,loop,cut]]
         SamplerParams& sp = eng.sampler[c];
-        int root = 60, one = 1, rev = 0, clip = 0, loop = 0;
+        int root = 60, one = 1, rev = 0, clip = 0, loop = 0, cut = 0;
         float att = 0, rel = .05f, a = 0, b = 1, fo = 0;
         auto s = v.find("sampler" + n);
-        const int got = s == v.end() ? 0 : std::sscanf(s->second.c_str(), "%d,%d,%d,%f,%f,%f,%f,%f,%d,%d", &root, &one, &rev, &att, &rel, &a, &b, &fo, &clip, &loop);
+        const int got = s == v.end() ? 0 : std::sscanf(s->second.c_str(), "%d,%d,%d,%f,%f,%f,%f,%f,%d,%d,%d", &root, &one, &rev, &att, &rel, &a, &b, &fo, &clip, &loop, &cut);
         sp.loop = got >= 10 && loop != 0;
+        sp.cut = got >= 11 && cut != 0;
         if (got >= 7) {
             sp.root = std::clamp(root, 0, 127);
             sp.oneShot = one != 0;
@@ -1232,8 +1233,8 @@ void writeInstrument(std::ostream& out, int c, const std::string& n, bool withSo
     if (eng.IsSampler(c)) { // sampleN=file ("" = empty), samplerN=settings
         const SamplerParams& sp = eng.sampler[c];
         char b[160];
-        std::snprintf(b, sizeof b, "%d,%d,%d,%.4f,%.4f,%.5f,%.5f,%.4f,%d,%d", sp.root.load(), sp.oneShot ? 1 : 0, sp.reverse ? 1 : 0,
-                      sp.attack.load(), sp.release.load(), sp.start.load(), sp.end.load(), sp.fadeOut.load(), sp.clip ? 1 : 0, sp.loop ? 1 : 0);
+        std::snprintf(b, sizeof b, "%d,%d,%d,%.4f,%.4f,%.5f,%.5f,%.4f,%d,%d,%d", sp.root.load(), sp.oneShot ? 1 : 0, sp.reverse ? 1 : 0,
+                      sp.attack.load(), sp.release.load(), sp.start.load(), sp.end.load(), sp.fadeOut.load(), sp.clip ? 1 : 0, sp.loop ? 1 : 0, sp.cut ? 1 : 0);
         auto s = eng.ChannelSample(c);
         out << "sample" << n << "=" << (s ? storePath(s->path) : std::string()) << "\nsampler" << n << "=" << b << "\n";
     }

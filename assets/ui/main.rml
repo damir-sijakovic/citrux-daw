@@ -512,6 +512,7 @@
 						<div class="btn" id="smp-oneshot" act="smp:oneshot" title="Off (default): the sample stops when its note ends. On: it plays to its end (drum hits)">1-Shot</div>
 						<div class="btn" id="smp-reverse" act="smp:reverse" title="Play backwards">Rev</div>
 						<div class="ichk" id="smp-loop" act="smp:loop" title="Loop: Start..End repeats while the note is held (then Release, even with 1-Shot)"><span class="chk"/>Loop</div>
+						<div class="ichk" id="smp-cut" act="smp:cut" title="Cut: a new note stops the sample still playing (like a hi-hat choke)"><span class="chk"/>Cut</div>
 						<div class="pctrl" id="smp-fadein-c"><span class="label">Fade in</span><div class="vnum screen smpv" id="smp-fadein" sv="attack" title="Fade in at the clip's start (wheel)">0ms</div><div class="arrows"><div class="abtn" act="smp:attack:+">▲</div><div class="abtn" act="smp:attack:-">▼</div></div></div>
 						<div class="pctrl" id="smp-fadeout-c"><span class="label">Fade out</span><div class="vnum screen smpv" id="smp-fadeout" sv="fadeout" title="Fade out over the end of the sample (wheel)">0ms</div><div class="arrows"><div class="abtn" act="smp:fadeout:+">▲</div><div class="abtn" act="smp:fadeout:-">▼</div></div></div>
 						<div class="pctrl" id="smp-attack-c"><span class="label">Att</span><div class="vnum screen smpv" id="smp-attack" sv="attack" title="Attack time (wheel)">0ms</div><div class="arrows"><div class="abtn" act="smp:attack:+">▲</div><div class="abtn" act="smp:attack:-">▼</div></div></div>

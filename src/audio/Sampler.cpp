@@ -92,6 +92,7 @@ void SamplerParams::Reset()
     oneShot = false; // a sample stops when its note ends (1-Shot: plays to its end, e.g. drum hits)
     reverse = false;
     loop = false;
+    cut = false;
     attack = 0.f;
     release = 0.05f;
     start = 0.f;
@@ -134,6 +135,14 @@ void Sampler::NoteOn(int key, float velocity, int outRate, int from, float glide
                 x.glide = std::fabs(x.target - x.pitch) / std::max(glideSec, .001f);
                 x.age = ++counter_;
                 return;
+            }
+
+    if (params_->cut.load(std::memory_order_relaxed)) // Cut: what still plays fades out fast
+        for (Voice& x : voices_)
+            if (x.stage != Stage::Off) {
+                x.held = false;
+                x.releaseDec = std::max(x.env, 1e-4f) / std::max(1.f, .005f * float(outRate));
+                x.stage = Stage::Release;
             }
 
     // free voice, else steal the oldest releasing one, else the oldest
