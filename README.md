@@ -421,6 +421,16 @@ It is built with plain `make`, with no CMake.
     **Slope** 6 / 12 / 24 / 36 / 48 dB per octave (Butterworth), **Resonance** (a peak at the
     cutoff), **Apply to** both channels, the sides only (a darker, narrower top) or the middle only.
     Presets: air cut, warm, dark, muffled (next room), underwater, lo-fi, resonant sweep.
+  - **Noise**: the Noise Generator's noise added to the audio. **Mode** Follow: the noise follows
+    the input's loudness (**Attack** / **Release**: how fast), so it sounds with the channel and goes
+    quiet with it (air on a snare, breath on a vocal, grit); Always: a steady bed at **Level** (vinyl
+    crackle, tape hiss, rain, wind; works on the master too); Duck: that bed dips while the input is
+    above **Threshold** and comes back in the gaps; Gate: noise only while the input is above
+    Threshold (a burst on every hit); Duck / Gate fade over Attack / Release. The instrument's 13 **Type**s with
+    Density, Speed, Resonance, Width, low pass (Cutoff, Filter reso), High pass; **Pitch**: the note
+    of Digital and Pitched. Presets: snare air, vocal breath, grit, bitcrushed hash, vinyl crackle,
+    tape hiss, rain, wind, ocean, brown rumble, breathing hiss and rain in the gaps (duck), noise
+    burst and crackle hits (gate).
   - **High Pass**: a low cut. **Cutoff** 10 Hz - 5 kHz (it glides: automate it for sweeps),
     **Slope** 6 / 12 / 24 / 36 / 48 dB/oct (Butterworth: -3 dB at the cutoff), **Resonance** (a peak
     at the cutoff), **Apply to** both channels, the sides only (the lows below the cutoff become mono:

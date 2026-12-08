@@ -3389,6 +3389,7 @@ std::unique_ptr<Effect> MakeCurveGate(); // CurveGate.cpp
 std::unique_ptr<Effect> MakeLimiter();   // Limiter.cpp
 std::unique_ptr<Effect> MakeHighPass();  // HighPass.cpp
 std::unique_ptr<Effect> MakeLowPass();   // LowPass.cpp
+std::unique_ptr<Effect> MakeNoiseFx();   // NoiseFx.cpp
 std::unique_ptr<Effect> MakeGlitchFx();  // GlitchFx.cpp
 std::unique_ptr<Effect> MakeChordFx();   // ChordFx.cpp
 std::unique_ptr<Effect> MakeLfoMod();    // ModFx.cpp
@@ -3418,6 +3419,7 @@ const std::vector<EffectType>& EffectTypes()
         {"filter", "Filter", "Low/high/band-pass and notch with resonance", &make<Filter>},
         {"highpass", "High Pass", "Low cut, 6-48 dB/oct, resonance; sides only = mono bass", &MakeHighPass},
         {"lowpass", "Low Pass", "High cut, 6-48 dB/oct, resonance; sides or mid only", &MakeLowPass},
+        {"noise", "Noise", "The Noise Generator's 13 noises added to the audio: Follow (with the input's loudness) or Always (a steady bed)", &MakeNoiseFx},
         {"glitch", "Glitch", "Step-sequenced stutter, reverse, tape stop, gate, crush, pitch and filter, with chance per lane", &MakeGlitchFx},
         {"reverb", "Reverb", "Room reverb (Freeverb) with pre-delay", &make<Reverb>},
         {"compressor", "Compressor", "Peak compressor, soft knee, parallel mix", &make<Compressor>},
