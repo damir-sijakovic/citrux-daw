@@ -421,6 +421,14 @@ It is built with plain `make`, with no CMake.
     **Slope** 6 / 12 / 24 / 36 / 48 dB per octave (Butterworth), **Resonance** (a peak at the
     cutoff), **Apply to** both channels, the sides only (a darker, narrower top) or the middle only.
     Presets: air cut, warm, dark, muffled (next room), underwater, lo-fi, resonant sweep.
+  - **Pitch Shifter**: the audio up / down, the tempo kept: **Pitch** ±24 semitones, **Fine** ±100
+    cents. **Mode** Spectral (clean on chords, pads, whole mixes; drum hits a little soft) or
+    Delay-line (quick and cheap, with a warble). **Quality** Low / Normal / High: Spectral delays
+    the sound 21 / 43 / 85 ms, Delay-line 10 / 20 / 40 ms (the effect's status shows it); **Mix**
+    blends dry and shifted in sync (the dry part delayed as much). On the master it shifts
+    everything (drums and audio clips too) and the whole song is late by the same amount. Presets:
+    octave up / down, sub octave and octave up layers, fifth and major third harmonies, fourth down,
+    doubler, chipmunk, monster.
   - **Noise**: the Noise Generator's noise added to the audio. **Mode** Follow: the noise follows
     the input's loudness (**Attack** / **Release**: how fast), so it sounds with the channel and goes
     quiet with it (air on a snare, breath on a vocal, grit); Always: a steady bed at **Level** (vinyl
@@ -657,6 +665,11 @@ It is built with plain `make`, with no CMake.
 * **Mixer out per channel.** Each channel renders on its own TinySoundFont instance (they share
   the sample data) and goes through its own strip: fader, pan, mute, solo and a stereo post-fader
   meter. Middle-click a channel's name in the Mixer to open its Instrument window. The strips feed the master bus, which goes to ALSA.
+* **Master Pitch.** The master strip's knob: every instrument up / down to an octave (±1200
+  cents), the tempo kept: drag (Shift = fine, whole cents), wheel = a semitone, double-click = 0.
+  Synths and SoundFonts follow by their pitch bend, FM (Dexed) by its master tune, the Sampler,
+  Drum Sampler and Slicer play their samples faster / slower; Audio Clips stay as they are (their
+  length on the playlist). Saved with the song. Remote: `mixer 0 pitch=<semitones>`.
 * **Send buses.** The ☰ menu of the Mixer: **Create Send Bus** (up to 4) / **Remove Send Bus**
   (the last one). A bus strip sits on the right next to the master, with pan, mute, fader and its
   own effect chain (click its name to select it, double-click for the Effects window): e.g. one

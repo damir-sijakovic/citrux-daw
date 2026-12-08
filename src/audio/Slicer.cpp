@@ -192,6 +192,7 @@ void SlicerSynth::Render(float* out, int frames, int rate, double bpm)
     const SlicerParams& p = *params_;
     double step = double(s.rate) / rate * std::pow(2.0, p.Get(SlicerParams::kPitch) / 12.0);
     if (p.Get(SlicerParams::kFit) >= .5f) step *= std::max(bpm, 1.0) / set_->Bpm(); // like tape: speed (and pitch) follow the tempo
+    step *= tune_; // the master Pitch
     const float att = 1.f / std::max(1.f, p.Get(SlicerParams::kAttack) / 1000.f * float(rate));
     const float decMs = p.Get(SlicerParams::kDecay);
     const float dec = decMs >= 9999.f ? 1.f : std::exp(-1.f / (decMs / 1000.f * float(rate)));

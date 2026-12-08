@@ -1,4 +1,5 @@
 #pragma once
+#include <cmath>
 // Drum Sampler: 16 pads, a sample each. Pad 1 (top left) plays on the Starting note (C3 by
 // default), the next pads on the semitones above it, left to right, row by row. One-shot: a hit
 // plays the whole sample (the note's length does not matter); the same pad again restarts it
@@ -48,6 +49,7 @@ public:
     void Kill();
     int Active() const;
     void Render(float* out, int frames, int outRate); // adds into interleaved stereo
+    void SetTune(float semitones) { tune_ = std::exp2(double(semitones) / 12.0); } // the master Pitch
 
 private:
     struct Svf { float ic1 = 0, ic2 = 0; };
@@ -66,6 +68,7 @@ private:
     const DrumSamplerParams* params_ = nullptr;
     Voice voices_[kVoices];
     unsigned age_ = 0;
+    double tune_ = 1;
 };
 
 } // namespace daw

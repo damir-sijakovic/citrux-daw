@@ -1,4 +1,5 @@
 #pragma once
+#include <cmath>
 // Slicer: a beat slicer. A loop (WAV) is cut into slices at its transients (or on a beat grid);
 // slice 1 plays on C4 (key 60), slice 2 on C#4 and so on. "Dump" writes the slices as notes at
 // their places in the loop, so the pattern plays the loop back (and can be rearranged).
@@ -57,6 +58,7 @@ public:
     void Kill();
     int Active() const;
     void Render(float* out, int frames, int rate, double bpm);
+    void SetTune(float semitones) { tune_ = std::exp2(double(semitones) / 12.0); } // the master Pitch
 
 private:
     struct Voice {
@@ -71,6 +73,7 @@ private:
     std::shared_ptr<const SliceSet> set_;
     Voice voices_[kVoices];
     uint32_t counter_ = 0;
+    double tune_ = 1;
 };
 
 } // namespace daw

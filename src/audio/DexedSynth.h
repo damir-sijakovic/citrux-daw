@@ -55,6 +55,7 @@ public:
     void Sustain(bool on);
     void ModWheel(int value);    // 0..127
     void PitchBend(int value14); // 0..16383
+    void SetMasterTune(float semitones); // the master Pitch (any amount, not limited by the bend range)
     void ReleaseAll();
     void Kill();
     int Active() const;

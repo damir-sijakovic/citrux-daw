@@ -200,6 +200,9 @@ public:
     void SetDrumSampler(int ch);
     bool IsDrumSampler(int ch) const { return ch >= 0 && ch < kChannels && dsampMode_[ch].load(std::memory_order_relaxed); }
     DrumSamplerParams dsamp[kChannels];
+    // the master Pitch (the mixer's master knob): every instrument N semitones (-12..12, cents) up /
+    // down, the tempo kept; synths by their bend, samples played faster / slower (not Audio Clips)
+    std::atomic<float> masterPitch{0};
     void SetDrumPads(int ch, std::shared_ptr<const DrumPadSet> pads); // UI thread; the audio side gets it under the lock
     std::shared_ptr<const DrumPadSet> DrumPads(int ch) const { return ch >= 0 && ch < kChannels ? uiPads_[ch] : nullptr; }
     // Granular channel: a sample as a cloud of grains (settings in gran[ch], the sample via SetGranularSample)
@@ -474,6 +477,9 @@ private:
     bool noteFxOn_[kChannels] = {};
     // SoundFont glide: one tsf note bent by the pitch wheel (range +-24 semitones)
     int sfBase_[kChannels], sfLogical_[kChannels];
+    float masterPitchOn_ = 0; // the master Pitch the instruments have now (audio thread)
+    int pitchCheck_ = 0;
+    bool pitchWasOn_ = false;
     float sfOff_[kChannels] = {}, sfTarget_[kChannels] = {}, sfRate_[kChannels] = {}, userBend_[kChannels] = {};
     uint64_t block_ = 0;          // audio block counter (audio thread)
 

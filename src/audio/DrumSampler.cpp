@@ -173,7 +173,7 @@ void DrumSamplerSynth::Render(float* out, int frames, int)
             }
             out[2 * i] += x[0] * v.gl * v.fade;
             out[2 * i + 1] += x[1] * v.gr * v.fade;
-            v.pos += v.step;
+            v.pos += v.step * tune_;
         }
     }
 }

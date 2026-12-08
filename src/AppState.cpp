@@ -399,7 +399,7 @@ size_t StateHash()
     }
     strip(eng.master);
     fx(kMasterFx);
-    o << "buses" << eng.Buses();
+    o << "buses" << eng.Buses() << "mp" << eng.masterPitch.load();
     for (int b = 0; b < eng.Buses(); ++b) { strip(eng.bus[b]); fx(kBusFx + b); }
     return std::hash<std::string>{}(o.str());
 }
@@ -613,6 +613,7 @@ void NewSong(bool quiet)
     }
     eng.ClearFx(kMasterFx);
     eng.SetBuses(0);
+    eng.masterPitch = 0.f;
     eng.ResetSidechainIds();
     eng.master.gain = 0.8f;
     eng.master.mute = false;
@@ -1087,6 +1088,10 @@ void applyRack(const Values& v)
     }
     // send buses: buses=N, busN=strip; sends: sendN=bus,level
     if (auto bv = v.find("buses"); bv != v.end()) eng.SetBuses(std::atoi(bv->second.c_str()));
+    { // the master Pitch (semitones; not in older songs: 0)
+        auto mv = v.find("masterpitch");
+        eng.masterPitch = mv == v.end() ? 0.f : std::clamp(float(std::atof(mv->second.c_str())), -12.f, 12.f);
+    }
     for (int b = 0; b < eng.Buses(); ++b) strip("bus" + std::to_string(b + 1), eng.bus[b]);
     for (int c = 0; c < kChannels; ++c)
         if (auto sv = v.find("send" + std::to_string(c + 1)); sv != v.end()) { // sendN=level to bus 1,level to bus 2,...
@@ -1269,6 +1274,7 @@ void writeRack(std::ostream& out)
         out << "strip" << c + 1 << "=" << strip(eng.strip[c]) << "\n";
     }
     out << "buses=" << eng.Buses() << "\n";
+    if (eng.masterPitch.load() != 0) out << "masterpitch=" << eng.masterPitch.load() << "\n";
     for (int b = 0; b < eng.Buses(); ++b) out << "bus" << b + 1 << "=" << strip(eng.bus[b]) << "\n";
     for (int c = 0; c < kChannels; ++c)
         if (std::any_of(std::begin(eng.strip[c].send), std::begin(eng.strip[c].send) + eng.Buses(), [](const auto& x) { return x.load() > 0; })) {

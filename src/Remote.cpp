@@ -612,7 +612,7 @@ std::string RemoteServer::handle(const std::string& line)
                 if (eng.FxCount(c)) o += ",\"effects\":" + fxListJson(c);
                 o += "}";
             }
-            o += "],\"master\":{\"channel\":0" + stripJson(eng.master) + ",\"effects\":" + fxListJson(kMasterFx) + "}";
+            o += "],\"master\":{\"channel\":0,\"pitch\":" + num(eng.masterPitch.load()) + stripJson(eng.master) + ",\"effects\":" + fxListJson(kMasterFx) + "}";
             o += ",\"automation\":[";
             for (size_t i = 0; i < song.automation.size(); ++i) {
                 const AutoLane& l = song.automation[i];
@@ -1728,13 +1728,18 @@ std::string RemoteServer::handle(const std::string& line)
                     s.send[b] = std::clamp(float(toNum(v, k.c_str()) / 100), 0.f, 1.f);
                     continue;
                 }
-                if (k == "volume") s.gain = std::clamp(float(std::pow(10.0, toNum(v, "volume") / 20)), 0.f, 2.f);
+                if (k == "pitch") { // the master Pitch, semitones (cents: 0.01)
+                    if (c != kMasterFx) fail("pitch is the master's (channel 0)");
+                    eng.masterPitch = std::clamp(float(toNum(v, "pitch")), -12.f, 12.f);
+                    st.touch();
+                }
+                else if (k == "volume") s.gain = std::clamp(float(std::pow(10.0, toNum(v, "volume") / 20)), 0.f, 2.f);
                 else if (k == "pan") s.pan = std::clamp(float(toNum(v, "pan")), -1.f, 1.f);
                 else if (k == "mute") s.mute = toBool(v);
                 else if (k == "solo") s.solo = toBool(v);
                 else if (k == "pre") s.pre = toBool(v);
                 else if (k == "route") s.route = std::clamp(toInt(v, "route"), -1, kChannels); // an Audio Clip: 0 = master, 1..32 = that channel
-                else fail("unknown mixer option '" + k + "' (volume, pan, mute, solo, pre, send1..send4 = percent to that bus)");
+                else fail("unknown mixer option '" + k + "' (volume, pan, mute, solo, pre, send1..send4 = percent to that bus; the master: pitch = semitones)");
             }
             return "{\"ok\":true" + stripJson(s) + "}";
         }

@@ -249,6 +249,7 @@ void DexedSynth::Sustain(bool on)
 
 void DexedSynth::ModWheel(int value) { wheel_ = std::clamp(value, 0, 127); }
 void DexedSynth::PitchBend(int value14) { bend_ = std::clamp(value14, 0, 16383); }
+void DexedSynth::SetMasterTune(float semitones) { ctrls_->masterTune = int(semitones * float(1 << 24) / 12.f); } // (log-frequency units: 1 << 24 an octave)
 
 void DexedSynth::ReleaseAll()
 {

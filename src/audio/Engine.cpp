@@ -1308,25 +1308,32 @@ void Engine::instNoteOff(int ch, int key)
 
 void Engine::applyBend(int ch)
 {
-    const float b = userBend_[ch] + fxBend_[ch]; // semitones
+    const float mp = masterPitchOn_;
+    const float b = userBend_[ch] + fxBend_[ch] + mp; // semitones
     sfWheel(ch);
     hexSynths_[ch].SetBend(b);
     monoSynths_[ch].SetBend(b);
     stringSynths_[ch].SetBend(b);
     acidSynths_[ch].SetBend(b);
-    oldSynths_[ch].SetBend(userBend_[ch] / 2 + fxBend_[ch] / std::max(.5f, old[ch].Get(OldParams::kBendRange))); // its own bend range
+    oldSynths_[ch].SetBend(userBend_[ch] / 2 + (fxBend_[ch] + mp) / std::max(.5f, old[ch].Get(OldParams::kBendRange))); // its own bend range
     ngenSynths_[ch].SetBend(b);
     chipSynths_[ch].SetBend(b);
     if (vocalSynths_[ch]) vocalSynths_[ch]->SetBend(b);
     granSynths_[ch].SetBend(b);
     wtSynths_[ch].SetBend(b);
-    if (dexedSynths_[ch]) dexedSynths_[ch]->PitchBend(std::clamp(int(8192 + b / 2 * 8191), 0, 16383)); // Dexed: its bend range (+-2 here)
+    if (dexedSynths_[ch]) { // Dexed: its bend range (+-2 here); the master Pitch: its master tune
+        dexedSynths_[ch]->PitchBend(std::clamp(int(8192 + (b - mp) / 2 * 8191), 0, 16383));
+        dexedSynths_[ch]->SetMasterTune(mp);
+    }
+    samplers_[ch].SetTune(sampler[ch].clip.load(std::memory_order_relaxed) ? 0.f : mp); // (an Audio Clip keeps its length)
+    dsampSynths_[ch].SetTune(mp);
+    slicerSynths_[ch].SetTune(mp);
 }
 
 void Engine::sfWheel(int ch)
 {
     if (!synth_[ch]) return;
-    const float semis = std::clamp(userBend_[ch] + fxBend_[ch] + sfOff_[ch], -24.f, 24.f);
+    const float semis = std::clamp(userBend_[ch] + fxBend_[ch] + sfOff_[ch] + masterPitchOn_, -24.f, 24.f);
     tsf_channel_set_pitchwheel(synth_[ch], ch, std::clamp(int(8192 + semis / 24.f * 8191.f), 0, 16383));
 }
 
@@ -2089,6 +2096,13 @@ void Engine::render(float* out, int frames)
     fxCtx.beat = seekTo_.load() >= 0 ? seekTo_.load() : position_.load(std::memory_order_relaxed);
     for (const Event& e : work_) apply(e);
     work_.clear();
+    if (const float mp = std::clamp(masterPitch.load(std::memory_order_relaxed), -12.f, 12.f); mp != masterPitchOn_ || ++pitchCheck_ >= 64) {
+        // the master Pitch to every instrument (also now and then: instruments made since)
+        masterPitchOn_ = mp;
+        pitchCheck_ = 0;
+        if (mp != 0 || pitchWasOn_) for (int c = 0; c < kChannels; ++c) applyBend(c);
+        pitchWasOn_ = mp != 0;
+    }
     sequence(frames);
     looper(frames); // the Keyboard window's MIDI recorder
     histClock_ += frames;

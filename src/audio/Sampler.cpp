@@ -246,7 +246,7 @@ void Sampler::Render(float* out, int frames)
             if (params_) { // fade out over the end of the played range
                 const float fo = params_->fadeOut.load(std::memory_order_relaxed);
                 if (fo > 0 && !looping) {
-                    const double left = (v.dir > 0 ? v.hi - v.pos : v.pos - v.lo) / v.step / outRate_; // seconds left
+                    const double left = (v.dir > 0 ? v.hi - v.pos : v.pos - v.lo) / (v.step * tune_) / outRate_; // seconds left
                     if (left < fo) g *= float(left / fo);
                 }
             }
@@ -259,7 +259,7 @@ void Sampler::Render(float* out, int frames)
             }
             out[2 * i] += l * g;
             out[2 * i + 1] += r * g;
-            v.pos += v.step * v.dir;
+            v.pos += v.step * tune_ * v.dir;
         }
     }
 }

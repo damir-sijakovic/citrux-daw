@@ -134,6 +134,7 @@ void MixerView::Tick(double dt)
     std::string sig = std::to_string(State().songRevision) + "|" + std::to_string(State().channel) + (State().master ? "M" : "") + "|" + std::to_string(State().bus) + "|" +
                       std::to_string(State().sfRevision) + "|" + std::to_string(Audio().FxRevision()) + "|" + std::to_string(Audio().Buses());
     for (int c : visible_) sig += "#" + std::to_string(c);
+    sig += "p" + std::to_string(Audio().masterPitch.load());
     for (int i = 0; i < kBus0 + Audio().Buses(); ++i) {
         const Strip& s = strip(i);
         char b[96];
@@ -217,8 +218,10 @@ void MixerView::drawStrip(NVGcontext* vg, int i)
 
     // pan knob
     const float kcx = x + sw / 2, kcy = L.knob.y + 17, kr = std::min(11.f, (sw - 12) / 2);
-    if (!master) {
-        const float pan = s.pan.load();
+    {
+        // channels: pan (-1..1); the master: Pitch (-12..12 semitones, the same knob)
+        const float mp = Audio().masterPitch.load();
+        const float pan = master ? mp / 12.f : s.pan.load();
         const float a0 = NVG_PI * .75f, a1 = NVG_PI * 2.25f, amid = NVG_PI * 1.5f;
         const float a = amid + pan * (a1 - amid);
         nvgBeginPath(vg); nvgArc(vg, kcx, kcy, kr + 3, a0, a1, NVG_CW);
@@ -233,13 +236,14 @@ void MixerView::drawStrip(NVGcontext* vg, int i)
         nvgBeginPath(vg); nvgMoveTo(vg, kcx + std::cos(a) * 3, kcy + std::sin(a) * 3); nvgLineTo(vg, kcx + std::cos(a) * (kr - 2), kcy + std::sin(a) * (kr - 2));
         nvgStrokeColor(vg, text()); nvgStrokeWidth(vg, 2); nvgStroke(vg);
         const int pv = int(std::lround(pan * 100));
-        if (pv == 0) std::snprintf(buf, sizeof buf, "C");
+        if (master) { // the master Pitch in cents
+            const int ct = int(std::lround(mp * 100));
+            if (ct == 0) std::snprintf(buf, sizeof buf, "PITCH");
+            else std::snprintf(buf, sizeof buf, "%+d ct", ct);
+        } else if (pv == 0) std::snprintf(buf, sizeof buf, "C");
         else std::snprintf(buf, sizeof buf, "%c%d", pv < 0 ? 'L' : 'R', std::abs(pv));
         nvgFontFace(vg, kMonoFont); nvgFontSize(vg, 9); nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
         nvgFillColor(vg, text3()); nvgText(vg, kcx, L.knob.y + L.knob.h - 4, buf, nullptr);
-    } else {
-        nvgFontFace(vg, kMonoFont); nvgFontSize(vg, 10); nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
-        nvgFillColor(vg, text3()); nvgText(vg, kcx, kcy, "STEREO", nullptr);
     }
 
     // sends: "SEND", then per send bus a level bar and its number
@@ -414,7 +418,7 @@ void MixerView::ProcessDefaultAction(Rml::Event& e)
         }
         else if (L.mute.hit(p)) s.mute = !s.mute.load();
         else if (L.solo.hit(p)) s.solo = !s.solo.load();
-        else if (i != kMaster && L.knob.hit(p)) { mode_ = Mode::Knob; dragStrip_ = i; dragY0_ = p.y; dragV0_ = s.pan.load(); }
+        else if (L.knob.hit(p)) { mode_ = Mode::Knob; dragStrip_ = i; dragY0_ = p.y; dragV0_ = i == kMaster ? Audio().masterPitch.load() / 12.f : s.pan.load(); }
         else if (L.fader.hit(p) || L.meter.hit(p)) {
             mode_ = Mode::Fader; dragStrip_ = i; dragY0_ = p.y;
             const float fp = GainToFader(s.gain.load());
@@ -436,6 +440,9 @@ void MixerView::ProcessDefaultAction(Rml::Event& e)
             const StripLayout L = layout(dragStrip_);
             if (dragSend_ >= 0 && dragSend_ < Audio().Buses())
                 s.send[dragSend_] = std::clamp((p.x - L.send[dragSend_].x) / L.send[dragSend_].w, 0.f, 1.f);
+        } else if (mode_ == Mode::Knob && dragStrip_ == kMaster) { // the master Pitch: whole cents
+            Audio().masterPitch = std::round(std::clamp(dragV0_ + dy / 80.f, -1.f, 1.f) * 1200.f) / 100.f;
+            State().touch();
         } else if (mode_ == Mode::Knob) s.pan = std::clamp(dragV0_ + dy / 80.f, -1.f, 1.f);
         else {
             const StripLayout L = layout(dragStrip_);
@@ -459,7 +466,8 @@ void MixerView::ProcessDefaultAction(Rml::Event& e)
             else State().selectChannel(i);
             State().openEffects = true;
         } else if (const int sb = sendAt(L, p); sb >= 0) strip(i).send[sb] = 0.f;
-        else if (i != kMaster && L.knob.hit(p)) strip(i).pan = 0.f;
+        else if (i == kMaster && L.knob.hit(p)) { Audio().masterPitch = 0.f; State().touch(); }
+        else if (L.knob.hit(p)) strip(i).pan = 0.f;
         else if (L.fader.hit(p) || L.meter.hit(p) || L.readout.hit(p)) strip(i).gain = 1.f;
         break;
     }
@@ -471,6 +479,10 @@ void MixerView::ProcessDefaultAction(Rml::Event& e)
             const StripLayout L = layout(i);
             Strip& s = strip(i);
             if (const int sb = sendAt(L, p); sb >= 0) s.send[sb] = std::clamp(s.send[sb].load() - d * .02f, 0.f, 1.f);
+            else if (i == kMaster && L.knob.hit(p)) { // the master Pitch: a semitone a notch
+                Audio().masterPitch = std::clamp(std::round(Audio().masterPitch.load() - d), -12.f, 12.f);
+                State().touch();
+            }
             else if (i != kMaster && L.knob.hit(p)) s.pan = std::clamp(s.pan.load() - d * .05f, -1.f, 1.f);
             else if (L.fader.hit(p) || L.meter.hit(p)) s.gain = FaderToGain(std::clamp(GainToFader(s.gain.load()) - d * .02f, 0.f, 1.f));
             else { scrollX_ += d * 40; clampScroll(); MarkDirty(); }

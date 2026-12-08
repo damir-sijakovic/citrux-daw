@@ -267,7 +267,7 @@ def t_mixer(a):
             return r
         a = dict(a, bus=r["bus"])
     sends = ["send%s=%s" % (b, value(v)) for b, v in (a.get("sends") or {}).items()]
-    return daw("mixer", target(a), *(opts(a, {"volume_db": "volume", "pan": "pan", "mute": "mute", "solo": "solo", "pre": "pre", "route": "route"}) + sends))
+    return daw("mixer", target(a), *(opts(a, {"volume_db": "volume", "pan": "pan", "mute": "mute", "solo": "solo", "pre": "pre", "route": "route", "pitch": "pitch"}) + sends))
 
 
 def t_effect(a):
@@ -493,6 +493,7 @@ TOOLS = [
          "daw_effect bus=N and send several channels to it.",
          {"channel": CH0, "bus": {"type": "integer", "minimum": 1, "maximum": 4}, "add_bus": {"type": "boolean"},
           "volume_db": {"type": "number"}, "pan": {"type": "number"}, "mute": {"type": "boolean"}, "solo": {"type": "boolean"},
+          "pitch": {"type": "number", "description": "master only (channel 0): every instrument this many semitones up / down, -12..12 (0.01 = 1 cent), the tempo kept"},
           "route": {"type": "integer", "description": "an audio clip's channel (a sample dropped on the playlist): 0 = master, 1-32 = into that channel's input (its effects, fader, sends)"},
           "pre": {"type": "boolean", "description": "the channel's sends pre-fader: taken before its fader, pan and mute (mute the dry channel, keep the reverb / delay)"},
           "sends": {"type": "object", "description": "send level per bus, e.g. {\"1\": 40, \"2\": 15} (percent)"}}),
@@ -503,7 +504,7 @@ TOOLS = [
          "(e.g. binaural) take params {\"preset\": \"Studio, near field\"}; other params in the same call apply on top.",
          {"channel": CH0, "bus": {"type": "integer", "minimum": 1, "maximum": 4},
           "action": {"type": "string", "enum": ["add", "set", "remove", "clear", "up", "down"]},
-          "type": {"type": "string", "enum": ["echo", "filter", "reverb", "compressor", "distortion", "chorus", "flanger", "vibrato", "stereo", "analyzer", "oscilloscope", "sidechain", "stereoscope", "squash", "binaural", "geq", "arp", "glide", "curvegate", "guitardelay", "wowflutter", "limiter", "highpass", "lowpass", "noise", "glitch", "lfo", "random", "follower", "steps", "noterandom", "scale", "pitch", "velocity", "pattern", "chord", "tracker", "tempodelay", "vocoder", "voicechanger"]},
+          "type": {"type": "string", "enum": ["echo", "filter", "reverb", "compressor", "distortion", "chorus", "flanger", "vibrato", "stereo", "analyzer", "oscilloscope", "sidechain", "stereoscope", "squash", "binaural", "geq", "arp", "glide", "curvegate", "guitardelay", "wowflutter", "limiter", "highpass", "lowpass", "noise", "pitchshift", "glitch", "lfo", "random", "follower", "steps", "noterandom", "scale", "pitch", "velocity", "pattern", "chord", "tracker", "tempodelay", "vocoder", "voicechanger"]},
           "index": {"type": "integer"}, "params": {"type": "object", "description": "e.g. {\"sync\": \"1/8 D\", \"feedback\": 40}"},
           "bypass": {"type": "boolean"}},
          ["action"]),

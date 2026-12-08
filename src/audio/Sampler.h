@@ -5,6 +5,7 @@
 // (linear interpolation). Options: root key, one-shot / gated, attack, release,
 // start / end trim, reverse, loop and cut. Velocity scales the volume.
 #include <atomic>
+#include <cmath>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -61,6 +62,7 @@ public:
 
     // Adds the voices into an interleaved stereo buffer.
     void Render(float* out, int frames);
+    void SetTune(float semitones) { tune_ = std::exp2(double(semitones) / 12.0); } // the master Pitch: faster / slower
 
 private:
     enum class Stage : uint8_t { Off, Attack, Sustain, Release };
@@ -82,6 +84,7 @@ private:
     Voice voices_[kMaxVoices];
     uint32_t counter_ = 0;
     int outRate_ = 48000;
+    double tune_ = 1; // playback speed x (the master Pitch)
 };
 
 } // namespace daw
