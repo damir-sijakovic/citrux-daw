@@ -3391,6 +3391,12 @@ std::unique_ptr<Effect> MakeHighPass();  // HighPass.cpp
 std::unique_ptr<Effect> MakeLowPass();   // LowPass.cpp
 std::unique_ptr<Effect> MakeNoiseFx();   // NoiseFx.cpp
 std::unique_ptr<Effect> MakePitchShifter(); // PitchShifter.cpp
+std::unique_ptr<Effect> MakeSpectralFreeze(); // SpectralFx.cpp
+std::unique_ptr<Effect> MakeSpectralSmear();
+std::unique_ptr<Effect> MakeSpectralRobot();
+std::unique_ptr<Effect> MakeSpectralWhisper();
+std::unique_ptr<Effect> MakeSpectralGate();
+std::unique_ptr<Effect> MakeFreqShifter(); // FreqShifter.cpp
 std::unique_ptr<Effect> MakeGlitchFx();  // GlitchFx.cpp
 std::unique_ptr<Effect> MakeChordFx();   // ChordFx.cpp
 std::unique_ptr<Effect> MakeLfoMod();    // ModFx.cpp
@@ -3459,6 +3465,12 @@ const std::vector<EffectType>& EffectTypes()
         {"distortion1", "Orange Distortion", "Classic orange hard-clipping distortion pedal: tone, level, dist", &make<OrangeDistortion>},
         {"wah", "Wah Wah", "Touch / auto / talking wah: up, down, sharp, humanizer, tempo, pedal", &make<WahWah>},
         {"spectral", "Spectral Bender", "Bends sound between pure tones and noise (spectral convolution)", &make<SpectralBender>},
+        {"sfreeze", "Spectral Freeze", "Freeze: the sound of that moment held for ever (a drone / pad from anything); Fade, Blur, Mix", &MakeSpectralFreeze},
+        {"ssmear", "Spectral Smear", "Every frequency's level drags out over Time: a ghostly wash, half reverb, half dream", &MakeSpectralSmear},
+        {"srobot", "Spectral Robot", "Robot voice: anything at one buzzing pitch, words and timbre kept", &MakeSpectralRobot},
+        {"swhisper", "Spectral Whisper", "Phases scrambled: breathy noise in the sound's own shape (whispered voice, ghost synth)", &MakeSpectralWhisper},
+        {"sgate", "Spectral Gate", "Keeps the loudest frequencies (thin, whistly, underwater; or de-hiss), Invert: only the noise", &MakeSpectralGate},
+        {"freqshift", "Frequency Shifter", "Every frequency moved by Hz: phasing, metallic bells, detuned radio; feedback spirals", &MakeFreqShifter},
         {"curvegate", "Curve Gate", "Volume follows a drawn curve in time with the song: gates, stutters, pumping", &MakeCurveGate},
         {"wowflutter", "Wow & Flutter", "Tape pitch wobble: slow drifting wow, fast flutter (ChowDSP model)", &MakeWowFlutter},
         {"guitardelay", "Guitar Delay", "Pedal delay (QDelay DSP): ping-pong, reverse, tape wow & flutter, saturation, ducking", &MakeGuitarDelay},

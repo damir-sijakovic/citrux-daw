@@ -578,6 +578,25 @@ It is built with plain `make`, with no CMake.
     blends toward the smoothed spectrum and scrambles the phases (pure noise at +100 %); Depth -
     keeps what stands above it (pure tones at -100 %). Each frame keeps its loudness; Mix (the dry
     signal delayed to match). Latency 2048 samples (~43 ms at 48 kHz). Presets.
+  - **Spectral effects** (one shared spectral engine: overlapping FFT blocks; **Quality** Low / Normal
+    / High = a block of 1024 / 2048 / 4096 samples, the sound 21 / 43 / 85 ms late; **Mix** keeps
+    dry and wet in sync):
+    - **Spectral Freeze**: **Freeze** on holds the sound of that moment for ever (a drone or pad
+      from any chord, voice or hit; automate it), faded in / out over **Fade**; **Blur** lets each
+      frequency wander a little (a living drone).
+    - **Spectral Smear**: every frequency's level drags out over **Time** (rises follow **Attack**):
+      a ghostly wash, half reverb, half dream.
+    - **Spectral Robot**: the robot voice: anything at one buzzing pitch (**Voice** High 188 / Mid
+      94 / Low 47 Hz), words and timbre kept.
+    - **Spectral Whisper**: the phases scrambled (**Amount**): breathy noise in the sound's own
+      shape: a whispered voice, a ghost synth; the level kept.
+    - **Spectral Gate**: keeps the frequencies within **Range** dB of the loudest (**Soft** knee):
+      thin, whistly, underwater, or the hiss taken out; **Invert** keeps only the quiet part (noise,
+      breath, room).
+  - **Frequency Shifter**: every frequency moved by **Shift** Hz (+ **Fine**), not by an interval:
+    small shifts phase and beat, big ones turn metallic and bell-like (single-sideband: a Hilbert
+    allpass pair); **Feedback** spirals (the endless rising / falling "barber pole"), **Spread**
+    shifts the right side the other way (wide, swirling), **Mix**. No delay.
   - **Guitar Chorus**: a 1960s photocell "vibe" pedal. A lamp driven by a slow oscillator lights
     four photocells that set four phase-shift stages, each with its own capacitor (15 nF, 220 nF,
     470 pF, 4.7 nF), so the notches sweep unevenly from the bass to the treble; the lamp's lag and

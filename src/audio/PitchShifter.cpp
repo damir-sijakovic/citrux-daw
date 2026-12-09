@@ -9,6 +9,7 @@
 // Both have to hear some sound before they can shift it: the output is late by the shown delay. Mix
 // keeps dry and shifted together (the dry part delayed as much).
 #include "audio/Effects.h"
+#include "audio/SpectralFft.h"
 #include <algorithm>
 #include <cmath>
 #include <complex>
@@ -22,55 +23,6 @@ namespace {
 
 constexpr float kPi = 3.14159265358979f;
 constexpr int kMaxN = 4096;
-
-// radix-2 FFT with a precomputed twiddle table (size n, a power of two up to kMaxN)
-class Fft {
-public:
-    void Init(int n)
-    {
-        if (n == n_) return;
-        n_ = n;
-        tw_.resize(size_t(n / 2));
-        for (int k = 0; k < n / 2; ++k) tw_[size_t(k)] = std::polar(1.f, -2 * kPi * float(k) / float(n));
-        rev_.resize(size_t(n));
-        int bits = 0;
-        while ((1 << bits) < n) ++bits;
-        for (int i = 0; i < n; ++i) {
-            int r = 0;
-            for (int b = 0; b < bits; ++b) r |= ((i >> b) & 1) << (bits - 1 - b);
-            rev_[size_t(i)] = r;
-        }
-    }
-    void Run(std::complex<float>* a, bool inverse) const
-    {
-        const int n = n_;
-        for (int i = 0; i < n; ++i)
-            if (i < rev_[size_t(i)]) std::swap(a[i], a[rev_[size_t(i)]]);
-        for (int len = 2; len <= n; len <<= 1) {
-            const int step = n / len;
-            for (int i = 0; i < n; i += len)
-                for (int k = 0; k < len / 2; ++k) {
-                    std::complex<float> w = tw_[size_t(k * step)];
-                    if (inverse) w = std::conj(w);
-                    const std::complex<float> u = a[i + k], v = a[i + k + len / 2] * w;
-                    a[i + k] = u + v;
-                    a[i + k + len / 2] = u - v;
-                }
-        }
-    }
-
-private:
-    int n_ = 0;
-    std::vector<std::complex<float>> tw_;
-    std::vector<int> rev_;
-};
-
-float wrapPi(float x)
-{
-    x = std::fmod(x + kPi, 2 * kPi);
-    if (x < 0) x += 2 * kPi;
-    return x - kPi;
-}
 
 class PitchShifter : public Effect {
 public:
@@ -218,7 +170,7 @@ private:
         // analysis: each bin's magnitude and true frequency (in bins)
         for (int k = 0; k <= half; ++k) {
             const float m = std::abs(buf_[size_t(k)]), ph = std::arg(buf_[size_t(k)]);
-            const float d = wrapPi(ph - ch.lastPhase[size_t(k)] - float(k) * expect);
+            const float d = WrapPi(ph - ch.lastPhase[size_t(k)] - float(k) * expect);
             ch.lastPhase[size_t(k)] = ph;
             ph_[size_t(k)] = ph;
             mag_[size_t(k)] = m;
@@ -293,7 +245,7 @@ private:
 
     int rate_ = 48000, mode_ = -1, n_ = -1, hop_ = 512, fill_ = 0, lineW_ = 0;
     float phase_ = 0;
-    Fft fft_;
+    SpectralFft fft_;
     Chan ch_[2];
     std::vector<std::complex<float>> buf_;
     std::vector<float> mag_, frq_, ph_, win_;
