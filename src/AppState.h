@@ -126,7 +126,7 @@ std::vector<int> UsedChannels();
 std::vector<int> RackChannels(); // in use, without the Audio Clips (the Channel rack, mixer, pickers)
 std::vector<int> ClipChannels(); // the Audio Clips (the Audio Clips window)
 void UseChannel(int ch);         // show a slot in the rack (e.g. when something gives it an instrument)
-enum class Instrument { SoundFont, Sample, HexWave, Wavetable, Dexed, Mono, Slicer, PlaylistSample, Drums, String, Acid, Oldtimer, NoiseGen, Empty, Chip, DrumSampler, Vocal, Granular }; // Dexed = "FM (Dexed)"
+enum class Instrument { SoundFont, Sample, HexWave, Wavetable, Dexed, Mono, Slicer, PlaylistSample, Drums, String, Acid, Oldtimer, NoiseGen, Empty, Chip, DrumSampler, Vocal, Granular, Additive }; // Dexed = "FM (Dexed)"
 int AddInstrument(Instrument kind); // lowest free slot: SoundFont piano, empty sampler or HexWave synth; -1 if full
 void ReplaceInstrument(int ch, Instrument kind); // a new instrument on the channel; its patterns, mixer and effects stay
 // Blocks (resources/presets/block): a pattern with its channel's instrument and effects (no

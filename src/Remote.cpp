@@ -40,6 +40,7 @@
 //   oldtimer <ch> [param=value ...]        make the channel an Oldtimer (three-oscillator mono synth) and set it
 //   noise <ch> [param=value ...]           make the channel a Noise Generator and set it
 //   chip <ch> [param=value ...]            make the channel a Chip (4-bit sound chip) and set it
+//   additive <ch> [shape=saw] [partials=100,50,33] [param=value ...]   make the channel Additive (16 sine partials) and set it
 //   drums <ch> [reset]                     make the channel a Drum Synth (the default kit: every GM drum, pads 1-47)
 //   drum_pad <ch> <1-48> [model=] [key=36|none|clap] [level=] [pan=] [tune=] [decay=] [tone=] [snap=] [drive=] [velocity=] [choke=]
 //   hexwave <ch> [param=value ...]         make the channel a HexWave synth and set its parameters
@@ -398,6 +399,11 @@ std::string channelJson(int c)
             o += "}";
         }
         o += "]";
+    } else if (eng.IsAdditive(c)) {
+        o += ",\"type\":\"additive\",\"params\":{";
+        const auto& ps = AdditiveParams::Params();
+        for (size_t k = 0; k < ps.size(); ++k) o += std::string(k ? "," : "") + q(squash(ps[k].name)) + ":" + q(FormatParam(ps[k], eng.additive[c].Get(int(k))));
+        o += "}";
     } else if (eng.IsGranular(c)) {
         o += ",\"type\":\"granular\",\"sample\":" + q(eng.GranularSample(c) ? eng.GranularSample(c)->path : std::string()) + ",\"params\":{";
         const auto& ps = GranularParams::Params();
@@ -808,18 +814,18 @@ std::string RemoteServer::handle(const std::string& line)
         if (cmd == "channel_replace") { // channel_replace <ch> soundfont|sample|hexwave|fm|wavetable|mono|slicer: patterns, mixer, effects stay
             const int c = channelArg(arg(t, 1, "channel"), false, false);
             const std::string kind = lower(arg(t, 2, "instrument kind"));
-            if (kind != "soundfont" && kind != "sample" && kind != "hexwave" && kind != "fm" && kind != "dexed" && kind != "wavetable" && kind != "mono" && kind != "slicer" && kind != "drums" && kind != "string" && kind != "acid" && kind != "oldtimer" && kind != "noise" && kind != "empty" && kind != "chip" && kind != "drumsampler" && kind != "vocal" && kind != "granular")
-                fail("channel_replace takes soundfont, sample, hexwave, fm, wavetable, mono, slicer, drums, string, acid, oldtimer, noise, empty, chip, drumsampler, vocal or granular");
-            ReplaceInstrument(c, kind == "sample" ? Instrument::Sample : kind == "hexwave" ? Instrument::HexWave : kind == "mono" ? Instrument::Mono : kind == "drums" ? Instrument::Drums : kind == "string" ? Instrument::String : kind == "acid" ? Instrument::Acid : kind == "oldtimer" ? Instrument::Oldtimer : kind == "noise" ? Instrument::NoiseGen : kind == "empty" ? Instrument::Empty : kind == "drumsampler" ? Instrument::DrumSampler : kind == "vocal" ? Instrument::Vocal : kind == "granular" ? Instrument::Granular : kind == "chip" ? Instrument::Chip
+            if (kind != "soundfont" && kind != "sample" && kind != "hexwave" && kind != "fm" && kind != "dexed" && kind != "wavetable" && kind != "mono" && kind != "slicer" && kind != "drums" && kind != "string" && kind != "acid" && kind != "oldtimer" && kind != "noise" && kind != "empty" && kind != "chip" && kind != "drumsampler" && kind != "vocal" && kind != "granular" && kind != "additive")
+                fail("channel_replace takes soundfont, sample, hexwave, fm, wavetable, mono, slicer, drums, string, acid, oldtimer, noise, empty, chip, drumsampler, vocal, granular or additive");
+            ReplaceInstrument(c, kind == "sample" ? Instrument::Sample : kind == "hexwave" ? Instrument::HexWave : kind == "mono" ? Instrument::Mono : kind == "drums" ? Instrument::Drums : kind == "string" ? Instrument::String : kind == "acid" ? Instrument::Acid : kind == "oldtimer" ? Instrument::Oldtimer : kind == "noise" ? Instrument::NoiseGen : kind == "empty" ? Instrument::Empty : kind == "drumsampler" ? Instrument::DrumSampler : kind == "vocal" ? Instrument::Vocal : kind == "granular" ? Instrument::Granular : kind == "additive" ? Instrument::Additive : kind == "chip" ? Instrument::Chip
                                  : kind == "slicer" ? Instrument::Slicer : kind == "wavetable" ? Instrument::Wavetable
                                  : kind == "fm" || kind == "dexed" ? Instrument::Dexed : Instrument::SoundFont);
             return "{\"ok\":true," + channelJson(c).substr(1) + "}";
         }
         if (cmd == "channel_add") { // channel_add soundfont|sample|hexwave -> the new channel
             const std::string kind = lower(arg(t, 1, "soundfont, sample or hexwave"));
-            if (kind != "soundfont" && kind != "sample" && kind != "hexwave" && kind != "fm" && kind != "wavetable" && kind != "dexed" && kind != "mono" && kind != "slicer" && kind != "drums" && kind != "string" && kind != "acid" && kind != "oldtimer" && kind != "noise" && kind != "empty" && kind != "chip" && kind != "drumsampler" && kind != "vocal" && kind != "granular")
-                fail("channel_add takes soundfont, sample, hexwave, fm (Dexed), wavetable, mono, slicer, drums (Drum Synth), string, acid, oldtimer, noise, empty, chip, drumsampler, vocal or granular");
-            const int c = AddInstrument(kind == "sample" ? Instrument::Sample : kind == "hexwave" ? Instrument::HexWave : kind == "mono" ? Instrument::Mono : kind == "drums" ? Instrument::Drums : kind == "string" ? Instrument::String : kind == "acid" ? Instrument::Acid : kind == "oldtimer" ? Instrument::Oldtimer : kind == "noise" ? Instrument::NoiseGen : kind == "empty" ? Instrument::Empty : kind == "drumsampler" ? Instrument::DrumSampler : kind == "vocal" ? Instrument::Vocal : kind == "granular" ? Instrument::Granular : kind == "chip" ? Instrument::Chip : kind == "slicer" ? Instrument::Slicer
+            if (kind != "soundfont" && kind != "sample" && kind != "hexwave" && kind != "fm" && kind != "wavetable" && kind != "dexed" && kind != "mono" && kind != "slicer" && kind != "drums" && kind != "string" && kind != "acid" && kind != "oldtimer" && kind != "noise" && kind != "empty" && kind != "chip" && kind != "drumsampler" && kind != "vocal" && kind != "granular" && kind != "additive")
+                fail("channel_add takes soundfont, sample, hexwave, fm (Dexed), wavetable, mono, slicer, drums (Drum Synth), string, acid, oldtimer, noise, empty, chip, drumsampler, vocal, granular or additive");
+            const int c = AddInstrument(kind == "sample" ? Instrument::Sample : kind == "hexwave" ? Instrument::HexWave : kind == "mono" ? Instrument::Mono : kind == "drums" ? Instrument::Drums : kind == "string" ? Instrument::String : kind == "acid" ? Instrument::Acid : kind == "oldtimer" ? Instrument::Oldtimer : kind == "noise" ? Instrument::NoiseGen : kind == "empty" ? Instrument::Empty : kind == "drumsampler" ? Instrument::DrumSampler : kind == "vocal" ? Instrument::Vocal : kind == "granular" ? Instrument::Granular : kind == "additive" ? Instrument::Additive : kind == "chip" ? Instrument::Chip : kind == "slicer" ? Instrument::Slicer
                                         : kind == "wavetable" ? Instrument::Wavetable : kind == "dexed" || kind == "fm" ? Instrument::Dexed
                                         : Instrument::SoundFont);
             if (c < 0) fail("all " + std::to_string(kChannels) + " channels are in use");
@@ -1357,6 +1363,41 @@ std::string RemoteServer::handle(const std::string& line)
                 } else v = float(toNum(val, p.name));
                 if (v < p.min || v > p.max) fail(std::string(p.name) + " must be " + num(p.min) + ".." + num(p.max));
                 eng.dsamp[c].Set(idx == 0 ? DrumSamplerParams::kStart : DrumSamplerParams::Index(pad, idx - 1), v);
+            }
+            st.touch();
+            return "{\"ok\":true," + channelJson(c).substr(1) + "}";
+        }
+        if (cmd == "additive") { // additive <ch> [shape=sine|saw|square|triangle|organ|bell] [partials=100,50,...] [param=value ...]
+            const int c = channelArg(arg(t, 1, "channel"), false);
+            if (!eng.IsAdditive(c)) ReplaceInstrument(c, Instrument::Additive);
+            AdditiveParams& ap = eng.additive[c];
+            const auto& ps = AdditiveParams::Params();
+            for (const auto& [key, val] : options(t, 2)) {
+                if (key == "shape") {
+                    const std::string sh = lower(val);
+                    if (sh != "sine" && sh != "saw" && sh != "square" && sh != "triangle" && sh != "organ" && sh != "bell") fail("shape is sine, saw, square, triangle, organ or bell");
+                    ap.SetShape(sh.c_str());
+                    continue;
+                }
+                if (key == "partials") { // the levels, 1st partial first (percent); the rest 0
+                    std::stringstream ss(val);
+                    int k = 0;
+                    for (int i = 0; i < AdditiveParams::kPartials; ++i) ap.Set(AdditiveParams::kH1 + i, 0);
+                    for (std::string pv; std::getline(ss, pv, ',') && k < AdditiveParams::kPartials; ++k) ap.Set(AdditiveParams::kH1 + k, float(toNum(pv, "partials")));
+                    continue;
+                }
+                int idx = -1;
+                for (size_t k = 0; k < ps.size(); ++k)
+                    if (squash(ps[k].name) == key) idx = int(k);
+                if (idx < 0) {
+                    std::string names = "shape, partials";
+                    for (const auto& p : ps) names += ", " + squash(p.name);
+                    fail("Additive has no parameter '" + key + "' (has: " + names + ")");
+                }
+                const ParamInfo& p = ps[size_t(idx)];
+                const float v = float(toNum(val, p.name));
+                if (v < p.min || v > p.max) fail(std::string(p.name) + " must be " + num(p.min) + ".." + num(p.max));
+                ap.Set(idx, v);
             }
             st.touch();
             return "{\"ok\":true," + channelJson(c).substr(1) + "}";

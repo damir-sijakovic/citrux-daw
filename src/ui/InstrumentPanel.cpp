@@ -238,6 +238,15 @@ void InstrumentPanel::Attach(Rml::ElementDocument* doc)
         granShown_.assign(size_t(GranularParams::kCount), std::string("\x01"));
     }
 
+    // Additive rows (the partials are the bars)
+    {
+        std::string ar;
+        const auto& aps = AdditiveParams::Params();
+        for (int i = AdditiveParams::kFirstRow; i < AdditiveParams::kCount; ++i) ar += paramRow(aps[size_t(i)], "adp", i);
+        if (Rml::Element* e = doc->GetElementById("add-params")) e->SetInnerRML(ar);
+        addShown_.assign(size_t(AdditiveParams::kCount), std::string("\x01"));
+    }
+
     // Vocal rows
     {
         std::string vr;
@@ -536,6 +545,16 @@ void InstrumentPanel::refreshGranular(bool sliders)
         if (e->GetInnerRML() != shown) e->SetInnerRML(shown);
 }
 
+void InstrumentPanel::refreshAdditive(bool sliders)
+{
+    Engine& eng = Audio();
+    const int ch = State().channel;
+    syncing_ = true;
+    const auto& ps = AdditiveParams::Params();
+    for (int i = AdditiveParams::kFirstRow; i < AdditiveParams::kCount; ++i) syncRow(ps[size_t(i)], "adp", i, eng.additive[ch].Get(i), addShown_[size_t(i)], sliders);
+    syncing_ = false;
+}
+
 void InstrumentPanel::refreshVocal(bool sliders)
 {
     Engine& eng = Audio();
@@ -743,9 +762,9 @@ void InstrumentPanel::Update()
         std::string asig = std::to_string(ch) + "|" + std::to_string(st.songRevision) + "|" + std::to_string(eng.FxRevision());
         if (asig != autoSig_) {
             autoSig_ = asig;
-            static const std::pair<const char*, const char*> kRows[] = {{"mnp", "mono"}, {"wtp", "wt"}, {"hx", "hex"}, {"dxp", "fm"}, {"sfp", "sfenv"}, {"slp", "slicer"}, {"stp", "string"}, {"acp", "acid"}, {"olp", "oldtimer"}, {"ngp", "noise"}, {"chp", "chip"}, {"vcp", "vocal"}, {"grp", "granular"}};
-            static const int kCounts[] = {MonoParams::kCount, WtParams::kCount, HexParams::kCount, DexedParams::kCount, SfParams::kCount, SlicerParams::kCount, StringParams::kCount, AcidParams::kCount, OldParams::kCount, NoiseGenParams::kCount, ChipParams::kCount, VocalParams::kCount, GranularParams::kCount};
-            for (int r = 0; r < 13; ++r)
+            static const std::pair<const char*, const char*> kRows[] = {{"mnp", "mono"}, {"wtp", "wt"}, {"hx", "hex"}, {"dxp", "fm"}, {"sfp", "sfenv"}, {"slp", "slicer"}, {"stp", "string"}, {"acp", "acid"}, {"olp", "oldtimer"}, {"ngp", "noise"}, {"chp", "chip"}, {"vcp", "vocal"}, {"grp", "granular"}, {"adp", "additive"}};
+            static const int kCounts[] = {MonoParams::kCount, WtParams::kCount, HexParams::kCount, DexedParams::kCount, SfParams::kCount, SlicerParams::kCount, StringParams::kCount, AcidParams::kCount, OldParams::kCount, NoiseGenParams::kCount, ChipParams::kCount, VocalParams::kCount, GranularParams::kCount, AdditiveParams::kCount};
+            for (int r = 0; r < 14; ++r)
                 for (int i = 0; i < kCounts[r]; ++i)
                     if (Rml::Element* n = doc_->GetElementById(std::string(kRows[r].first) + "n" + std::to_string(i))) {
                         const std::string target = std::string(kRows[r].second) + ":" + AutoChainToken(ch) + ":" + std::to_string(i);
@@ -768,6 +787,9 @@ void InstrumentPanel::Update()
     const bool grOn = eng.IsGranular(ch);
     if (grOn) refreshGranular(ch != granChannel_);
     granChannel_ = grOn ? ch : -1;
+    const bool adOn = eng.IsAdditive(ch);
+    if (adOn) refreshAdditive(ch != addChannel_);
+    addChannel_ = adOn ? ch : -1;
     const bool vcOn = eng.IsVocal(ch);
     if (vcOn) refreshVocal(ch != vocalChannel_);
     vocalChannel_ = vcOn ? ch : -1;
@@ -817,6 +839,7 @@ void InstrumentPanel::Update()
         show("inst-dsamp", eng.IsDrumSampler(ch));
         show("inst-vocal", eng.IsVocal(ch));
         show("inst-granular", eng.IsGranular(ch));
+        show("inst-additive", eng.IsAdditive(ch));
         if (sample) {
             std::snprintf(b, sizeof b, "%s   %.2f s  %s  %d kHz", sample->name.c_str(), sample->Seconds(), sample->channels == 2 ? "stereo" : "mono",
                           (sample->rate + 500) / 1000);
@@ -884,7 +907,7 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
                 if (AddAutomationLane(target)) { st.openAutomation = true; st.notify("AUTOMATION: " + DescribeAutoTarget(target).label); }
                 return;
             }
-        static const std::pair<const char*, const char*> kRows[] = {{"mnpdef", "mono"}, {"wtpdef", "wt"}, {"hxdef", "hex"}, {"dxpdef", "fm"}, {"sfpdef", "sfenv"}, {"slpdef", "slicer"}, {"stpdef", "string"}, {"acpdef", "acid"}, {"olpdef", "oldtimer"}, {"ngpdef", "noise"}, {"chpdef", "chip"}, {"vcpdef", "vocal"}, {"grpdef", "granular"}};
+        static const std::pair<const char*, const char*> kRows[] = {{"mnpdef", "mono"}, {"wtpdef", "wt"}, {"hxdef", "hex"}, {"dxpdef", "fm"}, {"sfpdef", "sfenv"}, {"slpdef", "slicer"}, {"stpdef", "string"}, {"acpdef", "acid"}, {"olpdef", "oldtimer"}, {"ngpdef", "noise"}, {"chpdef", "chip"}, {"vcpdef", "vocal"}, {"grpdef", "granular"}, {"adpdef", "additive"}};
         for (Rml::Element* x = t; x; x = x->GetParentNode())
             for (const auto& [attr, token] : kRows)
                 if (x->HasAttribute(attr)) {
@@ -1434,6 +1457,47 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
                 return;
             }
     }
+    if (eng.IsAdditive(ch)) { // Additive rows
+        AdditiveParams& vp = eng.additive[ch];
+        auto up = [&](const char* attr) { Rml::Element* x = t; while (x && !x->HasAttribute(attr)) x = x->GetParentNode(); return x; };
+        if (e.GetId() == Rml::EventId::Change && t->HasAttribute("adp")) {
+            if (syncing_) return;
+            const int i = t->GetAttribute<int>("adp", -1);
+            if (i < 0 || i >= AdditiveParams::kCount) return;
+            const ParamInfo& p = AdditiveParams::Params()[size_t(i)];
+            const float raw = float(std::atof(e.GetParameter<Rml::String>("value", "0").c_str()));
+            vp.Set(i, p.kind == ParamInfo::Kind::Choice ? raw : ParamFromNorm(p, raw));
+            st.touch();
+            refreshAdditive(false);
+            return;
+        }
+        if (e.GetId() == Rml::EventId::Dblclick)
+            if (Rml::Element* d = up("adpdef")) {
+                const int i = d->GetAttribute<int>("adpdef", -1);
+                if (i >= 0 && i < AdditiveParams::kCount) vp.Set(i, AdditiveParams::Params()[size_t(i)].def);
+                refreshAdditive(true);
+                return;
+            }
+        if (e.GetId() == Rml::EventId::Mousescroll)
+            if (Rml::Element* sl = up("adp")) {
+                const int i = sl->GetAttribute<int>("adp", -1);
+                if (i < 0 || i >= AdditiveParams::kCount) return;
+                const ParamInfo& p = AdditiveParams::Params()[size_t(i)];
+                const int dir = e.GetParameter<float>("wheel_delta_y", 0.f) < 0 ? 1 : -1;
+                if (p.kind == ParamInfo::Kind::Choice) vp.Set(i, vp.Get(i) + float(dir));
+                else vp.Set(i, ParamFromNorm(p, ParamToNorm(p, vp.Get(i)) + dir * (e.GetParameter<int>("shift_key", 0) ? .002f : .01f)));
+                refreshAdditive(true);
+                e.StopPropagation();
+                return;
+            }
+        if (e.GetId() == Rml::EventId::Click)
+            if (Rml::Element* g = up("adptog")) {
+                const int i = g->GetAttribute<int>("adptog", -1);
+                if (i >= 0 && i < AdditiveParams::kCount) vp.Set(i, vp.Get(i) >= .5f ? 0.f : 1.f);
+                refreshAdditive(true);
+                return;
+            }
+    }
     if (eng.IsChip(ch)) { // Chip rows
         if (e.GetId() == Rml::EventId::Change && t->HasAttribute("chp")) {
             if (syncing_) return;
@@ -1668,6 +1732,12 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
         st.touch();
         return;
     }
+    if (verb == "addshape") { // Additive: the partials from a shape
+        if (!eng.IsAdditive(ch)) return;
+        eng.additive[ch].SetShape(rest.c_str());
+        st.touch();
+        return;
+    }
     if (verb == "instmenu") { // the presets menu (HexWave, FM, wavetable)
         const bool any = !InstrumentKind(ch).empty() || (eng.IsSampler(ch) && !IsClipChannel(ch));
         if (Rml::Element* m = doc_->GetElementById("instmenu")) m->SetClass("open", !m->IsClassSet("open") && any);
@@ -1706,7 +1776,7 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
         if (rest == "random") RandomizeInstrument(ch);
         else if (rest == "reset") ResetInstrument(ch);
         hexChannel_ = wtChannel_ = dexedChannel_ = -1; // rows and sliders from the new values
-        stringChannel_ = acidChannel_ = oldChannel_ = ngenChannel_ = chipChannel_ = granChannel_ = -1;
+        stringChannel_ = acidChannel_ = oldChannel_ = ngenChannel_ = chipChannel_ = granChannel_ = addChannel_ = -1;
         wtTableShown_[0] = wtTableShown_[1] = dexedVoiceShown_ = "\x01";
         return;
     }

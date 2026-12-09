@@ -363,6 +363,10 @@ size_t StateHash()
             o << "chip";
             for (int k = 0; k < ChipParams::kCount; ++k) o << ',' << eng.chip[c].Get(k);
         }
+        if (eng.IsAdditive(c)) {
+            o << "additive";
+            for (int k = 0; k < AdditiveParams::kCount; ++k) o << ',' << eng.additive[c].Get(k);
+        }
         if (eng.IsGranular(c)) {
             o << "granular" << (eng.GranularSample(c) ? eng.GranularSample(c)->path : std::string());
             for (int k = 0; k < GranularParams::kCount; ++k) o << ',' << eng.gran[c].Get(k);
@@ -466,6 +470,7 @@ static void setInstrument(int ch, Instrument kind)
     else if (kind == Instrument::Oldtimer) { eng.old[ch].Reset(); eng.SetOldtimer(ch); }
     else if (kind == Instrument::NoiseGen) { eng.ngen[ch].Reset(); eng.SetNoiseGen(ch); }
     else if (kind == Instrument::Chip) { eng.chip[ch].Reset(); eng.SetChip(ch); }
+    else if (kind == Instrument::Additive) { eng.additive[ch].Reset(); eng.SetAdditive(ch); }
     else if (kind == Instrument::DrumSampler) { eng.dsamp[ch].Reset(); eng.SetDrumSampler(ch); eng.SetDrumPads(ch, nullptr); }
     else if (kind == Instrument::Granular) { eng.gran[ch].Reset(); eng.SetGranular(ch); eng.SetGranularSample(ch, nullptr); }
     else if (kind == Instrument::Vocal) { // the first voice found (none: it says so in the Instrument window)
@@ -965,6 +970,13 @@ void applyInstrument(const Values& v, int c, const std::string& n)
         }
         eng.SetDrumPads(c, std::move(set));
     }
+    if (auto av = v.find("additive" + n); av != v.end()) { // additiveN=parameters (after the program line)
+        eng.additive[c].Reset();
+        std::stringstream ps(av->second);
+        int k = 0;
+        for (std::string pv; std::getline(ps, pv, ',') && k < AdditiveParams::kCount; ++k) eng.additive[c].Set(k, float(std::atof(pv.c_str())));
+        eng.SetAdditive(c);
+    }
     if (auto cv = v.find("chip" + n); cv != v.end()) { // chipN=parameters (after the program line)
         eng.chip[c].Reset();
         std::stringstream ps(cv->second);
@@ -1213,6 +1225,11 @@ void writeInstrument(std::ostream& out, int c, const std::string& n, bool withSo
         out << "\ndsamppads" << n << "=";
         auto ps = eng.DrumPads(c);
         for (int p = 0; p < DrumSamplerParams::kPads; ++p) out << (p ? "|" : "") << (ps && ps->pad[p] ? storePath(ps->pad[p]->path) : std::string());
+        out << "\n";
+    }
+    if (eng.IsAdditive(c)) { // additiveN=all parameters
+        out << "additive" << n << "=";
+        for (int k = 0; k < AdditiveParams::kCount; ++k) out << (k ? "," : "") << eng.additive[c].Get(k);
         out << "\n";
     }
     if (eng.IsChip(c)) { // chipN=all parameters

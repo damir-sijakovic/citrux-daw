@@ -334,6 +334,7 @@ hexwaveview { display: block; height: 90dp; flex-shrink: 0; border-width: 1dp; b
 #hex-params { display: block; }
 slicerview { display: block; height: 170dp; flex-shrink: 0; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }
 #slicer-params { display: block; }
+harmonics { display: block; height: 110dp; drag: drag; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; margin: 3dp 0; }
 samplewave { display: block; flex: 1 1 0; min-height: 80dp; drag: drag; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }
 #rack-add { width: 160dp; }
 #rack-add selectbox { width: 230dp; } /* the open list wider than the box: every name on one line */

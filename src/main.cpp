@@ -32,6 +32,7 @@
 #include "ui/SettingsPanel.h"
 #include "ui/ColorScheme.h"
 #include "ui/SampleView.h"
+#include "ui/HarmonicsView.h"
 #include "ui/SlicerView.h"
 #include "ui/CurveGateView.h"
 #include "ui/LimiterView.h"
@@ -408,6 +409,7 @@ int main(int argc, char** argv)
     Rml::ElementInstancerGeneric<daw::AnalyzerView> analyzerInstancer;
     Rml::ElementInstancerGeneric<daw::ScopeView> scopeInstancer;
     Rml::ElementInstancerGeneric<daw::SampleView> sampleInstancer;
+    Rml::ElementInstancerGeneric<daw::HarmonicsView> harmonicsInstancer;
     Rml::ElementInstancerGeneric<daw::SlicerView> slicerInstancer;
     Rml::ElementInstancerGeneric<daw::StereoView> stereoInstancer;
     Rml::ElementInstancerGeneric<daw::BandsView> bandsInstancer;
@@ -436,6 +438,7 @@ int main(int argc, char** argv)
     Rml::Factory::RegisterElementInstancer("fxanalyzer", &analyzerInstancer);
     Rml::Factory::RegisterElementInstancer("fxscope", &scopeInstancer);
     Rml::Factory::RegisterElementInstancer("samplewave", &sampleInstancer);
+    Rml::Factory::RegisterElementInstancer("harmonics", &harmonicsInstancer);
     Rml::Factory::RegisterElementInstancer("slicerview", &slicerInstancer);
     Rml::Factory::RegisterElementInstancer("fxstereo", &stereoInstancer);
     Rml::Factory::RegisterElementInstancer("fxbands", &bandsInstancer);

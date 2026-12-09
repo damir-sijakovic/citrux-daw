@@ -226,6 +226,16 @@ It is built with plain `make`, with no CMake.
   **Attack**, **Release**, **Root** (the key that plays the sample at its own pitch), **Volume**.
   8 voices, up to 64 grains each. All of it can be automated and modulated (an LFO or Random on
   Position is the classic granular move). Built to grow: new grain features come as new settings.
+* **Additive** (Add instrument… > Additive): a sound built from 16 sine partials (harmonics) per
+  note. The bars are their levels: drag across them to draw (1 = the note, 2 = an octave up, 3 = an
+  octave and a fifth, ...), right-click a bar to turn it off; or start from a shape: **Sine**,
+  **Saw**, **Square**, **Triangle**, **Organ** (octaves and fifths), **Bell**, **Clear**. Then
+  **Stretch** (the partials off the harmonic series: bells, metal), **Brightness** (tilts the levels
+  up / down the series), **Odd / even** (- = odd partials only, hollow; + = even only), **Damping**
+  (the higher partials die away sooner: plucks, mallets), ADSR, **Velocity**, **Volume**. 8 voices;
+  partials above the audible range are left out (no aliasing). Every setting, each partial too,
+  can be automated and modulated; ☰ presets, Randomize, Reset. Remote:
+  `additive <ch> shape=saw partials=100,50,33 stretch=20 ...`.
 * **Vocal** (Add instrument… > Vocal): human-like voice sounds sung at the notes' pitches, chords
   too, by the MBROLA diphone synthesizer (vendor/MBROLA-master, AGPL-3.0). No words: pick a
   **Sound**: Aah, Ooh, Eeh, Oh, Eh, Uh, Mmm / Nnn (hums), La, Loo, Da, Doo, Ba, Ma, Wah, Ya, Ha,

@@ -160,6 +160,7 @@ void startSynth(int ch, const std::string& kind)
     else if (kind == "noise") eng.SetNoiseGen(ch);
     else if (kind == "chip") eng.SetChip(ch);
     else if (kind == "granular") eng.SetGranular(ch);
+    else if (kind == "additive") eng.SetAdditive(ch);
 }
 
 } // namespace
@@ -180,6 +181,7 @@ std::string InstrumentKind(int ch)
     if (eng.IsNoiseGen(ch)) return "noise";
     if (eng.IsChip(ch)) return "chip";
     if (eng.IsGranular(ch)) return "granular";
+    if (eng.IsAdditive(ch)) return "additive";
     return {};
 }
 
@@ -202,6 +204,8 @@ bool SaveInstrumentPreset(int ch, const std::string& path, std::string& error)
         auto smp = eng.GranularSample(ch);
         o << "sample=" << (smp ? smp->path : std::string()) << "\n";
         o << paramLines(GranularParams::Params(), [&](int i) { return eng.gran[ch].Get(i); });
+    } else if (kind == "additive") {
+        o << paramLines(AdditiveParams::Params(), [&](int i) { return eng.additive[ch].Get(i); });
     } else if (kind == "chip") {
         o << paramLines(ChipParams::Params(), [&](int i) { return eng.chip[ch].Get(i); });
     } else if (kind == "noise") {
@@ -233,7 +237,7 @@ bool SaveInstrumentPreset(int ch, const std::string& path, std::string& error)
         for (uint8_t b : d.voice) { std::snprintf(hx, sizeof hx, "%02x", b); o << hx; }
         o << "\n" << paramLines(DexedParams::Params(), [&](int i) { return d.Get(i); });
     } else {
-        error = "only HexWave, FM, wavetable, Mono, String, Acid, Oldtimer, Noise Generator, Chip, Granular and Drum Synth channels have presets";
+        error = "only HexWave, FM, wavetable, Mono, String, Acid, Oldtimer, Noise Generator, Chip, Granular, Additive and Drum Synth channels have presets";
         return false;
     }
     return writeFile(path, o.str(), error);
@@ -253,6 +257,10 @@ bool LoadInstrumentPreset(int ch, const std::string& path, std::string& error)
             std::string err;
             if (auto smp = LoadWav(v["sample"], err)) eng.SetGranularSample(ch, std::move(smp));
         }
+    } else if (kind == "additive") {
+        AdditiveParams& ap = eng.additive[ch];
+        ap.Reset();
+        applyParams(AdditiveParams::Params(), v, [&](int i, float x) { ap.Set(i, x); });
     } else if (kind == "chip") {
         ChipParams& cp = eng.chip[ch];
         cp.Reset();
@@ -326,6 +334,17 @@ void RandomizeInstrument(int ch)
         const auto& ps = GranularParams::Params();
         for (int i = 0; i < GranularParams::kCount; ++i)
             if (i != GranularParams::kVolume && i != GranularParams::kRoot) gp.Set(i, randomValue(ps[size_t(i)]));
+    } else if (kind == "additive") { // other partials and shaping; the volume stays, the envelope playable
+        AdditiveParams& ap = eng.additive[ch];
+        const auto& ps = AdditiveParams::Params();
+        for (int i = 0; i < AdditiveParams::kCount; ++i)
+            if (i != AdditiveParams::kVolume) ap.Set(i, randomValue(ps[size_t(i)]));
+        for (int i = 0; i < AdditiveParams::kPartials; ++i) // sparser, falling towards the top: musical more often
+            ap.Set(AdditiveParams::kH1 + i, rnd() < .35f ? 0.f : rnd(0, 100) / (1.f + float(i) * rnd(0, .5f)));
+        ap.Set(AdditiveParams::kH1, rnd(50, 100));
+        ap.Set(AdditiveParams::kStretch, rnd() < .7f ? 0.f : rnd(-40, 60));
+        ap.Set(AdditiveParams::kAttack, ParamFromNorm(ps[AdditiveParams::kAttack], rnd(0, .6f)));
+        ap.Set(AdditiveParams::kSustain, rnd(20, 100));
     } else if (kind == "chip") { // another chip sound: a playable envelope, sweeps and arps sometimes
         ChipParams& cp = eng.chip[ch];
         const auto& ps = ChipParams::Params();
@@ -438,6 +457,7 @@ void ResetInstrument(int ch)
     else if (kind == "oldtimer") eng.old[ch].Reset();
     else if (kind == "noise") eng.ngen[ch].Reset();
     else if (kind == "chip") eng.chip[ch].Reset();
+    else if (kind == "additive") eng.additive[ch].Reset();
     else if (kind == "granular") eng.gran[ch].Reset(); // (the sample stays)
     else if (kind == "drumsynth") eng.drum[ch].Reset();
     else if (kind == "hexwave") eng.hex[ch].Reset();
