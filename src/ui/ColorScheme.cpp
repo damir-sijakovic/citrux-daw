@@ -103,7 +103,14 @@ const Palette& palette(int s)
          {0x181c1e, 0x2c2c2c}, {0x141618, 0x2c2c2c}, {0x3c464c, 0x505050}, // black keys stay black
          {0xb7dea7, 0x3a6a26}, {0x5cff3c, 0x2a8a14}, {0x8fd0ff, 0x2a6aaa}}, // readouts, waveforms: dark enough
         true};
-    return s == kSchemeHighContrast ? hc : s == kSchemeMonokai ? monokai : s == kSchemeDracula ? dracula : s == kSchemeM2000 ? m2000 : s == kSchemeCactus ? cactus : s == kSchemeNightwatch ? nightwatch : s == kSchemeGrayAlien ? grayAlien : buzz;
+    static const Palette hornet = { // black / charcoal (the poster's panels), signal yellow, warm white
+        {{0, 0x0a0a0a}, {.08f, 0x111111}, {.15f, 0x181818}, {.25f, 0x202020}, {.35f, 0x2b2b2b}, {.45f, 0x3d3d3b}, {.60f, 0x86847a}, {.80f, 0xe2ddc8}, {1, 0xfffbea}},
+        {0xf6d32e, 0xffe14a, 0xf2a71b, 0xe8562a, 0xd9c23a},
+        0x111111, 0xfff6d0, 0x9a7f0c,
+        {{0x121517, 0x0c0c0c},  // screens: black
+         {0x111416, 0x161616},  // the workspace behind the windows
+         {0xb7dea7, 0xf6d32e}, {0x5cff3c, 0xffe14a}, {0x8fd0ff, 0xf6d32e}}}; // readouts, LEDs, waveforms: yellow
+    return s == kSchemeHornet ? hornet : s == kSchemeHighContrast ? hc : s == kSchemeMonokai ? monokai : s == kSchemeDracula ? dracula : s == kSchemeM2000 ? m2000 : s == kSchemeCactus ? cactus : s == kSchemeNightwatch ? nightwatch : s == kSchemeGrayAlien ? grayAlien : buzz;
 }
 
 Rgb mapAccent(Rgb c, const Palette& p, float h, float sat, float l);
@@ -153,7 +160,7 @@ Rgb mapAccent(Rgb c, const Palette& p, float h, float sat, float l)
 
 const std::vector<const char*>& ColorSchemeNames()
 {
-    static const std::vector<const char*> n = {"Default", "High contrast", "Monokai", "Dracula", "M2000", "Cactus", "Nightwatch", "Buzz", "Gray Alien"};
+    static const std::vector<const char*> n = {"Default", "High contrast", "Monokai", "Dracula", "M2000", "Cactus", "Nightwatch", "Buzz", "Gray Alien", "Hornet"};
     return n;
 }
 

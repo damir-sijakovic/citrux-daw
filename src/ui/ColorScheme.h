@@ -12,6 +12,8 @@
 //   Gray Alien: a light scheme (Ableton-like greys): the dark greys become light greys, light text
 //   becomes near black (the ramp folds over), accents orange / yellow / green / teal / blue, their
 //   light variants darkened to stay readable on grey.
+//   Hornet: black and charcoal panels, signal yellow accents (amber, a red-orange for warnings),
+//   warm off-white text, yellow readouts on black screens, deep mustard title bars.
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -20,9 +22,9 @@ namespace Rml { class ElementDocument; }
 
 namespace daw {
 
-enum ColorSchemeId { kSchemeDefault, kSchemeHighContrast, kSchemeMonokai, kSchemeDracula, kSchemeM2000, kSchemeCactus, kSchemeNightwatch, kSchemeBuzz, kSchemeGrayAlien, kSchemeCount };
+enum ColorSchemeId { kSchemeDefault, kSchemeHighContrast, kSchemeMonokai, kSchemeDracula, kSchemeM2000, kSchemeCactus, kSchemeNightwatch, kSchemeBuzz, kSchemeGrayAlien, kSchemeHornet, kSchemeCount };
 
-const std::vector<const char*>& ColorSchemeNames(); // "Default", "High contrast", "Monokai", "Dracula", "M2000", "Cactus", "Nightwatch", "Buzz", "Gray Alien"
+const std::vector<const char*>& ColorSchemeNames(); // "Default", "High contrast", "Monokai", "Dracula", "M2000", "Cactus", "Nightwatch", "Buzz", "Gray Alien", "Hornet"
 int ColorScheme();
 int ColorSchemeRevision();       // changes with the scheme: views redraw
 void SetColorScheme(int scheme); // the drawn views (call ApplyColorScheme for the stylesheet)
