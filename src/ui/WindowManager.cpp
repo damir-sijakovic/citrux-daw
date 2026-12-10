@@ -193,12 +193,22 @@ void WindowManager::ToggleRecord()
     if (!eng.Recording()) drainRecording(true);
 }
 
+// the one Patt / Song button: its text is the mode (set only on a change: no re-layout every frame)
+void WindowManager::showSongMode()
+{
+    auto* b = doc_ ? doc_->GetElementById("btn-mode") : nullptr;
+    if (!b) return;
+    const bool song = State().songMode;
+    if (shownSongMode_ == int(song)) return;
+    shownSongMode_ = int(song);
+    if (auto* t = b->GetFirstChild()) t->SetInnerRML(song ? "Song" : "Patt");
+}
+
 void WindowManager::SetSongMode(bool song)
 {
     AppState& st = State();
     if (st.songMode != song) { st.songMode = song; Audio().Locate(0); }
-    if (auto* b = doc_->GetElementById("btn-pat")) b->SetClass("on", !song);
-    if (auto* b = doc_->GetElementById("btn-song")) b->SetClass("on", song);
+    showSongMode();
 }
 
 // Turn recorded live notes into pattern notes (the current pattern, its channel only).
@@ -693,8 +703,7 @@ void WindowManager::Update(double dt)
     }
     if (auto* b = doc_->GetElementById("btn-rec")) b->SetClass("on", eng.Recording());
     if (auto* b = doc_->GetElementById("btn-metro")) b->SetClass("on", eng.Metronome());
-    if (auto* b = doc_->GetElementById("btn-pat")) b->SetClass("on", !st.songMode);
-    if (auto* b = doc_->GetElementById("btn-song")) b->SetClass("on", st.songMode);
+    showSongMode();
 
     char b[128];
     std::snprintf(b, sizeof b, "%02d", st.master ? 0 : st.channel + 1);
@@ -954,7 +963,7 @@ void WindowManager::ProcessEvent(Rml::Event& e)
         else if (verb == "playstop") { if (Audio().Playing()) Stop(); else Audio().Play(); } // the toolbar's one transport button
         else if (verb == "stop") Stop();
         else if (verb == "rec") ToggleRecord();
-        else if (verb == "mode") SetSongMode(arg == "song");
+        else if (verb == "mode") SetSongMode(arg == "toggle" ? !State().songMode : arg == "song");
         else if (verb == "sfopen") OpenSoundFontDialog();
         else if (verb == "panic") Audio().Panic();
         else if (verb == "ch") StepChannel(arg == "+" ? 1 : -1);

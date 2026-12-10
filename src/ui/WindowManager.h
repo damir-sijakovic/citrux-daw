@@ -85,6 +85,8 @@ private:
     // sequence / selects change detection
     int pubRev_ = -1, pubPattern_ = -1;
     bool pubMode_ = true;
+    int shownSongMode_ = -1; // the mode the Patt / Song button shows (-1: not yet)
+    void showSongMode();
     double pubBpm_ = -1;
     std::string patSig_, chSig_;
     bool wasPlaying_ = false;

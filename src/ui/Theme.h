@@ -1,6 +1,5 @@
 #pragma once
-// Skale-derived palette and drawing helpers for nanovg views.
-// Colors sampled from skale.sks (Colors/*.tga) and the BGrounds panels.
+// Palette and drawing helpers for nanovg views (the base colors every color scheme maps from).
 #include "Song.h"
 #include "ui/ColorScheme.h"
 #include "ui/Nvg.h"
@@ -60,7 +59,7 @@ inline void ledDot(NVGcontext* vg, float cx, float cy, float r, bool on)
     nvgStrokeColor(vg, rgb(11, 15, 12)); nvgStrokeWidth(vg, 1); nvgStroke(vg);
 }
 
-// Text with Skale's 1px dark drop shadow.
+// Text with a 1px dark drop shadow.
 inline void shadowText(NVGcontext* vg, float x, float y, const char* s, NVGcolor c)
 {
     nvgFillColor(vg, rgb(0, 0, 0, 160)); nvgText(vg, x + 1, y + 1, s, nullptr);

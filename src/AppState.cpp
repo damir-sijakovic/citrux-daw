@@ -1326,7 +1326,18 @@ void LoadSession()
     st.language = gets("language", "en");
     Audio().SetDeviceOptions(gets("audio_device", "default"), std::clamp(geti("audio_buffer_ms", 20), 2, 500));
     Audio().SetMetronomeVolume(std::clamp(geti("metronome_volume", 70), 0, 100) / 100.f);
-    SetColorScheme(geti("color_scheme", kSchemeDefault)); // the stylesheet follows when the window is loaded
+    { // the stylesheet follows when the window is loaded; saved by name ("colors"), older settings by number
+        int cs = kSchemeHornet;
+        const std::string name = gets("colors", "");
+        const auto& names = ColorSchemeNames();
+        for (int i = 0; i < int(names.size()); ++i)
+            if (name == names[i]) cs = i;
+        if (name.empty()) { // the old "color_scheme" number (0 the removed Default, 9 Hornet; 1-8 unchanged)
+            const int old = geti("color_scheme", 0);
+            if (old >= 1 && old <= 8) cs = old;
+        }
+        SetColorScheme(cs);
+    }
     NewSong(true);
     st.octave = std::clamp(geti("octave", 4), 0, 8);
     st.velocity = std::clamp(geti("velocity", 100), 1, 127);
@@ -1365,7 +1376,7 @@ void SaveSession()
     out << "metronome_volume=" << int(std::lround(Audio().MetronomeVolume() * 100)) << "\n";
     out << "confirm_exit=" << (st.confirmExit ? 1 : 0) << "\nnew_song_bpm=" << st.newSongBpm << "\n";
     out << "ui_scale=" << int(std::lround(st.uiScale * 100)) << "\n";
-    out << "color_scheme=" << ColorScheme() << "\n";
+    out << "colors=" << ColorSchemeNames()[size_t(ColorScheme())] << "\n";
     out << "keyboard_layout=" << st.keyLayout << "\nkeyboard_reverse=" << (st.keyReverse ? 1 : 0) << "\n";
     out << "backdrop=" << st.backdrop << "\nbackdrop_tint=" << (st.backdropTint ? 1 : 0) << "\nlanguage=" << st.language << "\n";
 }

@@ -3398,6 +3398,7 @@ std::unique_ptr<Effect> MakeSpectralWhisper();
 std::unique_ptr<Effect> MakeSpectralGate();
 std::unique_ptr<Effect> MakeFreqShifter(); // FreqShifter.cpp
 std::unique_ptr<Effect> MakeRingMod(); // RingMod.cpp
+std::unique_ptr<Effect> MakeTransientShaper(); // TransientShaper.cpp
 std::unique_ptr<Effect> MakeShimmer(); // Shimmer.cpp
 std::unique_ptr<Effect> MakeGlitchFx();  // GlitchFx.cpp
 std::unique_ptr<Effect> MakeChordFx();   // ChordFx.cpp
@@ -3434,6 +3435,7 @@ const std::vector<EffectType>& EffectTypes()
         {"reverb", "Reverb", "Room reverb (Freeverb) with pre-delay", &make<Reverb>},
         {"shimmer", "Shimmer", "Lush reverb with a pitch shifter in its feedback: the tail rises an octave (fifth ...) each pass, angelic", &MakeShimmer},
         {"compressor", "Compressor", "Peak compressor, soft knee, parallel mix", &make<Compressor>},
+        {"transient", "Transient Shaper", "Attack and sustain of every hit louder or quieter, at any level: punchy or soft drums, tight or roomy", &MakeTransientShaper},
         {"distortion", "Distortion", "Soft/hard clip, fuzz, wavefold with tone", &make<Distortion>},
         {"chorus", "Chorus", "1-3 modulated voices: thicker, wider sound", &make<Chorus>},
         {"flanger", "Flanger", "Swept comb filter (jet), feedback, tempo sync", &make<Flanger>},

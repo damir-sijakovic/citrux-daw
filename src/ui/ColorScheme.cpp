@@ -14,7 +14,7 @@ namespace daw {
 
 namespace {
 
-int scheme_ = kSchemeDefault, revision_ = 0;
+int scheme_ = kSchemeHornet, revision_ = 0;
 std::unordered_map<uint32_t, uint32_t> cache_; // rgb -> mapped rgb (UI thread)
 
 struct Rgb { float r, g, b; };
@@ -26,6 +26,7 @@ struct Palette {
     uint32_t muted = 0;          // muted colors (title bars) as this color; 0: the nearest accent
     std::vector<std::pair<uint32_t, uint32_t>> exact = {}; // these colors as these (what lightness alone gets wrong)
     bool lightBg = false;        // a light scheme: light accents (readouts, waveforms) darkened to stay readable
+    bool mono = false;           // greys only: accents by their strength (bright: black; dark tints: light grey)
 };
 
 Rgb fromHex(uint32_t h) { return {float((h >> 16) & 255) / 255.f, float((h >> 8) & 255) / 255.f, float(h & 255) / 255.f}; }
@@ -110,7 +111,20 @@ const Palette& palette(int s)
         {{0x121517, 0x0c0c0c},  // screens: black
          {0x111416, 0x161616},  // the workspace behind the windows
          {0xb7dea7, 0xf6d32e}, {0x5cff3c, 0xffe14a}, {0x8fd0ff, 0xf6d32e}}}; // readouts, LEDs, waveforms: yellow
-    return s == kSchemeHornet ? hornet : s == kSchemeHighContrast ? hc : s == kSchemeMonokai ? monokai : s == kSchemeDracula ? dracula : s == kSchemeM2000 ? m2000 : s == kSchemeCactus ? cactus : s == kSchemeNightwatch ? nightwatch : s == kSchemeGrayAlien ? grayAlien : buzz;
+    static const Palette hcLight = { // white fields, black ink; the darks fold to white, the lights to black
+        {{0, 0xffffff}, {.10f, 0xf4f4f4}, {.20f, 0xe8e8e8}, {.30f, 0xdcdcdc}, {.42f, 0xc8c8c8}, {.52f, 0xb0b0b0},
+         {.53f, 0x303030}, {.65f, 0x101010}, {1, 0x000000}},
+        {0x000000},
+        0xffffff, 0x000000, 0,
+        {{0x121517, 0xffffff},  // screens: white
+         {0x111416, 0xbcbcbc},  // the workspace behind the windows: grey, the windows stand out
+         {0x000000, 0x000000}, {0x1a2024, 0x000000}, // borders: black
+         {0xe2e6e4, 0xffffff}, {0xd6dcde, 0xf0f0f0}, {0xfafcfa, 0xffffff}, // white keys stay white
+         {0x181c1e, 0x000000}, {0x141618, 0x000000}, {0x3c464c, 0x303030}, // black keys stay black
+         {0x8fb784, 0x000000}, {0x9fc794, 0x000000}, {0x6f9a63, 0x000000}, // lit buttons, sliders: solid black
+         {0x82959a, 0xa0a0a0}, {0x7c8e93, 0x8a8a8a}}, // button hover, scrollbar thumb: even greys
+        true, true};
+    return s == kSchemeHighContrastLight ? hcLight : s == kSchemeHornet ? hornet : s == kSchemeHighContrast ? hc : s == kSchemeMonokai ? monokai : s == kSchemeDracula ? dracula : s == kSchemeM2000 ? m2000 : s == kSchemeCactus ? cactus : s == kSchemeNightwatch ? nightwatch : s == kSchemeGrayAlien ? grayAlien : buzz;
 }
 
 Rgb mapAccent(Rgb c, const Palette& p, float h, float sat, float l);
@@ -127,6 +141,12 @@ Rgb mapRgb(Rgb c, int s)
             if (from == key) return fromHex(to);
     }
     if (sat < .22f || l < .03f || l > .97f) return ramp(p.greys, l);
+    if (p.mono) { // an accent as a grey: muted ones (title bars) light, dark tints (selections) mid, bright ones black
+        if (sat < .45f) return fromHex(0xd4d4d4);
+        if (l < .22f) return fromHex(0xc4c4c4);
+        if (l < .38f) return fromHex(0x808080);
+        return fromHex(0x000000);
+    }
     Rgb a = mapAccent(c, p, h, sat, l);
     if (p.lightBg) { // on light greys: a light accent darkened (text, lines, readouts)
         float ah, as, al;
@@ -160,7 +180,7 @@ Rgb mapAccent(Rgb c, const Palette& p, float h, float sat, float l)
 
 const std::vector<const char*>& ColorSchemeNames()
 {
-    static const std::vector<const char*> n = {"Default", "High contrast", "Monokai", "Dracula", "M2000", "Cactus", "Nightwatch", "Buzz", "Gray Alien", "Hornet"};
+    static const std::vector<const char*> n = {"Hornet", "High contrast", "Monokai", "Dracula", "M2000", "Cactus", "Nightwatch", "Buzz", "Gray Alien", "High contrast light"};
     return n;
 }
 
@@ -178,7 +198,6 @@ void SetColorScheme(int scheme)
 
 void MapColor(int& r, int& g, int& b)
 {
-    if (scheme_ == kSchemeDefault) return;
     const uint32_t key = (uint32_t(r & 255) << 16) | (uint32_t(g & 255) << 8) | uint32_t(b & 255);
     auto it = cache_.find(key);
     if (it == cache_.end()) {
@@ -194,7 +213,7 @@ void MapColor(int& r, int& g, int& b)
 bool ApplyColorScheme(Rml::ElementDocument* doc, const std::string& root)
 {
     if (!doc) return false;
-    std::ifstream in(root + "/assets/ui/skale.rcss");
+    std::ifstream in(root + "/assets/ui/citrux.rcss");
     if (!in) return false;
     std::stringstream ss;
     ss << in.rdbuf();

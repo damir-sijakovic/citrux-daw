@@ -1,6 +1,6 @@
 # DS-DAW 2
 
-SoundFont channel rack + mixer, using the same GUI as `../project` (GLFW + RmlUi + nanovg, Skale look).
+SoundFont channel rack + mixer, using the same GUI as `../project` (GLFW + RmlUi + nanovg).
 It is built with plain `make`, with no CMake.
 
 ## Build / run
@@ -465,6 +465,14 @@ It is built with plain `make`, with no CMake.
     sparkle, fifths cathedral, infinite ascent, dark descent, plain hall.
   - **Compressor**: threshold, ratio, attack, release, knee, makeup, mix (parallel compression),
     **Sidechain** (Off or one of the song's Sidechain effects by ID); shows the gain reduction.
+  - **Transient Shaper**: the punch and the tail of every hit made louder or quieter, with no
+    threshold (it follows the shape of the sound, not its level: quiet hits are shaped like loud
+    ones). **Attack** +-100% (up to about +-10 dB on the first milliseconds: snappy or soft),
+    **Sustain** +-100% (up to about +-15 dB on the ring and room: roomy or dry), **Speed** (how
+    long counts as the attack: tight = a click, loose = the whole body), **Output**, **Clip** (a
+    soft limit near 0 dBFS so an attack boost cannot overload; it only acts while the shaper adds
+    level), **Mix**. At 0 / 0 the sound passes unchanged. Presets: punchy kick, snappy snare, tight
+    drums, roomy drums, soft pluck, de-click, parallel smack, dry hits. No delay.
   - **Squash**: three-band upward + downward compressor (the "OTT" style of processing). Phase-
     coherent Linkwitz-Riley crossovers (Low / mid, Mid / high) split the signal; in each band the
     level above -24 dB is pushed down (Downward %) and the level below -42 dB lifted up (Upward %,
@@ -743,7 +751,7 @@ It is built with plain `make`, with no CMake.
     shuffle); **Scale** quantization (14 scales, root, nearest / up / down). **Apply** works on the
     selected notes, or on all notes of the pattern; **Undo** puts back the notes from before the
     last Apply. The toolbar's Quant button (Ctrl+Q) still snaps to the piano roll's snap at once.
-  - **Pat** loops the current pattern. **Song** plays the playlist.
+  - **Patt / Song** (one button, click to switch): Patt loops the current pattern, Song plays the playlist.
   - **Automation** (toolbar curve button, or right-click a parameter's name in the Effects /
     Instrument window, or a Mixer fader / pan knob): a lane moves one parameter over the song in
     Song mode: a channel's volume, pan or sends, the master / a bus volume, any effect parameter,
@@ -774,7 +782,7 @@ It is built with plain `make`, with no CMake.
   file (text) holds everything: patterns, arrangement, instruments, samples, effects and mixer. They go
   to `resources/songs` by default; paths inside the project are stored relative to it.
 * **Export as WAV.** *Export as WAV…* in the logo menu renders everything in the playlist, from the
-  start to the end of the last clip (whatever PAT / SONG and the loop are set to), plus up to 4 s for
+  start to the end of the last clip (whatever PATT / SONG and the loop are set to), plus up to 4 s for
   reverbs and echoes to ring out (silence at the very end is left out), into a 24-bit stereo WAV at
   the audio device's rate, faster than real time (the window waits a moment). The metronome is not
   in it; the transport carries on as it was. Default: `resources/exports/<song name>.wav`.
@@ -824,7 +832,7 @@ DS-DAW 2 menu (top left) › **Settings...**: the audio **Output** (the ALSA pla
 **Rescan** after plugging one in) and **Buffer** (5-80 ms: less delay when you play, or no dropouts
 on a busy computer), applied with **Apply** (the audio restarts; **Now** shows what runs); the
 **MIDI** input routing (as the toolbar's switch); the interface **Scale** (75-200 %, at once);
-the **Colors** of the whole interface (Default, High contrast, Monokai, Dracula, M2000, Cactus, Nightwatch, Buzz, Gray Alien (light: Ableton-like greys); at once: one
+the **Colors** of the whole interface (Hornet (the default), High contrast, Monokai, Dracula, M2000, Cactus, Nightwatch, Buzz, Gray Alien (light: Ableton-like greys), High contrast light (black and white only); at once: one
 color mapping applied to the stylesheet and to every drawn view);
 **Ask before exit** (an unsaved song always asks); the **Tempo** of new songs; the **Metronome**
 volume. They are kept in `~/.config/ds-daw2/session.ini`. **Exit** in the same menu closes the
@@ -889,7 +897,7 @@ program (it asks to save an unsaved song first).
     src/audio/MidiIn.*      ALSA sequencer MIDI input
     src/ui/                 WindowManager, BrowserPanel, RackPanel, PlaylistView, PianoRollView,
                             KeyboardView, MixerView, EffectsPanel, NvgView
-    assets/ui/              main.rml, skale.rcss
+    assets/ui/              main.rml, citrux.rcss
     vendor/                 RmlUi (Core+Debugger+GLFW/GL3 backends), nanovgx2, TinySoundFont, stb, stb_hexwave,
                             dexed-master (only source/msfa and source/engine are built)
 
