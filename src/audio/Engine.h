@@ -262,7 +262,6 @@ public:
     // Insert effects per channel, run before the fader; chain kMasterFx runs on the master bus
     // before the master fader (UI thread). The UI thread is the only one that changes a chain,
     // so it may read chains without locking.
-    static constexpr int kMaxFx = 12;
     int FxCount(int ch) const { return ch >= 0 && ch < kFxChains ? int(fx_[ch].size()) : 0; }
     Effect* Fx(int ch, int i) const { return i >= 0 && i < FxCount(ch) ? fx_[ch][i].get() : nullptr; }
     // Note effects always come first in a chain (they feed the instrument); AddFx keeps them

@@ -74,7 +74,7 @@ void EffectsPanel::Update()
             Effect* fx = selected();
             if (!fx || fx->TypeId() != type) {
                 fx = eng.AddFx(ch, type, s < 0 ? -1 : s + 1);
-                if (!fx) st.notify(eng.FxCount(ch) >= Engine::kMaxFx ? "EFFECT CHAIN FULL" : "THIS EFFECT CAN NOT GO HERE");
+                if (!fx) st.notify("THIS EFFECT CAN NOT GO HERE");
                 for (int i = 0; fx && i < eng.FxCount(ch); ++i)
                     if (eng.Fx(ch, i) == fx) s = i;
             }
@@ -156,7 +156,6 @@ void EffectsPanel::renderChain()
                "\" fxbyp=\"" + si + "\" title=\"On / bypass\"/><span class=\"nm\">" + esc(fx->DisplayName()) + "</span></div>";
     }
     if (n == 0) rml = "<div class=\"row empty\"><span class=\"tw\"/><span class=\"nm\">add from the left</span></div>";
-    else if (n >= Engine::kMaxFx) rml += "<div class=\"row empty\"><span class=\"tw\"/><span class=\"nm\">chain full</span></div>";
     list->SetInnerRML(rml);
 }
 
@@ -393,7 +392,7 @@ void EffectsPanel::ProcessEvent(Rml::Event& e)
                 for (int i = 0; i < eng.FxCount(ch); ++i)
                     if (eng.Fx(ch, i) == added) sel() = i;
             }
-            else State().notify(eng.FxCount(ch) >= Engine::kMaxFx ? "EFFECT CHAIN FULL" : "NOTE EFFECTS GO ON CHANNELS, NOT THE MASTER");
+            else State().notify("NOTE EFFECTS GO ON CHANNELS, NOT THE MASTER");
         } else if (Rml::Element* b = attrUp("fxbyp")) {
             if (Effect* fx = eng.Fx(ch, b->GetAttribute<int>("fxbyp", -1))) fx->bypass = !fx->bypass;
         } else if (Rml::Element* s = attrUp("fxsel")) {

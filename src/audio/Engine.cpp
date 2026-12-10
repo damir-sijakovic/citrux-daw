@@ -1121,7 +1121,7 @@ void Engine::SetHexSynth(int ch)
 
 Effect* Engine::AddFx(int ch, const std::string& type, int at)
 {
-    if (!validFx(ch) || int(fx_[ch].size()) >= kMaxFx) return nullptr;
+    if (!validFx(ch)) return nullptr; // (a chain has no length limit)
     std::unique_ptr<Effect> fx = MakeEffect(type);
     if (!fx) return nullptr;
     fx->Prepare(sampleRate_); // allocates its buffers here, on the UI thread
