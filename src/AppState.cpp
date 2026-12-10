@@ -1053,6 +1053,31 @@ void applyInstrument(const Values& v, int c, const std::string& n)
 }
 
 // One effect chain: key=type:bypass:p0,p1,...;type:bypass:...
+// an effect's file in the song: relative to the program folder when inside it; ; : % and line
+// breaks escaped (they separate the effects and their parts)
+std::string encodeFxFile(std::string path)
+{
+    const std::string root = State().root + "/";
+    if (path.rfind(root, 0) == 0) path = path.substr(root.size());
+    std::string o;
+    for (char ch : path) {
+        if (ch == '%' || ch == ';' || ch == ':' || ch == '\n' || ch == '\r') { char b[4]; std::snprintf(b, sizeof b, "%%%02X", unsigned(static_cast<unsigned char>(ch))); o += b; }
+        else o += ch;
+    }
+    return o;
+}
+
+std::string decodeFxFile(const std::string& s)
+{
+    std::string o;
+    for (size_t i = 0; i < s.size(); ++i) {
+        if (s[i] == '%' && i + 2 < s.size()) { o += char(std::strtol(s.substr(i + 1, 2).c_str(), nullptr, 16)); i += 2; }
+        else o += s[i];
+    }
+    if (!o.empty() && o[0] != '/') o = State().root + "/" + o; // inside the program folder
+    return o;
+}
+
 void applyChain(const Values& v, int chain, const std::string& key)
 {
     Engine& eng = Audio();
@@ -1064,7 +1089,9 @@ void applyChain(const Values& v, int chain, const std::string& key)
         std::string type, byp, vals;
         std::getline(f, type, ':');
         std::getline(f, byp, ':');
-        std::getline(f, vals);
+        std::getline(f, vals, ':');
+        std::string file; // a file the effect uses (Convolution's sample), after the values
+        std::getline(f, file);
         Effect* fx = eng.AddFx(chain, type);
         if (!fx) { std::fprintf(stderr, "unknown effect '%s'\n", type.c_str()); continue; }
         fx->bypass = byp == "1";
@@ -1072,6 +1099,7 @@ void applyChain(const Values& v, int chain, const std::string& key)
         int i = 0;
         for (std::string pv; std::getline(ps, pv, ',');) fx->Set(i++, float(std::atof(pv.c_str())));
         fx->Upgrade(i); // a song from before the effect's newer parameters keeps its sound
+        if (fx->UsesFile() && !file.empty()) fx->SetFilePath(decodeFxFile(file));
     }
 }
 
@@ -1271,6 +1299,7 @@ void writeChain(std::ostream& out, int chain, const std::string& key)
         const Effect* fx = eng.Fx(chain, i);
         out << (i ? ";" : "") << fx->TypeId() << ":" << (fx->bypass ? 1 : 0) << ":";
         for (size_t k = 0; k < fx->Params().size(); ++k) out << (k ? "," : "") << fx->Get(int(k));
+        if (fx->UsesFile() && !fx->FilePath().empty()) out << ":" << encodeFxFile(fx->FilePath());
     }
     out << "\n";
 }

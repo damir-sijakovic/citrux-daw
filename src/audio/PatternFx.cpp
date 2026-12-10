@@ -1,5 +1,7 @@
 #include "audio/PatternFx.h"
 #include <algorithm>
+#include <chrono>
+#include <random>
 #include <cctype>
 #include <cmath>
 #include <string>
@@ -247,19 +249,74 @@ void PatternFx::Clear()
 
 void PatternFx::Randomize()
 {
-    auto rnd = [&] { seed_ = seed_ * 1664525u + 1013904223u; return float(seed_ >> 8) / 16777216.f; };
-    static const int kNotes[] = {0, 0, 0, 3, 5, 7, 7, 10, 12}; // a minor pentatonic leaning on the root
-    for (int i = 0; i < kSteps; ++i) {
+    // a fresh seed every click (the device's randomness and the clock): never the same series twice
+    std::random_device rd;
+    uint64_t st = (uint64_t(rd()) << 32) ^ rd() ^ uint64_t(std::chrono::steady_clock::now().time_since_epoch().count());
+    auto next = [&] { // splitmix64
+        uint64_t z = (st += 0x9e3779b97f4a7c15ull);
+        z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ull;
+        z = (z ^ (z >> 27)) * 0x94d049bb133111ebull;
+        return z ^ (z >> 31);
+    };
+    auto rnd = [&] { return float(next() >> 40) / 16777216.f; }; // 0..1
+    auto pick = [&](int n) { return std::min(n - 1, int(rnd() * float(n))); };
+    auto range = [&](float a, float b) { return a + (b - a) * rnd(); };
+
+    // a style for this pattern: the scale, how busy, how wide, how much accent / slide, how it is built
+    struct Scale { int n; int deg[8]; };
+    static const Scale kScales[] = {
+        {5, {0, 3, 5, 7, 10}},          // minor pentatonic
+        {5, {0, 2, 4, 7, 9}},           // major pentatonic
+        {7, {0, 2, 3, 5, 7, 8, 10}},    // minor
+        {7, {0, 2, 3, 5, 7, 9, 10}},    // dorian
+        {7, {0, 1, 3, 5, 7, 8, 10}},    // phrygian
+        {6, {0, 3, 5, 6, 7, 10}},       // blues
+        {7, {0, 2, 3, 5, 7, 8, 11}},    // harmonic minor
+        {7, {0, 2, 4, 5, 7, 9, 11}},    // major
+        {3, {0, 7, 10}},                // root, fifth, seventh (bassline)
+        {7, {0, 1, 3, 5, 6, 7, 10}},    // dark, acid
+        {2, {0, 7}},                    // root and fifth only
+    };
+    const Scale& sc = kScales[pick(int(sizeof kScales / sizeof kScales[0]))];
+    const float density = range(.4f, .95f);   // the share of steps that start a note
+    const float tieShare = range(.05f, .5f);  // of the others: ties (longer notes) rather than rests
+    const float accentP = range(.05f, .45f);
+    const float slideP = rnd() < .3f ? 0.f : range(.05f, .4f);
+    const float rootP = range(.15f, .5f);     // how often a note goes back to the root
+    const float leapP = range(.05f, .5f);     // melodic: small steps through the scale, sometimes a leap
+    const int octaves = pick(3);              // 0: one octave, 1: some up / down, 2: wild
+    const float beatBias = range(0.f, .35f);  // notes and accents more likely on the beat
+    const int structure = pick(4);            // 0 free, 1 a 4-step motif, 2 an 8-step one, 3 call and answer
+    const float mutate = range(.1f, .4f);     // a repeated motif: how many of its steps change
+
+    const int n = Length();
+    int deg = 0; // the melody's position in the scale (degrees, may pass the octave)
+    auto makeStep = [&](int i) {
         Step s;
-        const float t = rnd();
-        s.time = i == 0 ? kNote : t < .7f ? kNote : t < .85f ? kRest : kTie;
-        s.note = kNotes[int(rnd() * 9) % 9];
+        const bool onBeat = i % 4 == 0;
+        const float dens = std::clamp(density + (onBeat ? beatBias : -beatBias * .5f), 0.f, 1.f);
+        if (i == 0 || rnd() < dens) s.time = kNote;
+        else s.time = rnd() < tieShare ? kTie : kRest;
+        if (rnd() < rootP || i == 0) deg = rnd() < .2f ? sc.n : 0; // the root (sometimes the octave)
+        else if (rnd() < leapP) deg = pick(sc.n + 1);
+        else deg = std::clamp(deg + (rnd() < .5f ? -1 : 1) * (1 + pick(2)), 0, sc.n);
+        s.note = deg >= sc.n ? 12 : sc.deg[deg];
         const float o = rnd();
-        s.octave = o < .15f ? 0 : o < .8f ? 1 : 2;
-        s.accent = rnd() < .3f;
-        s.slide = rnd() < .2f;
-        SetStep(i, s);
+        s.octave = octaves == 0 ? 1 : octaves == 1 ? (o < .12f ? 0 : o < .85f ? 1 : 2) : (o < .3f ? 0 : o < .65f ? 1 : 2);
+        s.accent = rnd() < accentP + (onBeat ? beatBias * .5f : 0);
+        s.slide = rnd() < slideP;
+        return s;
+    };
+
+    Step steps[kSteps];
+    const int motif = structure == 1 ? 4 : structure == 2 ? 8 : n / 2;
+    for (int i = 0; i < n; ++i) {
+        if (structure == 0 || i < motif) steps[i] = makeStep(i);
+        else if (structure == 3 && i % motif >= motif / 2) steps[i] = makeStep(i); // the answer: new each time
+        else steps[i] = rnd() < mutate ? makeStep(i) : steps[i % motif];          // the motif again, a little changed
     }
+    steps[0].time = kNote;
+    for (int i = 0; i < kSteps; ++i) SetStep(i, i < n ? steps[i] : Step{});
 }
 
 void PatternFx::Shift(int dir)

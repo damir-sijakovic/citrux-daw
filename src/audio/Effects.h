@@ -124,6 +124,11 @@ public:
     // every note the channel's instrument starts / stops (after the note effects), told to its
     // audio effects so they can follow the played pitch (Ring Modulator); audio thread
     virtual void HearNote(int key, bool on) { (void)key; (void)on; }
+    // an effect that uses a file besides its numbers (Convolution: the impulse response sample);
+    // saved with the song and in effect presets. SetFilePath: UI thread (the effect loads it itself)
+    virtual bool UsesFile() const { return false; }
+    virtual std::string FilePath() const { return {}; }
+    virtual void SetFilePath(const std::string& path) { (void)path; }
 
     std::atomic<bool> bypass{false};
 

@@ -26,6 +26,8 @@ private:
     void scanPresets();
     void drop(Rml::Element* target);
     void endDrag();
+    void pick(const std::string& path); // select a sample (its length / format read for the info)
+    void togglePreview();
 
     Rml::ElementDocument* doc_ = nullptr;
     Rml::Element* tree_ = nullptr;
@@ -43,7 +45,11 @@ private:
     int lastPresetRev_ = 0;
     int selectedRow_ = -1;
     std::string lastSamplePress_; // double-click detection on sample rows
-    std::string pendingAssign_;   // a sample row pressed: loaded on release unless it was dragged
+    std::string pendingPick_;     // a sample row pressed: selected on release unless it was dragged
+    std::string picked_;          // the selected sample (shown below, the play button plays it; loading: drag it)
+    int pickedFrames_ = 0, pickedRate_ = 0, pickedChannels_ = 0;
+    bool shownPreview_ = false;
+    int shownPlayTab_ = -1; // the play button shown (Samples tab) or not
     double lastPressTime_ = 0;
 
     int lastSfRev_ = -1, lastChannel_ = -1;

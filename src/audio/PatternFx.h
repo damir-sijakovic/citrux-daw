@@ -66,7 +66,6 @@ private:
     int sounding_ = -1;      // the key sounding
     double offIn_ = -1;      // samples until its note-off (-1: held into the next step)
     bool slideNext_ = false; // the sounding note glides into the next step
-    uint32_t seed_ = 0x9e3779b9u;
 };
 
 std::unique_ptr<Effect> MakePatternFx();

@@ -101,7 +101,7 @@
 		<div class="bsearch screen"><input type="text" id="search"/></div>
 		<div id="tree" class="screen"></div>
 		<div class="bprev metal">
-			<div class="hdr"><div class="led on"/><span class="grow" id="i-hdr">CHANNEL INSTRUMENT</span></div>
+			<div class="hdr"><div class="led on"/><span class="grow" id="i-hdr">CHANNEL INSTRUMENT</span><div class="btn bplay" id="smp-play" title="Play the selected sample (click again: stop). Drag a sample onto a channel or the Instrument window to load it"><icon kind="play"/></div></div>
 			<div class="irow"><span class="label">File</span><div class="val screen" id="i-file">-</div></div>
 			<div class="irow"><span class="label" id="i-l2">Size</span><div class="val screen" id="i-size">-</div>
 				<span class="label" id="i-l3">Pres</span><div class="val screen" id="i-presets">-</div></div>

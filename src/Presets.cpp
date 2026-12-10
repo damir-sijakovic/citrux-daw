@@ -470,6 +470,7 @@ bool SaveEffectPreset(const Effect& fx, const std::string& path, std::string& er
 {
     std::ostringstream o;
     o << "kind=effect\ntype=" << fx.TypeId() << "\n" << paramLines(fx.Params(), [&](int i) { return fx.Get(i); });
+    if (fx.UsesFile() && !fx.FilePath().empty()) o << "file=" << fx.FilePath() << "\n";
     return writeFile(path, o.str(), error);
 }
 
@@ -495,6 +496,7 @@ bool ApplyEffectPreset(Effect& fx, const std::string& path, std::string& error)
         if (k != ParamInfo::Kind::Hidden && k != ParamInfo::Kind::SidechainRef && k != ParamInfo::Kind::ChannelRef) fx.Set(int(i), fx.Params()[i].def);
     }
     applyParams(fx.Params(), v, [&](int i, float x) { fx.Set(i, x); });
+    if (fx.UsesFile() && !v["file"].empty()) fx.SetFilePath(v["file"]);
     State().touch();
     return true;
 }

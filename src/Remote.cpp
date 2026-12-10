@@ -501,7 +501,7 @@ std::string fxListJson(int c)
         const auto& ps = fx->Params();
         bool firstP = true;
         for (size_t k = 0; k < ps.size(); ++k) {
-            if (ps[k].inView && ps[k].kind != ParamInfo::Kind::Choice && fx->ViewTag() && std::string(fx->TypeId()) == "curvegate") continue; // the curve's points
+            if (ps[k].inView && ps[k].kind != ParamInfo::Kind::Choice && fx->ViewTag() && (std::string(fx->TypeId()) == "curvegate" || std::string(fx->TypeId()) == "waveshaper")) continue; // the curve's points
             o += std::string(firstP ? "" : ",") + q(ps[k].name) + ":" + q(FormatParam(ps[k], fx->Get(int(k))));
             firstP = false;
         }
@@ -546,6 +546,13 @@ void setFxParams(Effect* fx, const std::map<std::string, std::string>& opts)
     for (const auto& [key, val] : opts) {
         if (key == "bypass") { fx->bypass = toBool(val); continue; }
         if (key == "preset" || key == "target") continue; // target: a modulator's, set by the caller
+        if (key == "file" && fx->UsesFile()) { // a sample for the effect (Convolution)
+            std::string path = val;
+            if (!path.empty() && path[0] != '/') path = State().root + "/" + path;
+            if (!std::filesystem::is_regular_file(path)) fail("no such file: " + val);
+            fx->SetFilePath(path);
+            continue;
+        }
         int idx = -1;
         for (size_t k = 0; k < ps.size(); ++k)
             if (squash(ps[k].name) == key) idx = int(k);
@@ -1793,7 +1800,7 @@ std::string RemoteServer::handle(const std::string& line)
                 auto probe = MakeEffect(type);
                 if (!probe) fail("unknown effect '" + type + "' (see effects)");
                 if (probe->IsNoteFx() && c == kMasterFx) fail(std::string(probe->Name()) + " is a note effect: it goes on a channel, not the master");
-                fail("effect chain is full");
+                fail("could not add " + type);
             }
             int at = 0;
             while (at < eng.FxCount(c) && eng.Fx(c, at) != fx) ++at; // its place (modulators and note effects go first)

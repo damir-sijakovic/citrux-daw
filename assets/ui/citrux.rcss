@@ -1,4 +1,4 @@
-/* DS-DAW — Skale tracker look (colors sampled from skale.sks). */
+/* DS-DAW — the base stylesheet (its colors are mapped by the color scheme, Settings > Colors). */
 
 * { box-sizing: border-box; }
 div, p { display: block; }
@@ -151,6 +151,8 @@ scrollbarhorizontal sliderbar { min-width: 16dp; decorator: linear-gradient(180d
 .bprev { padding: 4dp; display: flex; flex-direction: column; gap: 3dp; }
 .bprev .hdr { display: flex; align-items: center; gap: 6dp; height: 14dp; }
 .bprev .hdr .grow { flex: 1; color: #d9d9d9; font-size: 9dp; }
+.bprev .hdr .bplay { width: 30dp; height: 14dp; padding: 0; display: flex; align-items: center; justify-content: center; }
+.bprev .hdr .bplay icon { width: 12dp; height: 12dp; }
 scope { display: block; height: 64dp; }
 .irow { display: flex; align-items: center; height: 16dp; gap: 6dp; }
 .irow .label { width: 30dp; }
@@ -374,6 +376,9 @@ mixer { display: block; flex: 1 1 0; drag: drag; }
 .fxnone { padding-top: 30dp; text-align: center; font-family: "JetBrains Mono"; font-weight: normal; font-size: 12dp; color: #4d5a5e; }
 fxanalyzer, fxscope, fxstereo { display: block; height: 210dp; margin-bottom: 6dp; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }
 automationview { display: block; flex: 1 1 0; drag: drag; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }
+fxmultiband { display: block; height: 200dp; margin-bottom: 6dp; drag: drag; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }
+fxconvolution { display: block; height: 110dp; margin-bottom: 6dp; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }
+fxwaveshaper { display: block; height: 240dp; margin-bottom: 6dp; drag: drag; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }
 fxcurvegate { display: block; height: 180dp; margin-bottom: 6dp; drag: drag; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }
 fxvelocity { display: block; height: 200dp; margin-bottom: 6dp; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }
 drumpads { display: block; height: 380dp; margin-bottom: 6dp; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }

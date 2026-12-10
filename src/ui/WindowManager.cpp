@@ -568,6 +568,16 @@ void WindowManager::Update(double dt)
                 else if (!AssignWavetable(st.channel, dialogKind_ == "wtload1" ? 1 : 0, dialogResult_, err)) st.notify(err);
                 else { st.notify("LOADED " + std::filesystem::path(dialogResult_).stem().string()); st.touch(); }
             }
+            else if (dialogKind_ == "fxfile") {
+                Effect* fx = Audio().Fx(fxFileChain_, fxFileIndex_);
+                if (!fx || !fx->UsesFile()) st.notify("the effect is gone");
+                else {
+                    fx->SetFilePath(dialogResult_);
+                    if (std::string(fx->TypeId()) == "convolution") fx->Set(0, 0); // Source: Sample file
+                    st.notify("LOADED " + std::filesystem::path(dialogResult_).stem().string());
+                    st.touch();
+                }
+            }
             else if (dialogKind_ == "sample") {
                 UseChannel(st.channel);
                 if (AssignSample(st.channel, dialogResult_)) st.openInstrument = true;
@@ -681,6 +691,14 @@ void WindowManager::Update(double dt)
         if (cur.rfind("builtin:", 0) != 0 && std::filesystem::is_regular_file(cur)) start = cur;
         fileDialog(osc ? "wtload1" : "wtload0", std::string("--title='Wavetable for oscillator ") + (osc ? "B" : "A") +
                                                     "' --file-filter='Wavetable (*.wav) | *.wav *.WAV' --file-filter='All files | *' --filename=" + shq(start));
+    }
+    if (st.chooseFxFileChain >= 0) { // an effect's sample (Convolution's impulse response)
+        fxFileChain_ = st.chooseFxFileChain;
+        fxFileIndex_ = st.chooseFxFileIndex;
+        st.chooseFxFileChain = -1;
+        std::string start = State().root + "/resources/samples/";
+        if (Effect* fx = eng.Fx(fxFileChain_, fxFileIndex_); fx && !fx->FilePath().empty()) start = fx->FilePath();
+        fileDialog("fxfile", "--title='Sample for the effect (impulse response)' --file-filter='Audio (*.wav, *.flac) | *.wav *.WAV *.flac *.FLAC' --file-filter='All files | *' --filename=" + shq(start));
     }
     if (st.chooseSample) {
         st.chooseSample = false;

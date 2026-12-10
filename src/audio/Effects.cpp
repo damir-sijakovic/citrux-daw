@@ -3399,6 +3399,9 @@ std::unique_ptr<Effect> MakeSpectralGate();
 std::unique_ptr<Effect> MakeFreqShifter(); // FreqShifter.cpp
 std::unique_ptr<Effect> MakeRingMod(); // RingMod.cpp
 std::unique_ptr<Effect> MakeTransientShaper(); // TransientShaper.cpp
+std::unique_ptr<Effect> MakeWaveShaper(); // WaveShaper.cpp
+std::unique_ptr<Effect> MakeConvolution(); // Convolution.cpp
+std::unique_ptr<Effect> MakeMultibandComp(); // MultibandComp.cpp
 std::unique_ptr<Effect> MakeShimmer(); // Shimmer.cpp
 std::unique_ptr<Effect> MakeGlitchFx();  // GlitchFx.cpp
 std::unique_ptr<Effect> MakeChordFx();   // ChordFx.cpp
@@ -3433,10 +3436,12 @@ const std::vector<EffectType>& EffectTypes()
         {"noise", "Noise", "The Noise Generator's 13 noises added to the audio: Follow (with the input's loudness) or Always (a steady bed)", &MakeNoiseFx},
         {"glitch", "Glitch", "Step-sequenced stutter, reverse, tape stop, gate, crush, pitch and filter, with chance per lane", &MakeGlitchFx},
         {"reverb", "Reverb", "Room reverb (Freeverb) with pre-delay", &make<Reverb>},
+        {"convolution", "Convolution", "Reverb (or cabinet, telephone...) from a sample: any sound's echo on the channel; built-in rooms, halls, plate", &MakeConvolution},
         {"shimmer", "Shimmer", "Lush reverb with a pitch shifter in its feedback: the tail rises an octave (fifth ...) each pass, angelic", &MakeShimmer},
         {"compressor", "Compressor", "Peak compressor, soft knee, parallel mix", &make<Compressor>},
         {"transient", "Transient Shaper", "Attack and sustain of every hit louder or quieter, at any level: punchy or soft drums, tight or roomy", &MakeTransientShaper},
         {"distortion", "Distortion", "Soft/hard clip, fuzz, wavefold with tone", &make<Distortion>},
+        {"waveshaper", "Waveshaper", "Distortion by a drawn curve: soft saturation, clipping, tube, foldback, bit steps; oversampled", &MakeWaveShaper},
         {"chorus", "Chorus", "1-3 modulated voices: thicker, wider sound", &make<Chorus>},
         {"flanger", "Flanger", "Swept comb filter (jet), feedback, tempo sync", &make<Flanger>},
         {"vibrato", "Vibrato", "Pitch vibrato in cents: shapes, sync, stereo, mid/side", &make<Vibrato>},
@@ -3445,6 +3450,7 @@ const std::vector<EffectType>& EffectTypes()
         {"oscilloscope", "Oscilloscope", "Waveform display, pitch-synced so notes stand still", &make<Oscilloscope>},
         {"sidechain", "Sidechain", "Peak controller: drives a Compressor's sidechain by ID", &make<Sidechain>},
         {"stereoscope", "Stereoscope", "Goniometer, polar and per-frequency panorama; correlation", &make<Stereoscope>},
+        {"multiband", "Multiband Compressor", "Four bands, each its own compressor (threshold, ratio, attack, release, gain, solo, bypass): mastering, de-essing, taming lows", &MakeMultibandComp},
         {"squash", "Squash", "3-band upward + downward compressor (OTT-style)", &make<Squash>},
         {"lfo", "LFO", "Modulation: moves a slider with a wave (sine, triangle, saw, square), Hz or tempo-synced", &MakeLfoMod},
         {"random", "Random", "Modulation: moves a slider to random values, in steps or gliding", &MakeRandomMod},

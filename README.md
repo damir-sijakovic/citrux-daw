@@ -21,7 +21,7 @@ It is built with plain `make`, with no CMake.
 * **Channels.** The Channel Rack and the Mixer show only the channels in use; a new song starts
   empty. **Add instrument…** in the rack adds a channel in the next free
   slot (up to 32) with a **SoundFont** preset or an empty **Sample** channel, and opens the
-  Instrument window (pick the WAV there with *Choose…*, or click one in the browser's Samples tab). The
+  Instrument window (pick the WAV there with *Choose…*, or drag one from the browser's Samples tab onto the channel or the Instrument window). The
   × on a rack row removes the channel together with its patterns (asks first).
   Slot numbers stay fixed (CH 01, 02, 10…), so MIDI channels and saved songs keep matching.
   Right-click a channel's row for **Replace instrument**: pick SoundFont, Sample, HexWave,
@@ -173,15 +173,17 @@ It is built with plain `make`, with no CMake.
   where it plays, **[00] Master** (default) or a channel **[01]..[32]** (into that channel's input,
   before its effects: its fader, pan, sends, mute and solo then apply; e.g. several vocal clips into
   one channel with EQ and reverb), **M** (mute) and **×** (remove, with its clips on the playlist).
-  Clicking a sample in the browser still loads it into the selected channel; double-click previews.
+  In the browser's Samples tab a click only selects a sample (its length and format show below, the
+  **▶** button there plays it, click again to stop; double-click plays it too); to load it, drag it onto
+  a channel's rack row or the Instrument window. A click never changes a channel's instrument.
   **Record** (the red button in the window's toolbar): records what plays, the master output after
   its effects and fader (not the metronome), until you press it again; the take becomes a new audio
   clip **clip_N** (the file: `~/Documents/citrux-files/samples/recordings/clip_N.wav`, 24-bit; also
   in the browser under "my samples"). It is not put on the playlist: the window's ☰ menu > **Send to playlist** puts the selected clip
   (click its name) there at the playhead, on the first free track (or drag the file from the browser).
   Remote: `clip_record start` / `clip_record stop`.
-* **Slicer** (Add instrument… > Slicer): a beat slicer. **Choose…** a WAV loop (or click one in
-  the browser's Samples tab with a Slicer channel selected): it is cut at its transients
+* **Slicer** (Add instrument… > Slicer): a beat slicer. **Choose…** a WAV loop (or drag one from
+  the browser's Samples tab onto the Slicer channel): it is cut at its transients
   (**Slice by** Transients with **Sensitivity**, or an even 1/4, 1/8 or 1/16 grid), the loop's
   **Beats** (and so its tempo) are guessed and can be changed. Slice 1 plays on C4, slice 2 on C#4
   and so on. Click a slice in the waveform to select and hear it; **Reverse slice** plays it
@@ -218,7 +220,7 @@ It is built with plain `make`, with no CMake.
   - Presets in `presets/instrument/mono` (deep-sub, acid-line, reese, pluck-bass, funky-square,
     wobble, pwm-bass, slide-lead, distorted-bass, flanged-bass); ☰ menu: load / save / randomize / reset.
 * **Granular** (Add instrument… > Granular): a sample played as a cloud of grains (short windowed
-  slices) at the notes' pitches. Load it with Choose…, or click / drag one from the browser's
+  slices) at the notes' pitches. Load it with Choose…, or drag one from the browser's
   Samples tab. The waveform shows **Position** (click or drag on it to set it), the **Spray** area
   and where the grains are now. **Scan** moves the position while a note is held (%/s; 0 =
   frozen), **Spray** scatters it, **Grain size**, **Density** (grains a second), **Pitch spread**
@@ -341,7 +343,7 @@ It is built with plain `make`, with no CMake.
     new attack: use a mono / legato instrument, e.g. HexWave with Poly off), **Time** (note, tie,
     rest). Rate 1/8 .. 1/32 with triplets and Swing (song tempo), Gate, Slide time. The grid: drag
     a note up / down (or the wheel), click Octave / Time to cycle (right-click: back), click or
-    drag across Accent / Slide; buttons 1-16 / 17-32, Clear, Random, shift < >. Presets: acid lines
+    drag across Accent / Slide; buttons 1-16 / 17-32, Clear, Random (a new line every click: a random scale, density, octave range, accents and slides, sometimes a short motif repeated with variations), shift < >. Presets: acid lines
   - **Chord**: every note also plays up to six more: **Shift 1-6** (-36..+36 semitones, 0 = off),
     each with an **Amount** (Mode **Velocity**: its velocity, % of the played one; **Chance**: how
     often it sounds). **Strum**: the notes start one after another, upward, Strum ms apart;
@@ -455,6 +457,16 @@ It is built with plain `make`, with no CMake.
     "mono bass") or the middle only. Presets: rumble cut, clean low end, leads and vocals, thin out,
     telephone, mono bass, resonant sweep, gentle 6 dB.
   - **Reverb**: size, damp, width, pre-delay, wet, dry (Freeverb).
+  - **Convolution**: the channel played through the echo of a real (or any) space: every sample of
+    the input starts a copy of an impulse response (IR). **Source**: Sample file (**LOAD SAMPLE** in
+    the effect: any WAV / FLAC, mono or stereo, up to 8 s: a recorded room or hall, a speaker cabinet,
+    or any sound at all for creative smears: a drum hit, a vocal, a pad), or a built-in Small room,
+    Medium room, Large hall, Plate, Cathedral, Cabinet, Telephone. The IR's shape is drawn with its
+    name and length. **Mix**, **Gain** (IRs are evened out to the same loudness), **Pre-delay**,
+    **Length** (the IR cut shorter, the end faded), **Low cut** / **High cut** on the wet, **Width**,
+    **Reverse** (the IR backwards: swelling, sucked-in tails). No delay (the IR's first 512 samples
+    run directly, the rest in FFT blocks); a 3 s IR costs a few % of one CPU core. The sample's path
+    is saved with the song (relative to the program folder when inside it) and in effect presets.
   - **Shimmer**: a lush hall reverb with a pitch shifter inside its feedback, so on every pass
     the tail climbs another **Pitch** step (+12 octave, +7 fifth, +5 fourth, +24, +19, or -12 for
     a darkening descent): an angelic, rising wash behind pads, guitars and vocals. **Shimmer**
@@ -473,6 +485,15 @@ It is built with plain `make`, with no CMake.
     soft limit near 0 dBFS so an attack boost cannot overload; it only acts while the shaper adds
     level), **Mix**. At 0 / 0 the sound passes unchanged. Presets: punchy kick, snappy snare, tight
     drums, roomy drums, soft pluck, de-click, parallel smack, dry hits. No delay.
+  - **Multiband Compressor**: the sound split into four bands (Low, Low-mid, High-mid, High) at three
+    crossovers (phase-matched Linkwitz-Riley filters: with nothing compressed the bands add back up
+    exactly flat), each band its own compressor: **Threshold**, **Ratio**, **Attack**, **Release**,
+    **Gain** (makeup), **Solo**, **Bypass**. Global: **Knee**, **Detect** Peak / RMS, the two sides
+    linked, **Input**, **Output**, **Mix** (parallel compression; the dry part goes through the same
+    crossovers, so no phasing). The view: per band its level, threshold (yellow: drag up / down to
+    set it, Shift fine, double-click default), gain reduction (red) with its value, its frequency
+    range and S / B boxes (solo / bypass). Presets: gentle glue, mastering, tame the lows, de-ess,
+    vocal control, drum punch, heavy squash, parallel crush, bright air. No delay.
   - **Squash**: three-band upward + downward compressor (the "OTT" style of processing). Phase-
     coherent Linkwitz-Riley crossovers (Low / mid, Mid / high) split the signal; in each band the
     level above -24 dB is pushed down (Downward %) and the level below -42 dB lifted up (Upward %,
@@ -647,6 +668,18 @@ It is built with plain `make`, with no CMake.
     #N uses that value as its detector: classic sidechain pumping, e.g. threshold -30 dB, ratio 8,
     attack 1 ms, release 150 ms on the bass, keyed by the kick. A removed or bypassed Sidechain
     switches the compressor back to its own input ("sidechain not found").
+  - **Waveshaper**: distortion by a curve you draw: every sample's level (IN, along the bottom)
+    becomes the curve's value (OUT, up the side). The straight diagonal changes nothing; an S bend
+    saturates softly, a flat top clips, folds and stairs fold and crush. Drag a point (snaps to a
+    1/32 grid; Shift: free), click to add one, right-click to delete, the wheel over a segment bends
+    it, double-click a point straightens its segment; the two end points move only up / down. A
+    yellow line shows how far the sound reaches on the curve. **Mode** Unipolar (draw the positive
+    half, the negative is its mirror: odd harmonics, tube / tape-like) or Bipolar (the curve spans
+    -1..+1, the halves can differ: even harmonics too, warmer). **Pre** (drive), **Post**, **Mix**,
+    **Oversample** Off / 2x / 4x (much less aliasing; 16 samples of delay, the dry part delayed to
+    match), **Center** (removes the DC an uneven curve leaves). Presets: clean, soft saturation,
+    warm tape, hard clip, tube (uneven), fuzz, foldback, bit steps, rectifier (octave up), half-wave,
+    gentle edge.
   - **Distortion**: soft / hard clip, fuzz, wavefold; drive, tone, output, mix.
   - **Chorus**: 1-3 voices on sine LFOs; rate, depth, delay, width (stereo spread), mix.
   - **Flanger**: swept short delay with feedback (negative = hollow); rate or tempo sync

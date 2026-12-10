@@ -2,6 +2,7 @@
 #include "AppState.h"
 #include "Locale.h"
 #include "ui/DrumPadsView.h"
+#include "ui/NvgView.h"
 #include "Presets.h"
 #include "audio/Engine.h"
 #include <RmlUi/Core/Context.h>
@@ -126,6 +127,20 @@ void BrowserPanel::RescanFiles()
 void BrowserPanel::Update()
 {
     const AppState& st = State();
+    if (auto* b = doc_->GetElementById("smp-play")) { // play / stop, only on the Samples tab
+        const bool on = Audio().Previewing();
+        if (on != shownPreview_) {
+            shownPreview_ = on;
+            b->SetClass("on", on);
+            if (auto* icon = b->GetFirstChild()) { icon->SetAttribute("kind", on ? "stop" : "play"); if (auto* v = dynamic_cast<NvgView*>(icon)) v->MarkDirty(); }
+        }
+        const bool want = tab_ == "samples";
+        if (int(want) != shownPlayTab_) {
+            shownPlayTab_ = int(want);
+            if (want) b->RemoveProperty("display");
+            else b->SetProperty("display", "none");
+        }
+    }
     auto smp = Audio().ChannelSample(st.channel);
     const std::string instrument = smp ? smp->path : Audio().ChannelName(st.channel);
     if (st.sfRevision != lastSfRev_) { lastSfRev_ = st.sfRevision; lastChannel_ = -1; }
@@ -157,14 +172,23 @@ void BrowserPanel::updateInfo()
     char d[64];
     if (tab_ == "samples") {
         auto s = eng.ChannelSample(st.channel);
-        set("i-hdr", "CHANNEL SAMPLE");
         set("i-l2", "Len");
         set("i-l3", "Fmt");
-        setName("i-file", s ? fileName(s->path) : "- (SoundFont channel)");
-        if (s) std::snprintf(d, sizeof d, "%.3f s", s->Seconds());
-        set("i-size", s ? d : "-");
-        if (s) std::snprintf(d, sizeof d, "%dk %s", (s->rate + 500) / 1000, s->channels == 2 ? "ST" : "M");
-        set("i-presets", s ? d : "-");
+        if (!picked_.empty() && pickedRate_ > 0) { // the selected sample (click), not loaded anywhere yet
+            set("i-hdr", "SAMPLE");
+            setName("i-file", fileName(picked_));
+            std::snprintf(d, sizeof d, "%.3f s", double(pickedFrames_) / pickedRate_);
+            set("i-size", d);
+            std::snprintf(d, sizeof d, "%dk %s", (pickedRate_ + 500) / 1000, pickedChannels_ == 2 ? "ST" : "M");
+            set("i-presets", d);
+        } else {
+            set("i-hdr", "CHANNEL SAMPLE");
+            setName("i-file", s ? fileName(s->path) : "- (SoundFont channel)");
+            if (s) std::snprintf(d, sizeof d, "%.3f s", s->Seconds());
+            set("i-size", s ? d : "-");
+            if (s) std::snprintf(d, sizeof d, "%dk %s", (s->rate + 500) / 1000, s->channels == 2 ? "ST" : "M");
+            set("i-presets", s ? d : "-");
+        }
     } else { // the selected channel's instrument
         const std::string path = eng.ChannelSoundFont(st.channel);
         std::error_code ec;
@@ -239,9 +263,9 @@ void BrowserPanel::render()
                     for (size_t k = i; k < j; ++k) {
                         const SampleFile& f = samples_[k];
                         if (!q.empty() && lower(f.name).find(q) == std::string::npos) continue;
-                        const bool isCur = f.path == cur;
+                        const bool isCur = f.path == cur, isSel = picked_.empty() ? isCur : f.path == picked_;
                         std::error_code ec;
-                        rml += std::string("<div class=\"row") + (isCur ? " cur sel" : "") + "\" smp=\"" + esc(f.path) + "\" title=\"" +
+                        rml += std::string("<div class=\"row") + (isCur ? " cur" : "") + (isSel ? " sel" : "") + "\" smp=\"" + esc(f.path) + "\" title=\"" +
                                esc(f.path) + "\"><span class=\"tw\"/><div class=\"ic ic-wav" + (isCur ? " cur" : "") +
                                "\"/><span class=\"nm\">" + NoTr(esc(f.name)) + "</span><span class=\"mt\">" + sizeStr(fs::file_size(f.path, ec)) +
                                "</span></div>";
@@ -295,8 +319,8 @@ void BrowserPanel::ProcessEvent(Rml::Event& e)
         State().dropX = e.GetParameter<float>("mouse_x", 0.f); // a block lands where it was dropped
         State().dropY = e.GetParameter<float>("mouse_y", 0.f);
         if (dragging_) drop(t);
-        else if (!pendingAssign_.empty()) AssignSample(State().channel, pendingAssign_);
-        pendingAssign_.clear();
+        else if (!pendingPick_.empty()) pick(pendingPick_); // a click selects; loading is a drag onto a channel
+        pendingPick_.clear();
         endDrag();
         break;
     case Rml::EventId::Mousedown: {
@@ -319,8 +343,8 @@ void BrowserPanel::ProcessEvent(Rml::Event& e)
             if (openDirs_.count(dir)) openDirs_.erase(dir); else openDirs_.insert(dir);
             render();
         } else if (row->HasAttribute("smp")) {
-            // double-click = hear it (PANIC stops it). Counted here: the first click loads the sample,
-            // which rebuilds the list, so the two clicks never land on the same element
+            // double-click = hear it (the play button / PANIC stops it). Counted here: the first click
+            // selects the sample, which rebuilds the list, so the two clicks never land on the same element
             const std::string path = row->GetAttribute<Rml::String>("smp", "");
             const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
             if (path == lastSamplePress_ && now - lastPressTime_ < .4) {
@@ -331,14 +355,14 @@ void BrowserPanel::ProcessEvent(Rml::Event& e)
             } else {
                 lastSamplePress_ = path;
                 lastPressTime_ = now;
-                // a click (no drag) loads it into the selected channel on release; a drag onto
-                // the playlist makes an Audio Clip there
+                // a click (no drag) selects it on release (the play button plays it); a drag onto a channel
+                // or the Instrument window loads it there, onto the playlist makes an Audio Clip
                 endDrag();
                 dragPath_ = path;
                 dragKind_ = "sample";
                 dragX_ = e.GetParameter<float>("mouse_x", 0.f);
                 dragY_ = e.GetParameter<float>("mouse_y", 0.f);
-                pendingAssign_ = path;
+                pendingPick_ = path;
             }
         }
         break;
@@ -351,10 +375,35 @@ void BrowserPanel::ProcessEvent(Rml::Event& e)
         break;
     case Rml::EventId::Click:
         if (t->GetId() == "collapse-all") { openDirs_.clear(); openPresetDirs_.clear(); render(); break; }
+        for (Rml::Element* x = t; x; x = x->GetParentNode())
+            if (x->GetId() == "smp-play") { togglePreview(); return; }
         if (t->HasAttribute("f")) SetTab(t->GetAttribute<Rml::String>("f", "presets"));
         break;
     default: break;
     }
+}
+
+void BrowserPanel::pick(const std::string& path)
+{
+    picked_ = path;
+    std::string err;
+    if (auto s = LoadWav(path, err)) { pickedFrames_ = int(s->frames); pickedRate_ = s->rate; pickedChannels_ = s->channels; }
+    else { pickedFrames_ = pickedRate_ = pickedChannels_ = 0; State().notify(err); }
+    render();
+    updateInfo();
+}
+
+// the play button: the selected sample (none selected: the channel's), or stop what plays
+void BrowserPanel::togglePreview()
+{
+    Engine& eng = Audio();
+    if (eng.Previewing()) { eng.StopPreview(); return; }
+    std::string path = picked_;
+    if (path.empty())
+        if (auto s = eng.ChannelSample(State().channel)) path = s->path;
+    if (path.empty()) { State().notify("CLICK A SAMPLE FIRST"); return; }
+    std::string err;
+    if (!eng.PlayPreview(path, err)) State().notify(err);
 }
 
 void BrowserPanel::endDrag()
