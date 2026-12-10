@@ -1320,6 +1320,7 @@ void Engine::chNoteOff(int ch, int key)
 
 void Engine::instNoteOn(int ch, int key, int vel, int from, float glideMs)
 {
+    for (const auto& fx : fx_[ch]) if (!fx->IsNoteFx()) fx->HearNote(key, true);
     if (hexMode_[ch].load(std::memory_order_relaxed)) { hexSynths_[ch].NoteOn(key, vel / 127.f, from, glideMs / 1000.f); return; }
     if (monoMode_[ch].load(std::memory_order_relaxed)) { monoSynths_[ch].NoteOn(key, vel / 127.f, from, glideMs / 1000.f); return; }
     if (stringMode_[ch].load(std::memory_order_relaxed)) { stringSynths_[ch].NoteOn(key, vel / 127.f); return; } // a pluck: no glide
@@ -1361,6 +1362,7 @@ void Engine::instNoteOn(int ch, int key, int vel, int from, float glideMs)
 
 void Engine::instNoteOff(int ch, int key)
 {
+    for (const auto& fx : fx_[ch]) if (!fx->IsNoteFx()) fx->HearNote(key, false);
     if (hexMode_[ch].load(std::memory_order_relaxed)) { hexSynths_[ch].NoteOff(key); return; }
     if (monoMode_[ch].load(std::memory_order_relaxed)) { monoSynths_[ch].NoteOff(key); return; }
     if (stringMode_[ch].load(std::memory_order_relaxed)) { stringSynths_[ch].NoteOff(key); return; }

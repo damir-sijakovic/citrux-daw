@@ -3,7 +3,9 @@
 // big ones turn metallic, bell-like, like a radio between stations. Single-sideband: the signal and
 // a 90-degree copy of it (two allpass chains, a Hilbert pair) mixed with a sine / cosine at Shift.
 // Feedback sends the output round again (a shift each pass: the endless rising / falling "barber
-// pole" spirals); Spread shifts the right side the other way (wide, swirling). No delay.
+// pole" spirals); Spread shifts the right side the other way (wide, swirling). Direction Both keeps
+// the up and the down copy and drops the original: ring modulation (robot voices, clangy bells).
+// No delay.
 #include "audio/Effects.h"
 #include <algorithm>
 #include <cmath>
@@ -40,7 +42,7 @@ const double kB[4] = {0.4021921162426, 0.8561710882420, 0.9722909545651, 0.99528
 
 class FreqShifter : public Effect {
 public:
-    enum { kShift, kFine, kFeedback, kSpread, kMix, kCount };
+    enum { kShift, kFine, kFeedback, kSpread, kMix, kDirection, kCount };
     const char* TypeId() const override { return "freqshift"; }
     const char* Name() const override { return "Frequency Shifter"; }
     const std::vector<ParamInfo>& Params() const override
@@ -52,26 +54,34 @@ public:
             {"Feedback", K::Linear, 0, 95, 0, "%"},
             {"Spread", K::Linear, 0, 100, 0, "%"},
             {"Mix", K::Linear, 0, 100, 100, "%"},
+            {"Direction", K::Choice, 0, 2, 0, "", {"Up", "Down", "Both (ring mod)"}},
         };
         return ps;
     }
     const std::vector<FxPreset>& Presets() const override
     {
         static const std::vector<FxPreset> pr = {
-            {"Slow phasing", {{kShift, 0}, {kFine, .5f}, {kFeedback, 0}, {kSpread, 0}, {kMix, 50}}},
-            {"Wide shimmer", {{kShift, 3}, {kFine, 0}, {kFeedback, 0}, {kSpread, 100}, {kMix, 50}}},
-            {"Detuned radio", {{kShift, 120}, {kFine, 0}, {kFeedback, 0}, {kSpread, 0}, {kMix, 100}}},
-            {"Metal bells", {{kShift, 470}, {kFine, 0}, {kFeedback, 20}, {kSpread, 30}, {kMix, 100}}},
-            {"Rising spiral", {{kShift, 4}, {kFine, 0}, {kFeedback, 80}, {kSpread, 0}, {kMix, 60}}},
-            {"Falling spiral", {{kShift, -4}, {kFine, 0}, {kFeedback, 80}, {kSpread, 0}, {kMix, 60}}},
-            {"Dark down", {{kShift, -300}, {kFine, 0}, {kFeedback, 0}, {kSpread, 0}, {kMix, 100}}},
+            {"Slow phasing", {{kShift, 0}, {kFine, .5f}, {kFeedback, 0}, {kSpread, 0}, {kMix, 50}, {kDirection, 0}}},
+            {"Wide shimmer", {{kShift, 3}, {kFine, 0}, {kFeedback, 0}, {kSpread, 100}, {kMix, 50}, {kDirection, 0}}},
+            {"Detuned radio", {{kShift, 120}, {kFine, 0}, {kFeedback, 0}, {kSpread, 0}, {kMix, 100}, {kDirection, 0}}},
+            {"Metal bells", {{kShift, 470}, {kFine, 0}, {kFeedback, 20}, {kSpread, 30}, {kMix, 100}, {kDirection, 0}}},
+            {"Rising spiral", {{kShift, 4}, {kFine, 0}, {kFeedback, 80}, {kSpread, 0}, {kMix, 60}, {kDirection, 0}}},
+            {"Falling spiral", {{kShift, -4}, {kFine, 0}, {kFeedback, 80}, {kSpread, 0}, {kMix, 60}, {kDirection, 0}}},
+            {"Dark down", {{kShift, -300}, {kFine, 0}, {kFeedback, 0}, {kSpread, 0}, {kMix, 100}, {kDirection, 0}}},
+            {"Ring: robot voice", {{kShift, 30}, {kFine, 0}, {kFeedback, 0}, {kSpread, 0}, {kMix, 100}, {kDirection, 2}}},
+            {"Ring: bells", {{kShift, 440}, {kFine, 0}, {kFeedback, 0}, {kSpread, 0}, {kMix, 100}, {kDirection, 2}}},
+            {"Ring: sci-fi", {{kShift, 1200}, {kFine, 0}, {kFeedback, 25}, {kSpread, 20}, {kMix, 80}, {kDirection, 2}}},
+            {"Ring: tremolo", {{kShift, 6}, {kFine, 0}, {kFeedback, 0}, {kSpread, 0}, {kMix, 100}, {kDirection, 2}}},
         };
         return pr;
     }
     std::string Status() const override
     {
         char b[32];
-        std::snprintf(b, sizeof b, "%+.1f Hz", Get(kShift) + Get(kFine));
+        const int dir = int(Get(kDirection));
+        const float hz = Get(kShift) + Get(kFine);
+        if (dir == 2) std::snprintf(b, sizeof b, "ring %.1f Hz", std::fabs(hz));
+        else std::snprintf(b, sizeof b, "%+.1f Hz", dir == 1 ? -hz : hz);
         return b;
     }
     void Prepare(int rate) override
@@ -92,6 +102,9 @@ public:
         const double inc = hz / rate_;
         const float fb = Get(kFeedback) / 100.f, mix = Get(kMix) / 100.f;
         const double spread = Get(kSpread) / 100.0; // the right side: the shift times (1 - 2 x spread)
+        const int dir = std::clamp(int(Get(kDirection)), 0, 2);
+        const double imK = dir == 0 ? 1 : dir == 1 ? -1 : 0; // Down: the other sideband; Both: none dropped
+        const double reK = dir == 2 ? std::sqrt(2.0) : 1;    // (ring: two half-level copies, same loudness)
         for (int i = 0; i < frames; ++i) {
             const double cl = std::cos(kTwoPi * phase_), sl = std::sin(kTwoPi * phase_);
             const double cr = std::cos(kTwoPi * phaseR_), sr = std::sin(kTwoPi * phaseR_);
@@ -101,7 +114,7 @@ public:
                 const double re = a_[c].run(in);
                 const double im = prevB_[c]; // (the b path one sample late: the pair lines up)
                 prevB_[c] = b_[c].run(in);
-                const double y = c == 0 ? re * cl + im * sl : re * cr + im * sr; // (+: up by Shift)
+                const double y = reK * (c == 0 ? re * cl : re * cr) + imK * (c == 0 ? im * sl : im * sr); // (+: up)
                 fb_[c] = std::tanh(y); // (kept bounded)
                 lr[2 * i + c] = float(double(x) * (1 - mix) + y * mix);
             }

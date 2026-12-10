@@ -3397,6 +3397,8 @@ std::unique_ptr<Effect> MakeSpectralRobot();
 std::unique_ptr<Effect> MakeSpectralWhisper();
 std::unique_ptr<Effect> MakeSpectralGate();
 std::unique_ptr<Effect> MakeFreqShifter(); // FreqShifter.cpp
+std::unique_ptr<Effect> MakeRingMod(); // RingMod.cpp
+std::unique_ptr<Effect> MakeShimmer(); // Shimmer.cpp
 std::unique_ptr<Effect> MakeGlitchFx();  // GlitchFx.cpp
 std::unique_ptr<Effect> MakeChordFx();   // ChordFx.cpp
 std::unique_ptr<Effect> MakeLfoMod();    // ModFx.cpp
@@ -3430,6 +3432,7 @@ const std::vector<EffectType>& EffectTypes()
         {"noise", "Noise", "The Noise Generator's 13 noises added to the audio: Follow (with the input's loudness) or Always (a steady bed)", &MakeNoiseFx},
         {"glitch", "Glitch", "Step-sequenced stutter, reverse, tape stop, gate, crush, pitch and filter, with chance per lane", &MakeGlitchFx},
         {"reverb", "Reverb", "Room reverb (Freeverb) with pre-delay", &make<Reverb>},
+        {"shimmer", "Shimmer", "Lush reverb with a pitch shifter in its feedback: the tail rises an octave (fifth ...) each pass, angelic", &MakeShimmer},
         {"compressor", "Compressor", "Peak compressor, soft knee, parallel mix", &make<Compressor>},
         {"distortion", "Distortion", "Soft/hard clip, fuzz, wavefold with tone", &make<Distortion>},
         {"chorus", "Chorus", "1-3 modulated voices: thicker, wider sound", &make<Chorus>},
@@ -3471,6 +3474,7 @@ const std::vector<EffectType>& EffectTypes()
         {"swhisper", "Spectral Whisper", "Phases scrambled: breathy noise in the sound's own shape (whispered voice, ghost synth)", &MakeSpectralWhisper},
         {"sgate", "Spectral Gate", "Keeps the loudest frequencies (thin, whistly, underwater; or de-hiss), Invert: only the noise", &MakeSpectralGate},
         {"freqshift", "Frequency Shifter", "Every frequency moved by Hz: phasing, metallic bells, detuned radio; feedback spirals", &MakeFreqShifter},
+        {"ringmod", "Ring Modulator", "The sound times a carrier wave (sine, triangle, square, saw): robot voices, bells; can follow the played note", &MakeRingMod},
         {"curvegate", "Curve Gate", "Volume follows a drawn curve in time with the song: gates, stutters, pumping", &MakeCurveGate},
         {"wowflutter", "Wow & Flutter", "Tape pitch wobble: slow drifting wow, fast flutter (ChowDSP model)", &MakeWowFlutter},
         {"guitardelay", "Guitar Delay", "Pedal delay (QDelay DSP): ping-pong, reverse, tape wow & flutter, saturation, ducking", &MakeGuitarDelay},

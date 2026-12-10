@@ -121,6 +121,9 @@ public:
     virtual int SourceChannel() const { return -1; } // a channel (0-based) whose audio this effect hears
     virtual void Notes(const NoteBuf& in, NoteBuf& out, int frames, const FxContext& ctx) {}
     virtual void NotesReset() {} // forget held / sounding notes (panic, chain changes)
+    // every note the channel's instrument starts / stops (after the note effects), told to its
+    // audio effects so they can follow the played pitch (Ring Modulator); audio thread
+    virtual void HearNote(int key, bool on) { (void)key; (void)on; }
 
     std::atomic<bool> bypass{false};
 

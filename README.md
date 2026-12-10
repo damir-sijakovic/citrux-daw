@@ -455,6 +455,14 @@ It is built with plain `make`, with no CMake.
     "mono bass") or the middle only. Presets: rumble cut, clean low end, leads and vocals, thin out,
     telephone, mono bass, resonant sweep, gentle 6 dB.
   - **Reverb**: size, damp, width, pre-delay, wet, dry (Freeverb).
+  - **Shimmer**: a lush hall reverb with a pitch shifter inside its feedback, so on every pass
+    the tail climbs another **Pitch** step (+12 octave, +7 fifth, +5 fourth, +24, +19, or -12 for
+    a darkening descent): an angelic, rising wash behind pads, guitars and vocals. **Shimmer**
+    sets how much pitched sound goes back in (0 = a plain hall), **Decay** 0.3-30 s, **Size**,
+    **Tone** (darkens the tail), **Low cut** (keeps mud out of the pitched path), **Pre-delay**,
+    **Mod** (chorus-like movement in the tail), **Width**, **Mix**. The tail always dies away,
+    even at Shimmer 100% with a 30 s Decay. Presets: classic shimmer, heavenly pad, subtle
+    sparkle, fifths cathedral, infinite ascent, dark descent, plain hall.
   - **Compressor**: threshold, ratio, attack, release, knee, makeup, mix (parallel compression),
     **Sidechain** (Off or one of the song's Sidechain effects by ID); shows the gain reduction.
   - **Squash**: three-band upward + downward compressor (the "OTT" style of processing). Phase-
@@ -596,7 +604,20 @@ It is built with plain `make`, with no CMake.
   - **Frequency Shifter**: every frequency moved by **Shift** Hz (+ **Fine**), not by an interval:
     small shifts phase and beat, big ones turn metallic and bell-like (single-sideband: a Hilbert
     allpass pair); **Feedback** spirals (the endless rising / falling "barber pole"), **Spread**
-    shifts the right side the other way (wide, swirling), **Mix**. No delay.
+    shifts the right side the other way (wide, swirling), **Mix**. **Direction**: Up, Down (the
+    shift reversed), or Both (ring mod): the up and the down copy together and the original gone,
+    the classic ring modulator (robot voices at ~30 Hz, clangy bells at a few hundred Hz, tremolo
+    under ~10 Hz). No delay.
+  - **Ring Modulator**: the sound multiplied by a **Carrier** wave (Sine, Triangle, Square or Saw):
+    every frequency becomes its sum and difference with the carrier and the original is gone (robot
+    voices, clangy bells, sci-fi metal; the square / saw carriers give the rough sound of old analog
+    ring modulators). **Mode** Fixed Hz (**Frequency**) or Follow note: the carrier is the note the
+    channel plays moved by **Interval** semitones, so the bells stay in tune across the keyboard
+    (with chords: the newest held note), **Glide** between notes. **Fine** (cents), **LFO rate** /
+    **LFO depth** sweep the carrier (up to +-2 octaves: warbling), **Amount** blends back to the
+    original (amplitude modulation, same loudness), **Stereo** offsets the right carrier's phase,
+    **Mix**. Presets: robot voice, clangy bells, tuned bells (fifth), tuned metal (tritone), octave
+    grit, analog square, sci-fi warble, slow sweep, tremolo, saw buzz. No delay.
   - **Guitar Chorus**: a 1960s photocell "vibe" pedal. A lamp driven by a slow oscillator lights
     four photocells that set four phase-shift stages, each with its own capacitor (15 nF, 220 nF,
     470 pF, 4.7 nF), so the notches sweep unevenly from the bass to the treble; the lamp's lag and
