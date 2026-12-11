@@ -3402,6 +3402,7 @@ std::unique_ptr<Effect> MakeTransientShaper(); // TransientShaper.cpp
 std::unique_ptr<Effect> MakeWaveShaper(); // WaveShaper.cpp
 std::unique_ptr<Effect> MakeConvolution(); // Convolution.cpp
 std::unique_ptr<Effect> MakeMultibandComp(); // MultibandComp.cpp
+std::unique_ptr<Effect> MakeNoteCircle(); // NoteCircle.cpp
 std::unique_ptr<Effect> MakeShimmer(); // Shimmer.cpp
 std::unique_ptr<Effect> MakeGlitchFx();  // GlitchFx.cpp
 std::unique_ptr<Effect> MakeChordFx();   // ChordFx.cpp
@@ -3459,6 +3460,7 @@ const std::vector<EffectType>& EffectTypes()
         {"chord", "Chord", "Note effect: every note plays up to six more (shifts), strummed, by velocity or chance", &MakeChordFx},
         {"arp", "Arpeggiator", "Note effect: plays held notes in a pattern, tempo-synced", &make<Arpeggiator>},
         {"glide", "Note Glide", "Note effect: mono, pitch slides between notes", &make<NoteGlide>},
+        {"notecircle", "Note Circle", "Note effect: keyboards in rings under a turning disc you draw on; a key plays while a shape covers it", &MakeNoteCircle},
         {"pattern", "Pattern", "Note effect: a 16 / 32-step bass line (note, octave, accent, slide, tie / rest) started by a key", &MakePatternFx},
         {"tracker", "Tracker", "Note effect: one tracker column (note, volume, FX: arpeggio, slides, vibrato, retrigger, delay...) started by a key", &MakeTrackerFx},
         {"velocity", "Velocity", "Note effect: velocities onto a curve and range (drive, compand, random); clip, gate or fixed", &MakeVelocityFx},

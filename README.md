@@ -344,6 +344,26 @@ It is built with plain `make`, with no CMake.
     rest). Rate 1/8 .. 1/32 with triplets and Swing (song tempo), Gate, Slide time. The grid: drag
     a note up / down (or the wheel), click Octave / Time to cycle (right-click: back), click or
     drag across Accent / Slide; buttons 1-16 / 17-32, Clear, Random (a new line every click: a random scale, density, octave range, accents and slides, sometimes a short motif repeated with variations), shift < >. Presets: acid lines
+  - **Note Circle**: a generator. Piano keyboards are bent into rings, one octave per ring, with
+    the lowest octave innermost. You draw shapes on a disc that turns over the rings like a record,
+    in time with the song. A key plays while a shape covers it, so shapes sweeping across the keys
+    make arpeggios, rolls and held chords.
+    - **Rings**: 2-6.
+    - **Lowest**: the inner ring's octave, C1 .. C7.
+    - **Turn**: the time of one turn, 1/2 bar .. 16 bars.
+    - **Direction**: clockwise or counter-clockwise.
+    - **Offset**: the disc's angle.
+    - **Trigger**: Song plays; Key held (runs while a key is down, transposed from C4); or Always
+      (runs even when the song is stopped).
+    - **Quantize**: notes start and end on the grid (1/32 .. 1/4), or Off (the moment a shape
+      arrives).
+    - **Velocity**.
+    - **Max notes**: how many keys play at once; the most covered keys win.
+
+    The view's tools are **Brush**, **Line**, **Box**, **Disc** and **Erase**. Left drag draws,
+    right drag erases, and the wheel or **- / +** sets the brush size. **Random** makes a few
+    blobs, arcs and spokes; **Clear** empties the disc. The drawing is saved with the song and in
+    effect presets.
   - **Chord**: every note also plays up to six more: **Shift 1-6** (-36..+36 semitones, 0 = off),
     each with an **Amount** (Mode **Velocity**: its velocity, % of the played one; **Chance**: how
     often it sounds). **Strum**: the notes start one after another, upward, Strum ms apart;

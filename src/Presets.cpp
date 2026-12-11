@@ -471,6 +471,7 @@ bool SaveEffectPreset(const Effect& fx, const std::string& path, std::string& er
     std::ostringstream o;
     o << "kind=effect\ntype=" << fx.TypeId() << "\n" << paramLines(fx.Params(), [&](int i) { return fx.Get(i); });
     if (fx.UsesFile() && !fx.FilePath().empty()) o << "file=" << fx.FilePath() << "\n";
+    if (const std::string d = fx.Data(); !d.empty()) o << "data=" << d << "\n";
     return writeFile(path, o.str(), error);
 }
 
@@ -497,6 +498,7 @@ bool ApplyEffectPreset(Effect& fx, const std::string& path, std::string& error)
     }
     applyParams(fx.Params(), v, [&](int i, float x) { fx.Set(i, x); });
     if (fx.UsesFile() && !v["file"].empty()) fx.SetFilePath(v["file"]);
+    fx.SetData(v["data"]); // (none in the preset: empty)
     State().touch();
     return true;
 }

@@ -129,6 +129,10 @@ public:
     virtual bool UsesFile() const { return false; }
     virtual std::string FilePath() const { return {}; }
     virtual void SetFilePath(const std::string& path) { (void)path; }
+    // more than numbers to keep (Note Circle: its drawing), as text without ':' ';' ',' or line
+    // breaks; saved with the song and in effect presets. UI thread
+    virtual std::string Data() const { return {}; }
+    virtual void SetData(const std::string& data) { (void)data; }
 
     std::atomic<bool> bypass{false};
 

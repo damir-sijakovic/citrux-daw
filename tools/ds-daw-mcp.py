@@ -227,7 +227,7 @@ def t_write_pattern(a):
 
 
 def t_get_pattern(a):
-    return daw("pattern", a["pattern_id"])
+    return daw("pattern", "notecircle", a["pattern_id"])
 
 
 def t_delete_pattern(a):

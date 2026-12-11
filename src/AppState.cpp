@@ -1091,7 +1091,9 @@ void applyChain(const Values& v, int chain, const std::string& key)
         std::getline(f, byp, ':');
         std::getline(f, vals, ':');
         std::string file; // a file the effect uses (Convolution's sample), after the values
-        std::getline(f, file);
+        std::getline(f, file, ':');
+        std::string data; // more the effect keeps (Note Circle's drawing), after the file
+        std::getline(f, data);
         Effect* fx = eng.AddFx(chain, type);
         if (!fx) { std::fprintf(stderr, "unknown effect '%s'\n", type.c_str()); continue; }
         fx->bypass = byp == "1";
@@ -1100,6 +1102,7 @@ void applyChain(const Values& v, int chain, const std::string& key)
         for (std::string pv; std::getline(ps, pv, ',');) fx->Set(i++, float(std::atof(pv.c_str())));
         fx->Upgrade(i); // a song from before the effect's newer parameters keeps its sound
         if (fx->UsesFile() && !file.empty()) fx->SetFilePath(decodeFxFile(file));
+        if (!data.empty()) fx->SetData(data);
     }
 }
 
@@ -1299,7 +1302,9 @@ void writeChain(std::ostream& out, int chain, const std::string& key)
         const Effect* fx = eng.Fx(chain, i);
         out << (i ? ";" : "") << fx->TypeId() << ":" << (fx->bypass ? 1 : 0) << ":";
         for (size_t k = 0; k < fx->Params().size(); ++k) out << (k ? "," : "") << fx->Get(int(k));
-        if (fx->UsesFile() && !fx->FilePath().empty()) out << ":" << encodeFxFile(fx->FilePath());
+        const std::string data = fx->Data();
+        if ((fx->UsesFile() && !fx->FilePath().empty()) || !data.empty()) out << ":" << (fx->UsesFile() ? encodeFxFile(fx->FilePath()) : std::string());
+        if (!data.empty()) out << ":" << data;
     }
     out << "\n";
 }
