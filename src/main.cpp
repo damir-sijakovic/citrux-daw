@@ -39,6 +39,7 @@
 #include "ui/ConvolutionView.h"
 #include "ui/MultibandView.h"
 #include "ui/NoteCircleView.h"
+#include "ui/DrumCircleView.h"
 #include "ui/LimiterView.h"
 #include "ui/ScaleView.h"
 #include "ui/PitchView.h"
@@ -400,12 +401,9 @@ int main(int argc, char** argv)
     Rml::SetRenderInterface(&renderer);
     Rml::Initialise();
 
-    const std::string jb = st.root + "/resources/fonts/JetBrainsMono-2.304/fonts/ttf/";
     const std::string roboto = st.root + "/resources/fonts/Roboto/static/";
     Rml::LoadFontFace(roboto + "Roboto-Regular.ttf", true);
     Rml::LoadFontFace(roboto + "Roboto-Bold.ttf");
-    Rml::LoadFontFace(jb + "JetBrainsMono-Regular.ttf");
-    Rml::LoadFontFace(jb + "JetBrainsMono-Bold.ttf");
 
     Rml::ElementInstancerGeneric<daw::KeyboardView> keyboardInstancer;
     Rml::ElementInstancerGeneric<daw::MixerView> mixerInstancer;
@@ -423,6 +421,7 @@ int main(int argc, char** argv)
     Rml::ElementInstancerGeneric<daw::ConvolutionView> convolutionInstancer;
     Rml::ElementInstancerGeneric<daw::MultibandView> multibandInstancer;
     Rml::ElementInstancerGeneric<daw::NoteCircleView> noteCircleInstancer;
+    Rml::ElementInstancerGeneric<daw::DrumCircleView> drumCircleInstancer;
     Rml::ElementInstancerGeneric<daw::LimiterView> limiterInstancer;
     Rml::ElementInstancerGeneric<daw::ScaleView> scaleInstancer;
     Rml::ElementInstancerGeneric<daw::PitchView> pitchInstancer;
@@ -456,6 +455,7 @@ int main(int argc, char** argv)
     Rml::Factory::RegisterElementInstancer("fxconvolution", &convolutionInstancer);
     Rml::Factory::RegisterElementInstancer("fxmultiband", &multibandInstancer);
     Rml::Factory::RegisterElementInstancer("fxnotecircle", &noteCircleInstancer);
+    Rml::Factory::RegisterElementInstancer("fxdrumcircle", &drumCircleInstancer);
     Rml::Factory::RegisterElementInstancer("fxlimiter", &limiterInstancer);
     Rml::Factory::RegisterElementInstancer("fxscale", &scaleInstancer);
     Rml::Factory::RegisterElementInstancer("fxpitch", &pitchInstancer);
@@ -478,7 +478,7 @@ int main(int argc, char** argv)
     NVGcontext* vg = nvgCreateGL3(NVG_ANTIALIAS | NVG_STENCIL_STROKES);
     if (!vg) { std::fprintf(stderr, "nanovg init failed\n"); return 1; }
     nvgCreateFont(vg, daw::theme::kLabelFont, (roboto + "Roboto-Bold.ttf").c_str());
-    nvgCreateFont(vg, daw::theme::kMonoFont, (jb + "JetBrainsMono-Regular.ttf").c_str());
+    nvgCreateFont(vg, daw::theme::kMonoFont, (roboto + "Roboto-Regular.ttf").c_str());
 
     Rml::ElementDocument* doc = app.context->LoadDocument(st.root + "/assets/ui/main.rml");
     if (doc) daw::ApplyColorScheme(doc, st.root); // Settings > Colors

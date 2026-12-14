@@ -1431,9 +1431,50 @@ void Engine::sfGlide(int ch, int frames)
     sfWheel(ch);
 }
 
-void Engine::runNoteFx(int frames, const FxContext& ctx)
+bool Engine::NoteRouteLoops(int dst, int src) const
 {
-    for (int c = 0; c < kChannels; ++c) {
+    if (src == dst) return true;
+    bool seen[kChannels] = {};
+    int stack[kChannels], n = 0;
+    stack[n++] = src; // walk up from src through what feeds it: reaching dst is a loop
+    seen[src] = true;
+    while (n) {
+        const int c = stack[--n];
+        for (int i = 0; i < FxCount(c); ++i) {
+            const Effect* fx = Fx(c, i);
+            const int s = fx && fx->IsNoteFx() ? fx->NoteSource() : -1;
+            if (s < 0 || s >= kChannels) continue;
+            if (s == dst) return true;
+            if (!seen[s]) { seen[s] = true; stack[n++] = s; }
+        }
+    }
+    return false;
+}
+
+void Engine::runNoteFx(int frames, const FxContext& ctx0)
+{
+    // Route effects: the channels they take notes from run first (in a loop, which the UI does not
+    // offer, one of them hears the other's previous block)
+    FxContext ctx = ctx0;
+    ctx.noteTaps = noteTap_.data();
+    bool routeSrc[kChannels] = {};
+    int order[kChannels], nOrder = 0;
+    uint8_t mark[kChannels] = {}; // 1 visiting, 2 placed
+    auto visit = [&](auto& self, int c) -> void {
+        mark[c] = 1;
+        for (const auto& fx : fx_[c]) {
+            const int s = fx->IsNoteFx() ? fx->NoteSource() : -1;
+            if (s < 0 || s >= kChannels || s == c) continue;
+            routeSrc[s] = true;
+            if (!mark[s]) self(self, s);
+        }
+        mark[c] = 2;
+        order[nOrder++] = c;
+    };
+    for (int c = 0; c < kChannels; ++c)
+        if (!mark[c]) visit(visit, c);
+    for (int oi = 0; oi < kChannels; ++oi) {
+        const int c = order[oi];
         // which note effects are active (a change: everything on this channel stops cleanly)
         int sig = 0;
         for (const auto& fx : fx_[c])
@@ -1463,15 +1504,25 @@ void Engine::runNoteFx(int frames, const FxContext& ctx)
             if (fxBend_[c] != 0) { fxBend_[c] = 0; applyBend(c); }
             sfWheel(c);
         }
-        bool active = false;
+        bool active = routeSrc[c]; // (a Route's source: its notes go this way too, for the taps)
         for (const auto& fx : fx_[c]) active |= fx->IsNoteFx() && !fx->bypass.load(std::memory_order_relaxed);
         noteFxOn_[c] = active;
         if (!active) { sfGlide(c, frames); continue; }
         const NoteBuf* in = &noteIn_[c];
         NoteBuf* bufs[2] = {&noteA_, &noteB_};
-        int k = 0;
+        NoteBuf* taps = routeSrc[c] ? &noteTap_[size_t(c) * kNoteTaps] : nullptr;
+        if (taps) {
+            for (int t = 0; t < kNoteTaps; ++t) taps[t].clear();
+            taps[1].assign(noteIn_[c]);
+        }
+        int k = 0, ni = 0;
         for (const auto& fx : fx_[c]) {
-            if (!fx->IsNoteFx() || fx->bypass.load(std::memory_order_relaxed)) continue;
+            if (!fx->IsNoteFx()) continue;
+            const int tap = 2 + ni++;
+            if (fx->bypass.load(std::memory_order_relaxed)) {
+                if (taps && tap < kNoteTaps) taps[tap].assign(*in);
+                continue;
+            }
             NoteBuf* out = bufs[k];
             out->clear();
             // a bend from an earlier effect goes past this one (which sees only notes)
@@ -1488,6 +1539,11 @@ void Engine::runNoteFx(int frames, const FxContext& ctx)
             } else fx->Notes(*in, *out, frames, ctx);
             in = out;
             k ^= 1;
+            if (taps && tap < kNoteTaps) taps[tap].assign(*in);
+        }
+        if (taps) {
+            taps[0].assign(*in);
+            for (int t = 2 + ni; t < kNoteTaps; ++t) taps[t].assign(*in); // (taps past the last effect: its end)
         }
         for (int i = 0; i < in->size(); ++i) {
             const NoteEv& e = (*in)[i];

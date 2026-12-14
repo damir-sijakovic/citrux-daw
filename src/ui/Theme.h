@@ -28,7 +28,7 @@ inline const NVGcolor led()      { return rgb(92, 255, 60); }
 inline const NVGcolor ledOff()   { return rgb(36, 64, 31); }
 
 constexpr const char* kLabelFont = "label"; // bold sans
-constexpr const char* kMonoFont = "mono";   // screen font
+constexpr const char* kMonoFont = "mono";   // screen font (Roboto Regular)
 
 // Beveled metal panel (light top-left edge, dark bottom-right edge).
 inline void metalPanel(NVGcontext* vg, float x, float y, float w, float h)

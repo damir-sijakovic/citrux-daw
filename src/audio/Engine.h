@@ -262,6 +262,8 @@ public:
     // Insert effects per channel, run before the fader; chain kMasterFx runs on the master bus
     // before the master fader (UI thread). The UI thread is the only one that changes a chain,
     // so it may read chains without locking.
+    // would a Route on channel `dst` taking notes from `src` close a loop (src is dst, or is fed from it)?
+    bool NoteRouteLoops(int dst, int src) const;
     int FxCount(int ch) const { return ch >= 0 && ch < kFxChains ? int(fx_[ch].size()) : 0; }
     Effect* Fx(int ch, int i) const { return i >= 0 && i < FxCount(ch) ? fx_[ch][i].get() : nullptr; }
     // Note effects always come first in a chain (they feed the instrument); AddFx keeps them
@@ -472,6 +474,7 @@ private:
     int nextSidechainId_ = 1;     // IDs are not reused while a song is open
     // note effects (audio thread)
     NoteBuf noteIn_[kChannels], noteA_, noteB_, noteC_;
+    std::vector<NoteBuf> noteTap_ = std::vector<NoteBuf>(size_t(kChannels) * kNoteTaps); // Route: [channel * kNoteTaps + tap]
     float fxBend_[kChannels] = {}; // the note effects' pitch bend (semitones)
     float levels_[kChannels] = {}; // each channel's last block, RMS after its effects (the Follower)
     void modulate(int frames, const FxContext& ctx); // the modulators move their sliders

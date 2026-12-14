@@ -364,6 +364,38 @@ It is built with plain `make`, with no CMake.
     right drag erases, and the wheel or **- / +** sets the brush size. **Random** makes a few
     blobs, arcs and spokes; **Clear** empties the disc. The drawing is saved with the song and in
     effect presets.
+  - **Drum Circle**: a step sequencer drawn as a circle, made for quick techno drums. Each ring is
+    one note, and the outer ring is the first. Each sector is a step, clockwise from the top. A
+    marked cell plays its ring's note when the playhead passes. It works with any instrument (Drum
+    Synth, a GM drum kit, a sampler, a synth). The rings start on General MIDI drum keys: kick,
+    clap, snare, closed hat, open hat and ride.
+    - **Steps**: 8 / 16 / 32.
+    - **Rate**: 1/8 .. 1/32, with triplets.
+    - **Swing**, **Gate**, **Velocity**.
+    - **Accent vel.**: the velocity of accented cells.
+    - **Trigger**: Song plays (follows the song position, and keys still reach the instrument) or
+      Key held (a key starts it from step 1; letting go stops it).
+
+    In the view, left click or drag marks and clears cells, and right click accents a cell. Each
+    ring has a note button: the wheel or a vertical drag changes its note, Shift + wheel by an
+    octave. The buttons on top are **< >** (shift the beat by a step), **Random** (a new groove,
+    each ring playing its usual part) and **Clear**. Presets: four on the floor, techno basic,
+    rolling hats, minimal, broken beat, electro, hard techno (32), breakbeat, eight-step pulse.
+  - **Route**: brings another channel's notes into this channel's note chain, so one sequencer
+    (Drum Circle, Note Circle, Pattern, a piano roll) can play several instruments.
+    - **Source**: the channel to take notes from. The list never offers a channel that would make
+      a loop: this channel, or one that already takes notes from it (directly or through others).
+    - **Tap**: Chain end (what the source's instrument plays), Input (its notes before its note
+      effects) or After note fx 1-8. The effect status shows which effect that is.
+    - **Mode**: Merge (the routed notes join this channel's own) or Replace (only the routed ones).
+    - **Low key / High key**: only the source's notes in this range, e.g. just the kick (C-2 / 36)
+      to a bass synth.
+    - **Transpose**.
+
+    The routed notes go on through this channel's note effects after Route (Arpeggiator, Chord,
+    Scale ...). The source keeps playing its own instrument. A muted source still sends notes, so
+    it can act as a silent "sequencer channel". Sources run first in each audio block, so routed
+    notes arrive with no delay.
   - **Chord**: every note also plays up to six more: **Shift 1-6** (-36..+36 semitones, 0 = off),
     each with an **Amount** (Mode **Velocity**: its velocity, % of the played one; **Chance**: how
     often it sounds). **Strum**: the notes start one after another, upward, Strum ms apart;

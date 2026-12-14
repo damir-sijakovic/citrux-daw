@@ -17,6 +17,17 @@ constexpr float kViewH = 280, kSbW = 10; // the view's height (its dp, the CSS),
 constexpr float kXRow = 8, kXNote = 34, kXVol = 70, kXFx = 98, kXEnd = 126, kXHelp = 142;
 const char* const kNames[12] = {"C-", "C#", "D-", "D#", "E-", "F-", "F#", "G-", "G#", "A-", "A#", "B-"};
 
+// a text in fixed character cells (kCh wide), so the columns and the edit cursor line up
+void cellText(NVGcontext* vg, float x, float y, const std::string& t)
+{
+    nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+    for (size_t i = 0; i < t.size(); ++i) {
+        const char c[2] = {t[i], 0};
+        nvgText(vg, x + (float(i) + .5f) * kCh, y, c, nullptr);
+    }
+    nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
+}
+
 std::string noteText(int note)
 {
     if (note == TrackerFx::kOff) return "===";
@@ -214,17 +225,17 @@ void TrackerView::Draw(NVGcontext* vg, float w, float h)
         char num[8];
         std::snprintf(num, sizeof num, "%02d", r);
         nvgFillColor(vg, r == play ? led() : r % 4 == 0 ? text() : text3());
-        nvgText(vg, kXRow, cy, num, nullptr);
+        cellText(vg, kXRow, cy, num);
         nvgFillColor(vg, row.note == TrackerFx::kEmpty ? text3() : row.note == TrackerFx::kOff ? text() : led());
-        nvgText(vg, kXNote, cy, noteText(row.note).c_str(), nullptr);
+        cellText(vg, kXNote, cy, noteText(row.note));
         char v[16];
         if (row.vol >= 0) std::snprintf(v, sizeof v, "%02X", row.vol); else std::snprintf(v, sizeof v, "--");
         nvgFillColor(vg, row.vol >= 0 ? text() : text3());
-        nvgText(vg, kXVol, cy, v, nullptr);
+        cellText(vg, kXVol, cy, v);
         char f[8];
         if (row.hasFx()) std::snprintf(f, sizeof f, "%X%02X", row.cmd, row.prm); else std::snprintf(f, sizeof f, "...");
         nvgFillColor(vg, row.hasFx() ? orange : text3());
-        nvgText(vg, kXFx, cy, f, nullptr);
+        cellText(vg, kXFx, cy, f);
     }
     for (float x : {kXNote - 5, kXVol - 5, kXFx - 5, kXEnd}) { // column lines
         nvgBeginPath(vg); nvgMoveTo(vg, x, top); nvgLineTo(vg, x, top + n * kRowH);

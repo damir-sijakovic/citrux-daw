@@ -220,6 +220,7 @@ void EffectsPanel::renderOptions()
             rml += "<select class=\"fxsel fxscsel\" id=\"fxs" + si + "\" pi=\"" + si + "\"><option value=\"0\">None</option>";
             for (int c : RackChannels()) {
                 if (c == State().channel && !State().master && State().bus < 0) continue; // not itself
+                if (fx->IsNoteFx() && eng.NoteRouteLoops(State().channel, c)) continue; // Route: never a loop
                 char b[96];
                 std::snprintf(b, sizeof b, "CH%02d %s", c + 1, eng.ChannelName(c).c_str());
                 rml += "<option value=\"" + std::to_string(c + 1) + "\">" + esc(b) + "</option>";

@@ -45,7 +45,14 @@ struct FxContext {
     const float* const* taps = nullptr;
     // every channel's loudness in the last block (RMS after its effects; 0 when silent): the Follower
     const float* levels = nullptr;
+    // every channel's notes at its note taps this block ([channel * kNoteTaps + tap], see
+    // Effect::NoteTap; filled only for channels a Route takes notes from): the Route effect
+    const class NoteBuf* noteTaps = nullptr;
 };
+
+// note taps of a channel: 0 its note chain's end, 1 its input (before its note effects), 2.. after
+// each of its first 8 note effects
+constexpr int kNoteTaps = 10;
 
 // A note travelling through a channel's note effects to its instrument. `from` >= 0 asks the
 // instrument to glide: an "on" whose `from` key is still sounding slides that voice to `key`
@@ -68,6 +75,7 @@ public:
     static constexpr int kCap = 256;
     void clear() { n_ = 0; }
     void push(const NoteEv& e) { if (n_ < kCap) ev_[n_++] = e; }
+    void assign(const NoteBuf& o) { n_ = o.n_; for (int i = 0; i < n_; ++i) ev_[i] = o.ev_[i]; } // (only the events used)
     int size() const { return n_; }
     const NoteEv& operator[](int i) const { return ev_[i]; }
 private:
@@ -119,6 +127,8 @@ public:
     virtual bool IsNoteFx() const { return false; }
     virtual bool IsModFx() const { return false; } // a modulator (ModFx.h): first in the chain, moves a slider
     virtual int SourceChannel() const { return -1; } // a channel (0-based) whose audio this effect hears
+    virtual int NoteSource() const { return -1; } // a channel (0-based) whose notes this note effect takes (Route)
+    virtual int NoteTap() const { return 0; }     // ... at which of its note taps
     virtual void Notes(const NoteBuf& in, NoteBuf& out, int frames, const FxContext& ctx) {}
     virtual void NotesReset() {} // forget held / sounding notes (panic, chain changes)
     // every note the channel's instrument starts / stops (after the note effects), told to its
