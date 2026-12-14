@@ -396,6 +396,16 @@ It is built with plain `make`, with no CMake.
     Scale ...). The source keeps playing its own instrument. A muted source still sends notes, so
     it can act as a silent "sequencer channel". Sources run first in each audio block, so routed
     notes arrive with no delay.
+  - **Note Delay**: a latency. Every note (and pitch bend) comes out later by a set time and
+    nothing else changes. The channel plays a little behind, for a laid-back feel or to line up a
+    layer.
+    - **Sync**: Time (ms) or Tempo.
+    - **Time**: 0-2000 ms.
+    - **Division**: 1/64 .. 1 bar, with triplets and dotted values.
+
+    There are no negative times (a note can't come out before it is played). Notes start at audio
+    block boundaries, so the delay is rounded to the nearest block (about 5 ms). Presets: laid
+    back 15 ms, behind 30 ms, lazy 60 ms, 1/32, 1/16 and 1/8 late.
   - **Chord**: every note also plays up to six more: **Shift 1-6** (-36..+36 semitones, 0 = off),
     each with an **Amount** (Mode **Velocity**: its velocity, % of the played one; **Chance**: how
     often it sounds). **Strum**: the notes start one after another, upward, Strum ms apart;
