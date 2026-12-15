@@ -19,6 +19,24 @@ ROOT = os.path.dirname(HERE)
 PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"]
 
 
+def effect_types():
+    """The effect type IDs, read from the app's own list (src/audio/Effects.cpp EffectTypes), so the
+    tool always offers every effect; the list below is the fallback when the source is not there."""
+    try:
+        with open(os.path.join(ROOT, "src", "audio", "Effects.cpp"), encoding="utf-8") as f:
+            src = f.read()
+        body = src[src.index("const std::vector<EffectType>& EffectTypes()"):]
+        ids = re.findall(r'^\s*\{"([a-z0-9]+)", "[^"]*", "', body, re.M)
+        if ids:
+            return ids
+    except (OSError, ValueError):
+        pass
+    return ["echo", "voicechanger", "vocoder", "tempodelay", "filter", "highpass", "lowpass", "pitchshift", "noise", "glitch", "reverb", "convolution", "shimmer", "compressor", "transient", "distortion", "waveshaper", "chorus", "flanger", "vibrato", "stereo", "analyzer", "oscilloscope", "sidechain", "stereoscope", "multiband", "squash", "lfo", "random", "follower", "steps", "chord", "arp", "glide", "notecircle", "drumcircle", "route", "notedelay", "recorder", "pattern", "tracker", "velocity", "pitch", "scale", "noterandom", "geq", "binaural", "samplereducer", "preamp", "overdrive", "guitarphaser", "guitarreverb", "overdrive2", "distortion1", "wah", "spectral", "sfreeze", "ssmear", "srobot", "swhisper", "sgate", "freqshift", "ringmod", "curvegate", "wowflutter", "guitardelay", "guitarchorus", "limiter"]
+
+
+EFFECT_TYPES = effect_types()
+
+
 def socket_path():
     if os.environ.get("DSDAW_SOCKET"):
         return os.environ["DSDAW_SOCKET"]
@@ -511,7 +529,7 @@ TOOLS = [
          "(e.g. binaural) take params {\"preset\": \"Studio, near field\"}; other params in the same call apply on top.",
          {"channel": CH0, "bus": {"type": "integer", "minimum": 1, "maximum": 4},
           "action": {"type": "string", "enum": ["add", "set", "remove", "clear", "up", "down"]},
-          "type": {"type": "string", "enum": ["echo", "filter", "reverb", "convolution", "compressor", "transient", "distortion", "waveshaper", "chorus", "flanger", "vibrato", "stereo", "analyzer", "oscilloscope", "sidechain", "stereoscope", "multiband", "squash", "binaural", "geq", "arp", "glide", "curvegate", "guitardelay", "wowflutter", "limiter", "highpass", "lowpass", "noise", "pitchshift", "sfreeze", "ssmear", "srobot", "swhisper", "sgate", "freqshift", "ringmod", "shimmer", "glitch", "lfo", "random", "follower", "steps", "noterandom", "scale", "pitch", "velocity", "pattern", "notecircle", "drumcircle", "route", "notedelay", "recorder", "chord", "tracker", "tempodelay", "vocoder", "voicechanger"]},
+          "type": {"type": "string", "enum": EFFECT_TYPES},
           "index": {"type": "integer"}, "params": {"type": "object", "description": "e.g. {\"sync\": \"1/8 D\", \"feedback\": 40}; convolution also takes {\"file\": \"resources/samples/...wav\"} (the impulse response, Source becomes Sample file)"},
           "bypass": {"type": "boolean"}},
          ["action"]),

@@ -1,6 +1,18 @@
 # DS-DAW 2
 
-SoundFont channel rack + mixer, using the same GUI as `../project` (GLFW + RmlUi + nanovg).
+Citrux (DS-DAW 2) is a pattern-and-playlist DAW for Linux: a 32-channel rack, piano roll,
+playlist, mixer with send buses, automation and audio clips, drawn with GLFW + RmlUi + nanovg.
+
+* **Instruments**: SoundFont (one `.sf2` per channel), Sampler, Drum Sampler, Slicer, Drum Synth,
+  HexWave, Wavetable, FM (Dexed, and an exact DX7), Mono, Acid, Oldtimer, Strings, Chip, Granular,
+  Additive, Noise and a singing voice (MBROLA).
+* **68 effects**: audio effects (dynamics, filters, delays, reverbs, convolution, distortion,
+  spectral and guitar pedals), modulators, and note effects that sit before the instrument
+  (Arpeggiator, Chord, Pattern, Tracker, Note Circle, Drum Circle, Route, Note Delay, Recorder ...).
+* Songs, effect and instrument presets, WAV export, MIDI input, English and Croatian interface,
+  and a remote-control socket with an MCP server (`tools/ds-daw-mcp.py`) so an AI assistant can
+  build songs.
+
 It is built with plain `make`, with no CMake.
 
 ## Build / run

@@ -26,6 +26,13 @@ def add(t):
     if re.match(r"^[a-z][a-z0-9]*(-[a-z0-9]+)+$", t): return              # element ids (fx-status)
     if re.match(r"^[A-G](#|b)?-?\d$", t) or re.match(r"^[A-Za-z@{]{1,2}:?$", t) and t not in ("Ya", "Oh", "Eh", "Uh", "La", "Da", "Ba", "Ma", "Ha", "OK", "On", "FX"):
         return                                                             # note names, phonemes, single letters
+    if re.fullmatch(r"[.xX]{4,}", t): return                                # step patterns (Drum Circle presets)
+    toks = t.split()
+    if len(toks) >= 4 and all(re.fullmatch(r"[A-G]#?\^?[udas]*|-|~", x) for x in toks): return  # Pattern preset lines
+    if t[0] in ',"]' or t.endswith('"'): return                             # code, pieces around a quoted name
+    if re.match(r"^\d\d [A-G=-]", t) or re.fullmatch(r"[A-G][#^-]", t): return  # Tracker preset rows, note names
+    if re.fullmatch(r"[a-z]+:", t) or "@" in t: return                      # id prefixes, addresses
+    if re.match(r"^(and|is|version) ", t): return                           # the middle / end of a sentence built in code
     texts.add(t)
 
 # the layout: text between tags
