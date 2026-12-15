@@ -59,6 +59,7 @@ struct AppState {
     std::string showWindow, hideWindow; // requests (the remote): a window to open / close
     int chooseWavetable = -1;    // request: file dialog for the selected wavetable channel's oscillator 0 / 1 table
     int chooseFxFileChain = -1, chooseFxFileIndex = -1; // request: file dialog for an effect's sample (Convolution)
+    int noteDragChain = -1, noteDragIndex = -1; // a Recorder effect's notes being dragged (onto the piano roll)
     bool chooseSample = false;   // request: file dialog for the selected channel's sample (a Slicer's loop too)
     int slicerSel = 0;           // the Slicer's selected slice (Instrument window)
     int drumPad = 0;             // the Drum Sampler's selected pad (0..15)

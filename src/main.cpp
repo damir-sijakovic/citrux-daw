@@ -40,6 +40,7 @@
 #include "ui/MultibandView.h"
 #include "ui/NoteCircleView.h"
 #include "ui/DrumCircleView.h"
+#include "ui/RecorderView.h"
 #include "ui/LimiterView.h"
 #include "ui/ScaleView.h"
 #include "ui/PitchView.h"
@@ -422,6 +423,7 @@ int main(int argc, char** argv)
     Rml::ElementInstancerGeneric<daw::MultibandView> multibandInstancer;
     Rml::ElementInstancerGeneric<daw::NoteCircleView> noteCircleInstancer;
     Rml::ElementInstancerGeneric<daw::DrumCircleView> drumCircleInstancer;
+    Rml::ElementInstancerGeneric<daw::RecorderView> recorderInstancer;
     Rml::ElementInstancerGeneric<daw::LimiterView> limiterInstancer;
     Rml::ElementInstancerGeneric<daw::ScaleView> scaleInstancer;
     Rml::ElementInstancerGeneric<daw::PitchView> pitchInstancer;
@@ -456,6 +458,7 @@ int main(int argc, char** argv)
     Rml::Factory::RegisterElementInstancer("fxmultiband", &multibandInstancer);
     Rml::Factory::RegisterElementInstancer("fxnotecircle", &noteCircleInstancer);
     Rml::Factory::RegisterElementInstancer("fxdrumcircle", &drumCircleInstancer);
+    Rml::Factory::RegisterElementInstancer("fxrecorder", &recorderInstancer);
     Rml::Factory::RegisterElementInstancer("fxlimiter", &limiterInstancer);
     Rml::Factory::RegisterElementInstancer("fxscale", &scaleInstancer);
     Rml::Factory::RegisterElementInstancer("fxpitch", &pitchInstancer);

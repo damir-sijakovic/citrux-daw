@@ -1,4 +1,5 @@
 #include "ui/WindowManager.h"
+#include "audio/RecorderFx.h"
 #include <sys/stat.h>
 #include "ui/Dialog.h"
 #include "AppState.h"
@@ -417,6 +418,30 @@ void WindowManager::dropRecording()
     if (win != "win-pianoroll") { st.notify("DROP THE RECORDING ON THE PIANO ROLL"); return; }
     const std::vector<Engine::LoopNote> ev = Audio().LooperNotes();
     if (ev.empty()) { st.notify("NOTHING RECORDED"); return; }
+    std::vector<RecorderFx::RecNote> notes;
+    for (const auto& n : ev) notes.push_back({n.beat, n.on, n.key, n.vel});
+    dropNotes(notes, 0);
+}
+
+void WindowManager::dropNoteFx()
+{
+    AppState& st = State();
+    auto* fx = dynamic_cast<RecorderFx*>(Audio().Fx(st.noteDragChain, st.noteDragIndex));
+    st.noteDragChain = st.noteDragIndex = -1;
+    if (!fx) return;
+    Rml::Element* hover = doc_->GetContext() ? doc_->GetContext()->GetHoverElement() : nullptr;
+    std::string win;
+    for (Rml::Element* x = hover; x; x = x->GetParentNode())
+        if (x->IsClassSet("win")) { win = x->GetId(); break; }
+    if (win != "win-pianoroll") { st.notify("DROP THE RECORDING ON THE PIANO ROLL"); return; }
+    const std::vector<RecorderFx::RecNote> ev = fx->Recorded();
+    if (ev.empty()) { st.notify("NOTHING RECORDED"); return; }
+    dropNotes(ev, fx->QuantizeBeats());
+}
+
+void WindowManager::dropNotes(const std::vector<RecorderFx::RecNote>& ev, double quant)
+{
+    AppState& st = State();
     Pattern* p = st.pattern();
     PianoRollView* pr = pianoRoll();
     if (!p || !pr) { st.notify("NO PATTERN"); return; }
@@ -436,7 +461,7 @@ void WindowManager::dropRecording()
         Note note;
         note.id = st.song.newId();
         note.key = n.key;
-        note.start = at + startAt[n.key];
+        note.start = at + (quant > 0 ? std::round(startAt[n.key] / quant) * quant : startAt[n.key]);
         note.length = std::max(1.0 / 64, n.beat - startAt[n.key]);
         note.velocity = velAt[n.key];
         p->notes.push_back(note);
@@ -880,6 +905,7 @@ void WindowManager::ProcessEvent(Rml::Event& e)
     switch (e.GetId()) {
     case Rml::EventId::Mousedown:
         if (Win* w = winFor(t)) focus(*w);
+        st.noteDragChain = st.noteDragIndex = -1; // (a Recorder's handle sets it again, after this)
         for (Rml::Element* x = t; x; x = x->GetParentNode())
             if (x->HasAttribute("recdrag")) { recDrag_ = true; break; } // the recorder's file icon
         break;
@@ -1068,12 +1094,13 @@ void WindowManager::ProcessEvent(Rml::Event& e)
         break;
 
     case Rml::EventId::Drag: {
-        if (recDrag_) { // the recording follows the mouse (onto the piano roll)
+        if (recDrag_ || st.noteDragChain >= 0) { // the recording follows the mouse (onto the piano roll)
             const float mx = e.GetParameter<float>("mouse_x", 0.f), my = e.GetParameter<float>("mouse_y", 0.f);
             recX_ = mx;
             recY_ = my;
             if (Rml::Element* g = doc_->GetElementById("dragghost")) {
-                g->SetInnerRML(std::to_string(Audio().LooperCount() / 2) + " notes");
+                const auto* rf = st.noteDragChain >= 0 ? dynamic_cast<RecorderFx*>(Audio().Fx(st.noteDragChain, st.noteDragIndex)) : nullptr;
+                g->SetInnerRML(std::to_string((rf ? rf->EventCount() : Audio().LooperCount()) / 2) + " notes");
                 g->SetClass("on", true);
                 g->SetProperty("left", std::to_string(int(mx + 14)) + "px");
                 g->SetProperty("top", std::to_string(int(my + 8)) + "px");
@@ -1102,6 +1129,11 @@ void WindowManager::ProcessEvent(Rml::Event& e)
             recDrag_ = false;
             if (Rml::Element* g = doc_->GetElementById("dragghost")) g->SetClass("on", false);
             dropRecording();
+            break;
+        }
+        if (st.noteDragChain >= 0) {
+            if (Rml::Element* g = doc_->GetElementById("dragghost")) g->SetClass("on", false);
+            dropNoteFx();
             break;
         }
         drag_ = Drag::None;

@@ -406,6 +406,19 @@ It is built with plain `make`, with no CMake.
     There are no negative times (a note can't come out before it is played). Notes start at audio
     block boundaries, so the delay is rounded to the nearest block (about 5 ms). Presets: laid
     back 15 ms, behind 30 ms, lazy 60 ms, 1/32, 1/16 and 1/8 late.
+  - **Recorder**: records the notes that reach it and passes them on unchanged. Put it after a
+    generator (Drum Circle, Note Circle, Pattern, Arpeggiator, Chord ...) to keep what it played as
+    real notes, or first in the chain to record what you play.
+    - **REC** starts a new take, **STOP** ends it, **CLEAR** empties it.
+    - **Drag to piano roll**: drag the handle onto the piano roll, and the recording becomes notes
+      in the pattern shown, where you drop it (undoable; the pattern grows to whole bars if needed).
+    - **Start**: Now (from the REC click), First note (it waits; the first note lands on beat 0) or
+      With the song (it waits for the song to play and stops with it; times count from the bar the
+      song started in, so the groove keeps its place in the bar).
+    - **Length**: Free, or 1-16 bars (then it stops by itself).
+    - **Quantize**: Off or 1/32 .. 1/4, the note starts on dropping.
+
+    The view shows the take as a small piano roll, with the playhead while recording.
   - **Chord**: every note also plays up to six more: **Shift 1-6** (-36..+36 semitones, 0 = off),
     each with an **Amount** (Mode **Velocity**: its velocity, % of the played one; **Chance**: how
     often it sounds). **Strum**: the notes start one after another, upward, Strum ms apart;

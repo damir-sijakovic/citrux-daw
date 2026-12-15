@@ -3406,6 +3406,7 @@ std::unique_ptr<Effect> MakeNoteCircle(); // NoteCircle.cpp
 std::unique_ptr<Effect> MakeDrumCircle(); // DrumCircle.cpp
 std::unique_ptr<Effect> MakeRouteFx(); // RouteFx.cpp
 std::unique_ptr<Effect> MakeNoteDelay(); // NoteDelay.cpp
+std::unique_ptr<Effect> MakeRecorderFx(); // RecorderFx.cpp
 std::unique_ptr<Effect> MakeShimmer(); // Shimmer.cpp
 std::unique_ptr<Effect> MakeGlitchFx();  // GlitchFx.cpp
 std::unique_ptr<Effect> MakeChordFx();   // ChordFx.cpp
@@ -3467,6 +3468,7 @@ const std::vector<EffectType>& EffectTypes()
         {"drumcircle", "Drum Circle", "Note effect: a step sequencer in a circle, one note (drum) per ring; marked cells play as the playhead sweeps round", &MakeDrumCircle},
         {"route", "Route", "Note effect: brings in another channel's notes (at the end of its note chain, its input or after one of its note effects), so one sequencer plays several instruments", &MakeRouteFx},
         {"notedelay", "Note Delay", "Note effect: a latency; every note comes out later by a set time (ms or a note value)", &MakeNoteDelay},
+        {"recorder", "Recorder", "Note effect: records the notes that reach it; drag the recording onto the piano roll", &MakeRecorderFx},
         {"pattern", "Pattern", "Note effect: a 16 / 32-step bass line (note, octave, accent, slide, tie / rest) started by a key", &MakePatternFx},
         {"tracker", "Tracker", "Note effect: one tracker column (note, volume, FX: arpeggio, slides, vibrato, retrigger, delay...) started by a key", &MakeTrackerFx},
         {"velocity", "Velocity", "Note effect: velocities onto a curve and range (drive, compand, random); clip, gate or fixed", &MakeVelocityFx},
