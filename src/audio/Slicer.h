@@ -44,7 +44,6 @@ struct SliceSet {
 // Slicing (UI thread): transients (sensitivity 0..100) or an even grid of the loop's beats.
 std::vector<size_t> FindSlices(const SampleData& s, int mode, float sensitivity, int beats);
 int GuessBeats(const SampleData& s); // the beat count that gives a tempo nearest 120 BPM (80..160)
-const char* SlicerBeatChoice(int beats); // label for a beat count
 
 // The voices of one channel. Audio thread only (SetSlices under the engine lock).
 class SlicerSynth {

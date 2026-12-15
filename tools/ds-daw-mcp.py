@@ -400,7 +400,7 @@ TOOLS = [
          {"bpm": {"type": "number"}}),
     tool("daw_set_tempo", t_tempo, "Set the tempo.", {"bpm": {"type": "number", "minimum": 20, "maximum": 400}}, ["bpm"]),
     tool("daw_set_instrument", t_instrument,
-         "Or the Slicer (slicer=\"drum-loops/amen.wav\", a WAV loop in resources/samples): it cuts the loop at its "
+         "Or the Slicer (slicer=\"drumloops/breakbeat1.flac\", a WAV or FLAC loop in resources/samples): it cuts the loop at its "
          "transients, slice 1 on key 60 (C4), slice 2 on 61...; slicer_dump=true writes the slices into the channel's "
          "pattern (the loop plays back; rearrange the notes for new grooves); slicer_params: sliceby transients|1/4grid|"
          "1/8grid|1/16grid, sensitivity %, beats 1..64, pitch st, fittotempo, attack / decay ms, declick, playtoend, gate, volume dB. "

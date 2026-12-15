@@ -1,6 +1,8 @@
-# DS-DAW 2 — SoundFont channel rack + mixer.
+# Citrux (DS-DAW 2): a pattern-and-playlist DAW.
 #
-#   make            build ./citrux (parallel: make -j$(nproc))
+#   make            build ./citrux (parallel: make -j$(nproc)), optimized with debug info
+#   make release    build ./citrux-release: optimized, no debug info, stripped (a few MB instead
+#                   of ~120); its objects go to build-release/, so the two builds do not mix
 #   make run        build and run
 #   make clean      remove app objects (keeps the vendor libraries)
 #   make distclean  remove everything that was built
@@ -63,7 +65,7 @@ LIB_RML  := $(BUILD)/librmlui.a
 LIB_NVG  := $(BUILD)/libnanovgx2.a
 
 # ---------------------------------------------------------------- rules
-.PHONY: all run clean distclean
+.PHONY: all run clean distclean release
 all: $(TARGET)
 
 $(TARGET): $(APP_OBJ) $(DEX_OBJ) $(MBR_OBJ) $(LIB_RML) $(LIB_NVG)
@@ -122,6 +124,11 @@ $(BUILD)/src/%.o: src/%.c
 	@echo "  CC   $<"
 	@$(CC) $(CFLAGS) -w -c $< -o $@
 
+release:
+	@$(MAKE) --no-print-directory BUILD=build-release OPT=-O2 TARGET=citrux-release citrux-release
+	@strip citrux-release
+	@ls -lh citrux-release | awk '{print "  " $$5 "  citrux-release"}'
+
 run: $(TARGET)
 	./$(TARGET)
 
@@ -129,6 +136,6 @@ clean:
 	rm -rf $(BUILD)/src $(BUILD)/$(RMLUI)/Backends $(TARGET)
 
 distclean:
-	rm -rf $(BUILD) $(TARGET)
+	rm -rf $(BUILD) $(TARGET) build-release citrux-release
 
 -include $(shell find $(BUILD) -name '*.d' 2>/dev/null)

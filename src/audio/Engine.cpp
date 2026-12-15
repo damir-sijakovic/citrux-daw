@@ -26,7 +26,6 @@ bool validCh(int ch) { return ch >= 0 && ch < kChannels; }
 bool validFx(int ch) { return ch >= 0 && ch < kFxChains; }
 } // namespace
 
-int DefaultProgram(int ch) { return validCh(ch) ? kDefaultProgram[ch] : 0; }
 
 float FaderToGain(float pos) { return pos <= 0 ? 0.f : 2.f * std::pow(std::clamp(pos, 0.f, 1.f), kFaderExp); }
 float GainToFader(float gain) { return gain <= 0 ? 0.f : std::clamp(std::pow(gain / 2.f, 1.f / kFaderExp), 0.f, 1.f); }
@@ -920,7 +919,6 @@ bool Engine::SetVocalVoice(int ch, const std::string& path, std::string& error)
 }
 
 std::string Engine::VocalVoice(int ch) const { return validCh(ch) && vocalSynths_[ch] ? vocalSynths_[ch]->VoicePath() : std::string(); }
-std::string Engine::VocalPhonemes(int ch) const { return validCh(ch) && vocalSynths_[ch] ? vocalSynths_[ch]->Phonemes() : std::string(); }
 
 
 void Engine::SetDrumSampler(int ch)

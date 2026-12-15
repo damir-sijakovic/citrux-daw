@@ -187,12 +187,6 @@ int ChipSynth::Active() const
     return n;
 }
 
-float ChipSynth::white()
-{
-    seed_ = seed_ * 1664525u + 1013904223u;
-    return float(seed_ >> 8) / 8388608.f - 1.f;
-}
-
 /* ------------------------------------------------------------ sound */
 
 // One frame (1/60 or 1/50 s): the envelope's 4-bit steps, the arpeggio, the sweep, the duty sweep.

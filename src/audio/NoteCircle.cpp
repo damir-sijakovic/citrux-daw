@@ -42,8 +42,6 @@ const std::vector<ParamInfo>& NoteCircle::Params() const
     return ps;
 }
 
-bool NoteCircle::IsBlack(int s) { return s == 1 || s == 3 || s == 6 || s == 8 || s == 10; }
-
 // a ring is a piano keyboard bent round: 7 white keys around, the 5 black keys in its outer part
 int NoteCircle::KeyAt(int rings, float angle01, float radius01)
 {

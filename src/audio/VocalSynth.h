@@ -46,7 +46,6 @@ public:
     bool SetVoice(const std::string& path, std::string& error);
     const std::string& VoicePath() const { return path_; }
     std::string VoiceName() const;
-    std::string Phonemes() const; // the voice's phonemes (for the window)
 
     void NoteOn(int key, float velocity);
     void NoteOff(int key);

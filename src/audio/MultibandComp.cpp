@@ -28,7 +28,6 @@ FxPreset preset(const char* name, float knee, float f1, float f2, float f3, B b0
 }
 } // namespace
 
-const char* MultibandComp::BandName(int b) { return kBandNames[std::clamp(b, 0, 3)]; }
 
 void MultibandComp::Svf::set(float fc, int rate)
 {

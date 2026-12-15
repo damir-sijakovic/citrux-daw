@@ -44,7 +44,6 @@ icon { display: block; width: 16dp; height: 16dp; }
 .logo { display: flex; align-items: center; font-size: 15dp; color: #b7dea7; margin-right: 8dp; padding: 0dp 2dp; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
 .logoimg { width: 52dp; height: 31dp; position: relative; top: 2dp; } /* logo.png: its drawn part (76 x 45, the img rect) to the toolbar's height */
 .logo:hover, .logo.on { color: #ffffff; background-color: #ffffff18; }
-.caret { font-family: Roboto; font-weight: normal; font-size: 11dp; margin-left: 4dp; color: #9ba4ae; }
 .menu { display: none; position: absolute; left: 6dp; top: 30dp; z-index: 10000; min-width: 170dp; padding: 3dp;
 	box-shadow: #0000008c 3dp 4dp 10dp 0dp; }
 .menu.open { display: block; }
@@ -124,15 +123,11 @@ input selection { background-color: #3c5266; }
 .ic { width: 11dp; height: 9dp; margin: 0 5dp 0 1dp; border-width: 1dp; border-color: #b7dea7; background-color: #3a4b44; }
 .ic.open { background-color: #4e6658; }
 .ic-cat { border-color: #d6dbde; background-color: #2b3a33; }
-.ic-audio { border-color: #5cff3c; background-color: #16301a; border-radius: 1dp; }
 .ic-plugin { border-color: #d6dbde; background-color: #3c5266; }
 .ic-preset { border-color: #9ba4ae; background-color: #2f3a3f; }
-.ic-project { border-color: #d6dbde; background-color: #2f3a3f; }
-.ic-midi { border-color: #1a2024; background-color: #ecf2ee; }
 .nm { flex: 1; overflow: hidden; }
 .mt { color: #56656a; font-size: 11dp; margin-left: 6dp; }
 .row.cat .mt { font-family: Roboto; font-size: 10dp; color: #9ba4ae; }
-.hl { color: #5cff3c; }
 
 scrollbarvertical { width: 12dp; }
 scrollbarvertical slidertrack { background-color: #0f1214; }
@@ -234,10 +229,6 @@ pianoroll { display: block; flex: 1 1 0; drag: drag; }
 	border-width: 1dp; border-color: #1a2024;
 }
 .abtn:active { decorator: linear-gradient(180deg, #8fb784, #b7dea7); }
-.placeholder {
-	flex: 1 1 0; padding-top: 60dp; text-align: center;
-	font-family: Roboto; font-weight: normal; font-size: 15dp; color: #3f5045;
-}
 
 /* ---------- select ---------- */
 select {
@@ -260,7 +251,6 @@ select selectbox option:hover, select selectbox option:checked { background-colo
 /* =================================================================== DS-DAW 2 additions */
 .tlabel { color: #9ba4ae; font-size: 8dp; text-transform: uppercase; margin: 0 2dp 0 4dp; flex-shrink: 0; white-space: nowrap; }
 #midi-route { flex-shrink: 0; }
-#sf-name { width: 150dp; font-size: 12dp; overflow: hidden; white-space: nowrap; cursor: pointer; }
 #ch-num, #oct, #vel { width: 34dp; text-align: right; padding: 0 5dp; }
 #ch-preset { width: 160dp; min-width: 40dp; flex-shrink: 1; font-size: 12dp; overflow: hidden; white-space: nowrap; } /* the one that gives way in a narrow window */
 #ch-preset:hover { color: #ffffff; }
@@ -280,8 +270,6 @@ select selectbox option:hover, select selectbox option:checked { background-colo
 .pn { color: #56656a; width: 30dp; font-size: 11dp; }
 .row.sel .pn { color: #d9d9d9; }
 .row.cur .nm { color: #5cff3c; }
-.ic-sf2 { border-color: #e2c46e; background-color: #3f3720; }
-.ic-sf2.cur { border-color: #5cff3c; background-color: #16301a; }
 .ic-wav { border-color: #8fd0ff; background-color: #1d3140; }
 .ic-wav.cur { border-color: #5cff3c; background-color: #16301a; }
 
@@ -316,7 +304,6 @@ select selectbox option:hover, select selectbox option:checked { background-colo
 .ival { flex: 1; height: 18dp; padding: 0 6dp; line-height: 16dp; overflow: hidden; white-space: nowrap;
 	font-family: Roboto; font-weight: normal; font-size: 12dp; color: #b7dea7; }
 #inst-smpname { color: #8fd0ff; }
-#inst-sfname { cursor: pointer; }
 #inst-preset { flex: 1; width: auto; }
 #dexed-bank { width: 70dp; flex-shrink: 0; margin-right: 4dp; }
 #dexed-voice { flex: 1; width: auto; }
@@ -410,17 +397,6 @@ fxbands { display: block; height: 130dp; margin-bottom: 6dp; border-width: 1dp; 
 .fxtog.on { color: #5cff3c; }
 /* Drum Synth */
 #drps1 { width: 240dp; } /* the Drum Synth key: "42 Closed Hi Hat" */
-.dpads { display: flex; flex-direction: column; gap: 4dp; }
-.dprow { display: flex; flex-direction: row; gap: 4dp; }
-.dpad { flex: 1 1 0; height: 44dp; display: flex; flex-direction: column; padding: 3dp 5dp; background-color: #1a1f22; border-width: 1dp; border-color: #33434a; }
-.dpad.used { background-color: #22302a; border-color: #46604f; }
-.dpad:hover { background-color: #2b3b33; }
-.dpad:active { background-color: #3d6b3a; }
-.dpad.sel { border-color: #5cff3c; }
-.dpad.muted { opacity: 0.45; }
-.dpnum { font-size: 9dp; color: #8a969e; }
-.dpname { font-size: 11dp; color: #d9d9d9; white-space: nowrap; overflow: hidden; }
-.dpad.used .dpname { color: #b7dea7; }
 input.fxs { flex: 1 1 0; width: auto; height: 16dp; }
 input.fxs slidertrack { height: 6dp; margin-top: 5dp; background-color: #0b0e10; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }
 input.fxs sliderprogress { height: 4dp; margin-top: 6dp; margin-left: 1dp; background-color: #6f9a63; }

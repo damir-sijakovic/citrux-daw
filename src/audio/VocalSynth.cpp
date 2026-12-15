@@ -146,15 +146,6 @@ std::string VocalSynth::VoiceName() const
     return path_.empty() ? std::string() : std::filesystem::path(path_).filename().string();
 }
 
-std::string VocalSynth::Phonemes() const
-{
-    std::lock_guard<std::mutex> lock(const_cast<std::mutex&>(m_));
-    if (!mb_) return {};
-    char b[2048];
-    mbv_phonemes(mb_, b, sizeof b);
-    return b;
-}
-
 void VocalSynth::worker()
 {
     std::unique_lock<std::mutex> lock(m_);

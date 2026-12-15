@@ -1,4 +1,6 @@
 build/
+build-release/
+citrux-release
 ds-daw2
 citrux
 *.o

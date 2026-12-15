@@ -79,7 +79,6 @@ struct Song {
     int newId() { return ++lastId; }
     Pattern& addPattern(int channel); // new empty 1-bar pattern
 
-    static Song makeDemo();
     // Empty song: no clips, default tracks, 120 BPM, one empty pattern on channel 1.
     // Ids keep counting up, so ids held by views never match new notes / clips.
     void clear();

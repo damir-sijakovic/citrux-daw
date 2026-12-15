@@ -223,7 +223,6 @@ public:
     VocalParams vocal[kChannels];
     bool SetVocalVoice(int ch, const std::string& path, std::string& error); // UI thread ("" = none)
     std::string VocalVoice(int ch) const;    // its path
-    std::string VocalPhonemes(int ch) const;
     // an Empty channel: no instrument (its effects, fader and sends still run: e.g. for routed Audio Clips)
     void SetEmptyChannel(int ch);
     bool IsEmptyChannel(int ch) const { return ch >= 0 && ch < kChannels && emptyMode_[ch].load(std::memory_order_relaxed); }
@@ -532,7 +531,6 @@ Engine& Audio();
 
 // Fader position (0..1) <-> linear gain. 0.8 = 0 dB, 1.0 = +6 dB.
 // Default GM program of a rack channel (the drum channel uses bank 128).
-int DefaultProgram(int ch);
 
 float FaderToGain(float pos);
 float GainToFader(float gain);

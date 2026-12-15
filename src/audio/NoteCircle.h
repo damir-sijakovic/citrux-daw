@@ -45,7 +45,6 @@ public:
 
     // the key a cell of the (unturned) keyboard belongs to: ring * 12 + semitone, -1 = none
     static int KeyAt(int rings, float angle01, float radius01); // radius01: 0 = inner edge, 1 = outer
-    static bool IsBlack(int semitone);
     int FirstKey() const { return 12 * (1 + std::clamp(int(Get(kLowest)), 0, 6)); } // C0 = 12
 
     std::atomic<float> shownTurn{0};    // the disc's angle now (turns, 0..1), for the view

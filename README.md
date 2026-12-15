@@ -21,6 +21,8 @@ It is built with plain `make`, with no CMake.
     make -j$(nproc)
     ./citrux [some.sf2]
 
+`make release` builds `./citrux-release`: optimized, without debug info and stripped (about 6 MB
+instead of about 120), from its own `build-release/` folder.
 `make clean` removes only the app objects. `make distclean` also removes the vendor libraries.
 
 ## What it does

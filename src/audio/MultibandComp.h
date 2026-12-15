@@ -17,7 +17,6 @@ public:
     enum { kInput, kOutput, kMix, kKnee, kDetect, kXover1, kXover2, kXover3, kFirstBand };
     enum { kThresh, kRatio, kAttack, kRelease, kGain, kSolo, kBypass };
     static int P(int band, int what) { return kFirstBand + band * kPerBand + what; }
-    static const char* BandName(int b);
 
     const char* TypeId() const override { return "multiband"; }
     const char* Name() const override { return "Multiband Compressor"; }

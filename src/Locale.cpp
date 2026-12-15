@@ -127,7 +127,6 @@ bool LoadLocale(const std::string& code)
     return found;
 }
 
-const std::string& LocaleCode() { return gCode; }
 
 const std::string* LocaleFind(const std::string& english)
 {

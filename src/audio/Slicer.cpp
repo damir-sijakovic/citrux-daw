@@ -45,14 +45,6 @@ void SlicerParams::Set(int i, float v)
     p_[i].store(v, std::memory_order_relaxed);
 }
 
-const char* SlicerBeatChoice(int beats)
-{
-    static const char* n[] = {"1", "2", "4", "8", "16", "32", "64"};
-    for (int i = 0; i < 7; ++i)
-        if (kBeatChoices[i] == beats) return n[i];
-    return "?";
-}
-
 int GuessBeats(const SampleData& s)
 {
     const double sec = s.Seconds();

@@ -78,54 +78,6 @@ Pattern& Song::addPattern(int channel)
     return patterns.back();
 }
 
-Song Song::makeDemo()
-{
-    Song s;
-    auto N = [&s](double st, int k, double l, int v = 100) {
-        Note n;
-        n.id = s.newId(); n.key = k; n.start = st; n.length = l; n.velocity = v;
-        return n;
-    };
-    // channels follow the default GM rack: 1 piano, 2 bass, 3 strings, 5 saw lead, 10 drums
-    Pattern drums{s.newId(), "Drums", kPatternColors[0], 4, 9, {}};
-    for (int b = 0; b < 4; ++b) drums.notes.push_back(N(b, 36, .25, 115));          // kick
-    for (int b : {1, 3}) drums.notes.push_back(N(b, 38, .25, 105));                 // snare
-    for (int i = 0; i < 8; ++i) drums.notes.push_back(N(i * .5, 42, .25, i % 2 ? 60 : 90)); // hats
-
-    Pattern bass{s.newId(), "Bass", kPatternColors[1], 16, 1, {}};
-    const int roots[4] = {45, 41, 36, 43}; // A F C G
-    for (int bar = 0; bar < 4; ++bar)
-        for (double b : {0.0, 1.5, 2.0, 3.0}) bass.notes.push_back(N(bar * 4 + b, roots[bar], b == 1.5 ? .5 : .75, b == 0 ? 110 : 90));
-
-    Pattern chords{s.newId(), "Chords", kPatternColors[3], 16, 0, {}};
-    const int ch[4][3] = {{57, 60, 64}, {53, 57, 60}, {55, 60, 64}, {55, 59, 62}};
-    for (int bar = 0; bar < 4; ++bar)
-        for (int k : ch[bar]) { chords.notes.push_back(N(bar * 4, k, 1.75, 80)); chords.notes.push_back(N(bar * 4 + 2.5, k, 1.25, 70)); }
-
-    Pattern pad{s.newId(), "Strings", kPatternColors[5], 16, 2, {}};
-    for (int bar = 0; bar < 4; ++bar)
-        for (int k : ch[bar]) pad.notes.push_back(N(bar * 4, k + 12, 4, 60));
-
-    Pattern lead{s.newId(), "Lead", kPatternColors[2], 16, 4, {}};
-    const struct { double s, l; int k; } mel[] = {{0, 1, 76}, {1, .5, 74}, {1.5, 1.5, 72}, {3, 1, 69}, {4, 1.5, 72}, {5.5, .5, 69},
-                                                  {6, 2, 72}, {8, 1, 76}, {9, 1, 79}, {10, 1.5, 81}, {11.5, .5, 79}, {12, 1.5, 74},
-                                                  {13.5, .5, 72}, {14, 2, 71}};
-    for (const auto& m : mel) lead.notes.push_back(N(m.s, m.k, m.l, 95));
-
-    s.patterns = {drums, bass, chords, pad, lead};
-    const Color grey{86, 103, 109};
-    s.tracks = {{"Drums", drums.color}, {"Bass", bass.color}, {"Chords", chords.color}, {"Strings", pad.color}, {"Lead", lead.color}};
-    while (int(s.tracks.size()) < kTracks) s.tracks.push_back({"Track " + std::to_string(s.tracks.size() + 1), grey});
-
-    for (int b = 0; b < 32; b += 4) s.clips.push_back({s.newId(), 0, drums.id, double(b), 4});
-    s.clips.push_back({s.newId(), 1, bass.id, 0, 16});
-    s.clips.push_back({s.newId(), 1, bass.id, 16, 16});
-    s.clips.push_back({s.newId(), 2, chords.id, 0, 32});
-    s.clips.push_back({s.newId(), 3, pad.id, 16, 16});
-    s.clips.push_back({s.newId(), 4, lead.id, 16, 16});
-    return s;
-}
-
 void Song::clear()
 {
     patterns.clear();

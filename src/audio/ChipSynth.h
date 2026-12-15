@@ -72,13 +72,12 @@ private:
     };
     void frameTick(Voice& v, const ChipParams& p);
     float sample(Voice& v, const ChipParams& p, double hz, double sr);
-    float white();
 
     const ChipParams* params_ = nullptr;
     Voice voices_[kVoices];
     int held_[16] = {};
     int nHeld_ = 0;
-    uint32_t counter_ = 0, seed_ = 0x13579bdfu;
+    uint32_t counter_ = 0;
     float bend_ = 0;
     float hpL_ = 0, lpL_ = 0; // the console filter (mono: the voices are summed before it)
 };

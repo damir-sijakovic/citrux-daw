@@ -13,7 +13,6 @@
 namespace daw {
 
 bool LoadLocale(const std::string& code);     // "en" (or "") = English; false: no such file
-const std::string& LocaleCode();
 // The translation of an English text (trimmed), or nullptr.
 const std::string* LocaleFind(const std::string& english);
 // The translation, or the text itself.
