@@ -304,7 +304,7 @@ void ClipsPanel::ProcessEvent(Rml::Event& e)
         } else if (const int c3 = attr("clipdel"); valid(c3)) { // (the selection moves on in Update)
             std::string name = eng.ChannelName(c3);
             if (auto smp = eng.ChannelSample(c3)) name = smp->name;
-            Dialog().Ask("Remove audio clip", "Remove the audio clip " + name + " and its clips on the playlist?",
+            Dialog().Ask("Remove audio clip", TrF("Remove the audio clip {name} and its clips on the playlist?", {{"name", name}}),
                          {{"Remove", [c3] { RemoveChannel(c3); }, DialogButton::Danger, true}, {"Cancel", nullptr, DialogButton::Cancel}});
         }
         break;

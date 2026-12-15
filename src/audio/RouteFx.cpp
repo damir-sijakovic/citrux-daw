@@ -1,4 +1,5 @@
 #include "audio/RouteFx.h"
+#include "NoteNames.h"
 #include "audio/Engine.h"
 #include <cmath>
 #include <string>
@@ -10,7 +11,7 @@ std::vector<const char*> keyNames()
 {
     static std::vector<std::string> s;
     if (s.empty()) {
-        static const char* const kN[12] = {"C-", "C#", "D-", "D#", "E-", "F-", "F#", "G-", "G#", "A-", "A#", "B-"};
+        static const char* const* const kN = kTrackerPitch;
         for (int k = 0; k < 128; ++k) s.push_back(std::string(kN[k % 12]) + (k < 12 ? "_" : std::to_string(k / 12 - 1)));
     }
     std::vector<const char*> out;

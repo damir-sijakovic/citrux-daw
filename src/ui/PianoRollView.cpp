@@ -1,4 +1,5 @@
 #include "ui/PianoRollView.h"
+#include "NoteNames.h"
 #include "AppState.h"
 #include "audio/Engine.h"
 #include "ui/Theme.h"
@@ -12,7 +13,7 @@ using namespace theme;
 
 namespace {
 bool isBlack(int k) { const int n = k % 12; return n == 1 || n == 3 || n == 6 || n == 8 || n == 10; }
-const char* kNames[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+const char* const* const kNames = kPitchNames;
 NVGcolor colOf(Color c, int a = 255) { return rgb(c.r, c.g, c.b, a); }
 } // namespace
 

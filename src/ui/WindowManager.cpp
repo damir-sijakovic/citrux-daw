@@ -3,6 +3,8 @@
 #include <sys/stat.h>
 #include "ui/Dialog.h"
 #include "AppState.h"
+#include "Locale.h"
+#include "NoteNames.h"
 #include <fstream>
 #include "Presets.h"
 #include "audio/Engine.h"
@@ -366,7 +368,7 @@ void WindowManager::OpenSoundFontDialog()
 void WindowManager::OpenSongDialog()
 {
     if (Unsaved() && !Dialog().IsOpen()) {
-        Dialog().Ask("Open song", "\"" + songName() + "\" has unsaved changes. Open another song anyway?",
+        Dialog().Ask("Open song", TrF("The song \"{name}\" has unsaved changes. Open another song anyway?", {{"name", songName()}}),
                      {{"Open anyway", [this] { openSongFile(); }, DialogButton::Danger, true}, {"Cancel", nullptr, DialogButton::Cancel}});
         return;
     }
@@ -813,8 +815,7 @@ void WindowManager::Update(double dt)
             if (v && !down[n]) last = n;
             down[n] = v;
         }
-        static const char* const names[12] = {"C-", "C#", "D-", "D#", "E-", "F-", "F#", "G-", "G#", "A-", "A#", "B-"}; // tracker style: always 3 characters
-        setText("kb-note", last < 0 ? std::string("---") : names[last % 12] + std::to_string(last / 12 - 1));
+        setText("kb-note", last < 0 ? std::string("---") : kTrackerPitch[last % 12] + std::to_string(last / 12 - 1)); // always 3 characters
     }
     setText("i-audio", eng.AudioInfo());
 
@@ -873,7 +874,7 @@ void WindowManager::AskQuit()
                      {{"Close", [] { State().quit = true; }, DialogButton::Normal, true}, {"Cancel", nullptr, DialogButton::Cancel}});
         return;
     }
-    Dialog().Ask("Close DS-DAW 2", "Save changes to \"" + songName() + "\" before closing?",
+    Dialog().Ask("Close DS-DAW 2", TrF("Save changes to \"{name}\" before closing?", {{"name", songName()}}),
                  {{"Save",
                    [this, &st] {
                        if (st.songFile.empty()) { closeAfterSave_ = true; SaveSongDialog(); return; } // asks for a name first
@@ -935,8 +936,8 @@ void WindowManager::ProcessEvent(Rml::Event& e)
         } else if (verb == "newsong") {
             ShowMenu(false);
             Dialog().Ask("New song",
-                         std::string("Clear the song, all channels, effects and mixer settings?") +
-                             (Unsaved() ? "\nThe current song has unsaved changes." : ""),
+                         Tr("Clear the song, all channels, effects and mixer settings?") +
+                             (Unsaved() ? "\n" + Tr("The current song has unsaved changes.") : ""),
                          {{"New song", [] { NewSong(); }, DialogButton::Danger, true}, {"Cancel", nullptr, DialogButton::Cancel}});
         } else if (verb == "sidebar") ToggleSidebar();
         else if (verb == "qzopen") ShowWindow("quantize", true);
@@ -997,7 +998,7 @@ void WindowManager::ProcessEvent(Rml::Event& e)
         else if (verb == "addbus") AddSendBus();
         else if (verb == "delbus") {
             if (Audio().Buses() > 0)
-                Dialog().Ask("Remove send bus", "Remove BUS " + std::to_string(Audio().Buses()) + " and its effects? Sends to it are switched off.",
+                Dialog().Ask("Remove send bus", TrF("Remove BUS {n} and its effects? Sends to it are switched off.", {{"n", std::to_string(Audio().Buses())}}),
                              {{"Remove", [] { RemoveSendBus(); }, DialogButton::Danger, true}, {"Cancel", nullptr, DialogButton::Cancel}});
         }
         else if (verb == "win") ToggleWindow(arg);

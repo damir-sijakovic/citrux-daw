@@ -1,4 +1,5 @@
 #include "audio/DrumSampler.h"
+#include "NoteNames.h"
 #include <algorithm>
 #include <cmath>
 #include <string>
@@ -13,7 +14,7 @@ constexpr float kMinDb = -48;      // the Volume's bottom: silent
 std::vector<const char*> startNames()
 {
     static std::vector<std::string> s;
-    static const char* const n[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+    static const char* const* const n = kPitchNames;
     if (s.empty())
         for (int k = 0; k < kStartKeys; ++k) {
             const int key = kFirstStartKey + k;

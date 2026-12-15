@@ -1,4 +1,5 @@
 #include "ui/ScaleView.h"
+#include "NoteNames.h"
 #include "AppState.h"
 #include "audio/Engine.h"
 #include "audio/ScaleFx.h"
@@ -12,7 +13,7 @@ namespace daw {
 using namespace theme;
 
 namespace {
-const char* const kNames[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+const char* const* const kNames = kPitchNames;
 constexpr float kLabel = 20; // room for the note names
 }
 

@@ -21,7 +21,8 @@ def add(t):
     t = t.strip()
     t = re.sub(r"\s+", " ", t)
     if not t or t in UNITS or not re.search(r"[A-Za-z]", t): return
-    if re.search(r"<[A-Za-z/!]|[{}\\]|::|^#|=|%[0-9.]*[sdfgxu]|^[a-z0-9_]+$|^[a-z]+(:[a-z0-9_]+)+$", t): return  # markup, code, ids, formats
+    bare = re.sub(r"\{[a-z]+\}", "", t)  # (TrF's {name} placeholders are part of the text)
+    if re.search(r"<[A-Za-z/!]|[{}\\]|::|^#|=|%[0-9.]*[sdfgxu]|^[a-z0-9_]+$|^[a-z]+(:[a-z0-9_]+)+$", bare): return  # markup, code, ids, formats
     if "/" in t and " " not in t and not re.match(r"^\d+/\d+", t): return  # paths
     if re.match(r"^[a-z][a-z0-9]*(-[a-z0-9]+)+$", t): return              # element ids (fx-status)
     if re.match(r"^[A-G](#|b)?-?\d$", t) or re.match(r"^[A-Za-z@{]{1,2}:?$", t) and t not in ("Ya", "Oh", "Eh", "Uh", "La", "Da", "Ba", "Ma", "Ha", "OK", "On", "FX"):
@@ -61,7 +62,7 @@ for base, _, files in os.walk(os.path.join(ROOT, "src")):
                 for t in lits: add(t)               # a parameter: its name, choices
             elif re.search(r"\{\"[a-z0-9]+\", \"[^\"]+\", \"[^\"]+\", &", code):
                 add(lits[1])                        # EffectTypes: {"id", "Name", "info", &make}
-            elif re.search(r"SetInnerRML|rml \+=|rml =|notify\(|\.Ask\(|->Add\(|\bset\(\"|setText\(|kSounds|kSec\[|kTypes\[|\{\"[A-Z][^\"]*\", |std::vector<const char\*> k[A-Z]\w* = \{", code):
+            elif re.search(r"\bTrF?\(|SetInnerRML|rml \+=|rml =|notify\(|\.Ask\(|->Add\(|\bset\(\"|setText\(|kSounds|kSec\[|kTypes\[|\{\"[A-Z][^\"]*\", |std::vector<const char\*> k[A-Z]\w* = \{", code):
                 for t in lits:
                     if "<" in t or ">" in t: markup_text(t)
                     else: add(t)

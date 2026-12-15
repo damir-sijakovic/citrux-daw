@@ -1,4 +1,5 @@
 #include "ui/InstrumentPanel.h"
+#include "NoteNames.h"
 #include "AppState.h"
 #include "Locale.h"
 #include "Presets.h"
@@ -28,7 +29,7 @@ std::string esc(const std::string& s)
     return o;
 }
 std::string presetValue(int bank, int prog) { return std::to_string(bank) + ":" + std::to_string(prog); }
-const char* kNoteNames[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+const char* const* const kNoteNames = kPitchNames;
 std::string noteName(int key) { return std::string(kNoteNames[key % 12]) + std::to_string(key / 12 - 1); }
 // attack / release steps, seconds
 constexpr float kTimes[] = {0, .001f, .002f, .005f, .01f, .02f, .03f, .05f, .075f, .1f, .15f, .2f, .3f, .5f, .75f, 1, 1.5f, 2, 3, 5};

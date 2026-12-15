@@ -1,4 +1,5 @@
 #include "audio/PitchFx.h"
+#include "NoteNames.h"
 #include "audio/ScaleFx.h"
 #include <algorithm>
 #include <cmath>
@@ -8,7 +9,7 @@ namespace daw {
 
 namespace {
 
-const char* const kNames[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+const char* const* const kNames = kPitchNames;
 
 std::vector<const char*> stepNames()
 {

@@ -1,4 +1,5 @@
 #include "audio/ScaleFx.h"
+#include "NoteNames.h"
 #include <algorithm>
 #include <cmath>
 #include <string>
@@ -7,7 +8,7 @@ namespace daw {
 
 namespace {
 
-const char* const kNames[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+const char* const* const kNames = kPitchNames;
 
 // the scales: which pitch classes (from the root) belong, bit i = pitch class i
 struct ScaleDef { const char* name; uint16_t bits; };

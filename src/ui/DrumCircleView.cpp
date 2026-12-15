@@ -1,4 +1,5 @@
 #include "ui/DrumCircleView.h"
+#include "NoteNames.h"
 #include "AppState.h"
 #include "audio/DrumCircle.h"
 #include "audio/DrumSynth.h"
@@ -17,7 +18,7 @@ using DC = DrumCircle;
 constexpr float kTwoPi = 6.28318530718f, kPad = 6, kBarH = 20, kNoteH = 30, kHole = .2f;
 const char* const kTop[] = {"8", "16", "32", "<", ">", "RANDOM", "CLEAR"};
 constexpr int kTopButtons = 7;
-const char* const kNames[12] = {"C-", "C#", "D-", "D#", "E-", "F-", "F#", "G-", "G#", "A-", "A#", "B-"};
+const char* const* const kNames = kTrackerPitch;
 // one color per ring
 const int kRingRgb[DC::kRings][3] = {{255, 92, 72}, {255, 176, 60}, {240, 226, 80}, {110, 220, 120}, {80, 190, 255}, {190, 130, 255}};
 NVGcolor ringCol(int r, float k = 1, int a = 255)

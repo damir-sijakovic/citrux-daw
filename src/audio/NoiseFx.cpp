@@ -6,6 +6,7 @@
 // Threshold (a burst on every hit). Duck / Gate fade in over Attack and out over Release. The same 13 types, low pass, high pass
 // and stereo width as the instrument; Pitch: the note of the playable types (Digital, Pitched).
 #include "audio/Effects.h"
+#include "NoteNames.h"
 #include "audio/NoiseGen.h"
 #include <algorithm>
 #include <cmath>
@@ -22,7 +23,7 @@ constexpr int kFirstKey = 24, kKeys = 73; // Pitch: C1 .. C7
 std::vector<const char*> keyNames()
 {
     static std::vector<std::string> s;
-    static const char* const n[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+    static const char* const* const n = kPitchNames;
     if (s.empty())
         for (int k = 0; k < kKeys; ++k) s.push_back(std::string(n[(kFirstKey + k) % 12]) + std::to_string((kFirstKey + k) / 12 - 1));
     std::vector<const char*> out;

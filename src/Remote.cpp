@@ -1,4 +1,5 @@
 #include "Remote.h"
+#include "NoteNames.h"
 #include "AppState.h"
 #include "Presets.h"
 #include "Automation.h"
@@ -331,7 +332,7 @@ Pattern& patternArg(const std::string& s)
     return *p;
 }
 
-const char* kNames[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+const char* const* const kNames = kPitchNames;
 std::string noteName(int k) { return std::string(kNames[k % 12]) + std::to_string(k / 12 - 1); }
 
 // a DX7 voice by "bank/name", "bank:number" or "name" (the first match); fails if there is none

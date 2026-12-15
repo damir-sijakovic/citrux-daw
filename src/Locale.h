@@ -5,6 +5,7 @@
 // writes en.json, the list of every text (the template for a new language).
 // Most texts are translated as RmlUi builds the interface (SystemInterface::TranslateString, main.cpp):
 // menus, labels, window titles, parameter names and choices, panels built at run time.
+#include <initializer_list>
 #include <string>
 #include <utility>
 #include <vector>
@@ -17,6 +18,9 @@ const std::string& LocaleCode();
 const std::string* LocaleFind(const std::string& english);
 // The translation, or the text itself.
 std::string Tr(const std::string& english);
+// A sentence with {name} placeholders, translated whole, then the values put in (a translation may
+// move the placeholders): TrF("Remove the audio clip {name}?", {{"name", clip}})
+std::string TrF(const std::string& english, std::initializer_list<std::pair<const char*, std::string>> values);
 // A text that is not to be translated (a file, folder, sample or preset name): it carries an invisible
 // mark the translation sees and removes (put it in the rml after escaping).
 std::string NoTr(const std::string& text);

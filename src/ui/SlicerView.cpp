@@ -1,4 +1,5 @@
 #include "ui/SlicerView.h"
+#include "NoteNames.h"
 #include "AppState.h"
 #include "audio/Engine.h"
 #include "ui/Theme.h"
@@ -13,7 +14,7 @@ using namespace theme;
 namespace {
 std::string keyName(int key)
 {
-    static const char* n[] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+    static const char* const* const n = kPitchNames;
     return std::string(n[key % 12]) + std::to_string(key / 12 - 1);
 }
 } // namespace

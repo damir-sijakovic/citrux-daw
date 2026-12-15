@@ -1,4 +1,5 @@
 #include "ui/DrumPadsView.h"
+#include "NoteNames.h"
 #include "AppState.h"
 #include "audio/Engine.h"
 #include "ui/Theme.h"
@@ -11,7 +12,7 @@ using namespace theme;
 
 namespace {
 constexpr float kGap = 5;
-const char* const kNotes[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+const char* const* const kNotes = kPitchNames;
 std::string keyName(int k) { return std::string(kNotes[((k % 12) + 12) % 12]) + std::to_string(k / 12 - 1); }
 } // namespace
 

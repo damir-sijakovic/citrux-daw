@@ -1,4 +1,5 @@
 #include "audio/GranularSynth.h"
+#include "NoteNames.h"
 #include <algorithm>
 #include <cmath>
 #include <string>
@@ -11,7 +12,7 @@ constexpr int kFirstRootKey = 24, kRootKeys = 73; // the Root's choices: C1 .. C
 std::vector<const char*> rootNames()
 {
     static std::vector<std::string> s;
-    static const char* const n[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+    static const char* const* const n = kPitchNames;
     if (s.empty())
         for (int k = 0; k < kRootKeys; ++k) s.push_back(std::string(n[(kFirstRootKey + k) % 12]) + std::to_string((kFirstRootKey + k) / 12 - 1));
     std::vector<const char*> out;

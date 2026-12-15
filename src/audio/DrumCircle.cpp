@@ -1,4 +1,5 @@
 #include "audio/DrumCircle.h"
+#include "NoteNames.h"
 #include "audio/DrumSynth.h"
 #include <algorithm>
 #include <chrono>
@@ -18,7 +19,7 @@ std::vector<const char*> noteNames()
 {
     static std::vector<std::string> s;
     if (s.empty()) {
-        static const char* const kN[12] = {"C-", "C#", "D-", "D#", "E-", "F-", "F#", "G-", "G#", "A-", "A#", "B-"};
+        static const char* const* const kN = kTrackerPitch;
         for (int k = 0; k < 128; ++k) {
             std::string t = std::string(kN[k % 12]) + (k < 12 ? "_" : std::to_string(k / 12 - 1));
             if (const char* g = DrumPadParams::GmName(k)) t += std::string(" ") + g;

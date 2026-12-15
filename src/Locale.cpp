@@ -154,6 +154,16 @@ std::string Tr(const std::string& english)
     return t ? english.substr(0, a) + *t + english.substr(b) : english;
 }
 
+std::string TrF(const std::string& english, std::initializer_list<std::pair<const char*, std::string>> values)
+{
+    std::string out = Tr(english);
+    for (const auto& [key, value] : values) {
+        const std::string ph = std::string("{") + key + "}";
+        for (size_t p = 0; (p = out.find(ph, p)) != std::string::npos; p += value.size()) out.replace(p, ph.size(), value);
+    }
+    return out;
+}
+
 std::vector<std::pair<std::string, std::string>> LocaleLanguages()
 {
     std::vector<std::pair<std::string, std::string>> out = {{"en", "English"}};

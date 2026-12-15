@@ -1,4 +1,5 @@
 #include "ui/TrackerView.h"
+#include "NoteNames.h"
 #include "AppState.h"
 #include "audio/Engine.h"
 #include "audio/TrackerFx.h"
@@ -15,7 +16,7 @@ namespace {
 constexpr float kBarH = 22, kHeadH = 16, kRowH = 15, kCh = 7.4f; // units; kCh: a mono character
 constexpr float kViewH = 280, kSbW = 10; // the view's height (its dp, the CSS), the scrollbar
 constexpr float kXRow = 8, kXNote = 34, kXVol = 70, kXFx = 98, kXEnd = 126, kXHelp = 142;
-const char* const kNames[12] = {"C-", "C#", "D-", "D#", "E-", "F-", "F#", "G-", "G#", "A-", "A#", "B-"};
+const char* const* const kNames = kTrackerPitch;
 
 // a text in fixed character cells (kCh wide), so the columns and the edit cursor line up
 void cellText(NVGcontext* vg, float x, float y, const std::string& t)

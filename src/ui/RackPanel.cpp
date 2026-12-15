@@ -1,5 +1,6 @@
 #include "ui/RackPanel.h"
 #include "AppState.h"
+#include "Locale.h"
 #include "audio/Engine.h"
 #include "ui/Dialog.h"
 #include <RmlUi/Core/Element.h>
@@ -241,7 +242,7 @@ void RackPanel::ProcessEvent(Rml::Event& e)
         char name[96];
         std::snprintf(name, sizeof name, "%02d %s", ch + 1, eng.ChannelName(ch).c_str());
         if (UsedChannels().size() <= 1) {
-            Dialog().Ask("Remove channel", std::string("Channel ") + name + " is the last channel and can not be removed.",
+            Dialog().Ask("Remove channel", TrF("Channel {name} is the last channel and can not be removed.", {{"name", name}}),
                          {{"OK", nullptr, DialogButton::Cancel, true}});
             return;
         }
