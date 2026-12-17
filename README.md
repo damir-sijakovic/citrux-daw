@@ -352,7 +352,10 @@ instead of about 120), from its own `build-release/` folder.
   - **Pattern**: a 16 / 32-step bass-line sequencer. A key starts it from step 1, another key
     restarts it; letting go stops it at once (**Latch**: it runs on until the next key). **Mode**
     Transpose: the key is the root (step note C = the key); Fixed: the steps play their own notes
-    from **Base** (C1 .. C6). Each step: **Note** (C .. B, C hi), **Octave** (down / up),
+    from **Base** (C1 .. C6). **Trigger**: Key held (as above, the default), Song plays (the steps
+    follow the song position, locked to the bars) or Always (runs while stopped too); in those two
+    a key sets the root in Transpose (middle C before any), and in Fixed keys pass on to the
+    instrument. Presets keep the Trigger. Each step: **Note** (C .. B, C hi), **Octave** (down / up),
     **Accent** (Accent vel. instead of Velocity), **Slide** (glides into the next note without a
     new attack: use a mono / legato instrument, e.g. HexWave with Poly off), **Time** (note, tie,
     rest). Rate 1/8 .. 1/32 with triplets and Swing (song tempo), Gate, Slide time. The grid: drag
@@ -782,6 +785,9 @@ instead of about 120), from its own `build-release/` folder.
     mid to the side: widens even mono sources), Bass mono (keeps the side out below 20-500 Hz),
     Auto gain (keeps the loudness). The header shows the stereo correlation (+1 mono, 0 wide,
     negative = phase problems in mono).
+  - **Notepad**: a text area for your own notes (ideas, settings, lyrics, to-dos) in any effect
+    chain, the master's too. The sound passes unchanged. The text is saved with the song and in
+    effect presets; while you type in it, keys type instead of playing notes or triggering shortcuts.
   - **Analyzer**: passes the audio unchanged and shows it, drawn with nanovg: **Spectrum** (log
     frequency, filled curve, peak hold; click to reset) or **Sonogram** (scrolling time x frequency).
     Source mid / side / left / right / left + right, FFT size 1024-8192, smoothing (1/12-1/3 oct),

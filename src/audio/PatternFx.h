@@ -16,7 +16,9 @@ class PatternFx : public Effect {
 public:
     enum { kLength, kRate, kSwing, kGate, kVelocity, kAccent, kSlideTime, kMode, kBase, kLatch, kFirstStep };
     static constexpr int kSteps = 32;
-    static constexpr int kCount = kFirstStep + kSteps;
+    static constexpr int kTrigger = kFirstStep + kSteps; // (after the steps: older songs keep Key held)
+    static constexpr int kCount = kTrigger + 1;
+    enum { kTrigKey, kTrigSong, kTrigAlways };
     enum { kTranspose, kFixed };
     enum Time { kNote, kTie, kRest };
 
@@ -40,6 +42,7 @@ public:
     void Prepare(int rate) override { rate_ = rate; NotesReset(); }
     void Process(float*, int, const FxContext&) override {}
     void NotesReset() override;
+    void ApplyPreset(size_t i) override; // (keeps the Trigger: presets are patterns, not how they start)
     void Notes(const NoteBuf& in, NoteBuf& out, int frames, const FxContext& ctx) override;
 
     int Length() const { return int(Get(kLength)) ? 32 : 16; }
@@ -54,15 +57,18 @@ public:
 
 private:
     void playStep(NoteBuf& out, double stepSamples);
+    void notesTimed(const NoteBuf& in, NoteBuf& out, int frames, const FxContext& ctx, int trig);
     void release(NoteBuf& out);
     int keyOf(const Step& s) const;
 
     int rate_ = 48000;
     int down_ = 0;           // keys held
-    int root_ = 60;          // the last key pressed
+    int root_ = 60;          // the last key pressed (middle C before any)
     bool running_ = false;
     int step_ = 0;           // the next step to play
-    double clock_ = 0;       // samples until the next step
+    double clock_ = 0;       // samples until the next step (Key held)
+    double lastEnd_ = -1;    // Song plays / Always: the beat the last block ended on (a jump: notes end)
+    double freeClock_ = 0;   // Always: beats while the song is stopped
     int sounding_ = -1;      // the key sounding
     double offIn_ = -1;      // samples until its note-off (-1: held into the next step)
     bool slideNext_ = false; // the sounding note glides into the next step

@@ -1,4 +1,6 @@
 #include "ui/EffectsPanel.h"
+#include "audio/NotepadFx.h"
+#include <RmlUi/Core/Elements/ElementFormControlTextArea.h>
 #include "AppState.h"
 #include "Presets.h"
 #include "Automation.h"
@@ -187,6 +189,7 @@ void EffectsPanel::renderOptions()
         rml += "</select><div class=\"grow\"/></div>";
     }
     if (const char* tag = fx->ViewTag()) rml += std::string("<") + tag + " id=\"fx-view\"/>";
+    if (dynamic_cast<NotepadFx*>(fx)) rml += "<textarea id=\"fx-notepad\" class=\"fxnotepad\" rows=\"14\" wrap=\"hard\"/>"; // its text: set below
     if (!fx->Presets().empty()) { // a menu of named settings
         rml += "<div class=\"fxp\"><span class=\"fxpn\">Preset</span><select class=\"fxsel\" id=\"fx-preset\"><option value=\"\">-</option>";
         for (size_t k = 0; k < fx->Presets().size(); ++k) rml += "<option value=\"" + std::to_string(k) + "\">" + esc(fx->Presets()[k].name) + "</option>";
@@ -249,6 +252,8 @@ void EffectsPanel::renderOptions()
     }
     syncing_ = false;
     if (auto* view = dynamic_cast<FxView*>(doc_->GetElementById("fx-view"))) view->SetTarget(State().fxTarget(), sel());
+    if (auto* np = dynamic_cast<NotepadFx*>(fx))
+        if (auto* ta = dynamic_cast<Rml::ElementFormControlTextArea*>(doc_->GetElementById("fx-notepad"))) ta->SetValue(np->Text());
     shownVals_.assign(ps.size(), std::string("\x01"));
     shownPreset_ = -2;
     shownDis_.assign(ps.size(), -1);
@@ -333,6 +338,13 @@ void EffectsPanel::ProcessEvent(Rml::Event& e)
             }
         break;
     case Rml::EventId::Change: {
+        if (!syncing_ && t->GetId() == "fx-notepad") { // the Notepad's text, as it is typed
+            if (auto* np = dynamic_cast<NotepadFx*>(selected())) {
+                const std::string v = e.GetParameter<Rml::String>("value", "");
+                if (v != np->Text()) { np->SetText(v); State().touch(); }
+            }
+            return;
+        }
         if (!syncing_ && t->GetId() == "fx-preset") {
             const std::string v = e.GetParameter<Rml::String>("value", "");
             if (Effect* fx = selected(); fx && !v.empty()) { fx->ApplyPreset(size_t(std::atoi(v.c_str()))); refreshValues(true); }

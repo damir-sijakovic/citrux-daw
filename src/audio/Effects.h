@@ -114,7 +114,7 @@ public:
     void ResetParams();          // all parameters to their defaults
     virtual std::string Status() const { return {}; } // live readout for the UI (e.g. gain reduction)
     virtual const std::vector<FxPreset>& Presets() const { static const std::vector<FxPreset> none; return none; }
-    void ApplyPreset(size_t i); // defaults, then the preset's values
+    virtual void ApplyPreset(size_t i); // defaults, then the preset's values
     int MatchPreset() const;    // the preset the parameters equal, -1 if none
     // After loading a song that saved `savedCount` parameters: an effect whose newer parameters
     // would change how an older song sounds sets them to the old behaviour here.

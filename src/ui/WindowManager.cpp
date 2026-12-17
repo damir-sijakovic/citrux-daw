@@ -495,7 +495,7 @@ bool WindowManager::OnKey(Rml::Input::KeyIdentifier key, int modifiers)
 {
     using namespace Rml::Input;
     Rml::Element* f = doc_->GetContext()->GetFocusElement();
-    const bool typing = f && (f->GetTagName() == "input" || f->GetTagName() == "select");
+    const bool typing = f && (f->GetTagName() == "input" || f->GetTagName() == "textarea" || f->GetTagName() == "select");
     const bool ctrl = modifiers & KM_CTRL;
     PianoRollView* pr = pianoRoll();
     switch (key) {

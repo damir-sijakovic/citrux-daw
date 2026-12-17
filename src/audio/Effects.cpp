@@ -561,6 +561,7 @@ std::unique_ptr<Effect> MakeDrumCircle(); // DrumCircle.cpp
 std::unique_ptr<Effect> MakeRouteFx(); // RouteFx.cpp
 std::unique_ptr<Effect> MakeNoteDelay(); // NoteDelay.cpp
 std::unique_ptr<Effect> MakeRecorderFx(); // RecorderFx.cpp
+std::unique_ptr<Effect> MakeNotepadFx(); // NotepadFx.cpp
 std::unique_ptr<Effect> MakeShimmer(); // Shimmer.cpp
 std::unique_ptr<Effect> MakeGlitchFx();  // GlitchFx.cpp
 std::unique_ptr<Effect> MakeChordFx();   // ChordFx.cpp
@@ -605,6 +606,7 @@ const std::vector<EffectType>& EffectTypes()
         {"flanger", "Flanger", "Swept comb filter (jet), feedback, tempo sync", &MakeFlanger},
         {"vibrato", "Vibrato", "Pitch vibrato in cents: shapes, sync, stereo, mid/side", &MakeVibrato},
         {"stereo", "Stereo Expander", "Mid/side widener, mono-compatible, bass mono", &MakeStereoExpander},
+        {"notepad", "Notepad", "A text area for your notes (ideas, settings, lyrics); the sound passes unchanged", &MakeNotepadFx},
         {"analyzer", "Analyzer", "Spectrum / sonogram with loudness (LUFS) and peak meter", &make<Analyzer>},
         {"oscilloscope", "Oscilloscope", "Waveform display, pitch-synced so notes stand still", &make<Oscilloscope>},
         {"sidechain", "Sidechain", "Peak controller: drives a Compressor's sidechain by ID", &make<Sidechain>},

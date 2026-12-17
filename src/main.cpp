@@ -196,7 +196,7 @@ int noteForKey(int key)
 bool textFocused()
 {
     Rml::Element* f = app.context ? app.context->GetFocusElement() : nullptr;
-    return f && f->GetTagName() == "input";
+    return f && (f->GetTagName() == "input" || f->GetTagName() == "textarea");
 }
 
 // Returns true if the key was used as a note key.

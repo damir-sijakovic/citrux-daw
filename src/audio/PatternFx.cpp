@@ -99,12 +99,14 @@ const std::vector<ParamInfo>& PatternFx::Params() const
             {"Base", K::Choice, 0, 5, 2, "", {"C1", "C2", "C3", "C4", "C5", "C6"}},
             {"Latch", K::Toggle, 0, 1, 0},
         };
+        // (the steps come next, then Trigger: its index is after them, see the header)
         const auto names = stepNames();
         for (int i = 0; i < kSteps; ++i) {
             ParamInfo p{names[size_t(i)], K::Linear, 0, 467, Encode(Step{}), ""};
             p.inView = true; // edited in the grid
             v.push_back(p);
         }
+        v.push_back({"Trigger", K::Choice, 0, 2, 0, "", {"Key held", "Song plays", "Always"}});
         return v;
     }();
     return ps;
@@ -143,7 +145,16 @@ void PatternFx::NotesReset()
     sounding_ = -1;
     offIn_ = -1;
     slideNext_ = false;
+    lastEnd_ = -1;
+    freeClock_ = 0;
     playing.store(-1);
+}
+
+void PatternFx::ApplyPreset(size_t i)
+{
+    const float trig = Get(kTrigger);
+    Effect::ApplyPreset(i);
+    Set(kTrigger, trig);
 }
 
 int PatternFx::keyOf(const Step& s) const
@@ -162,6 +173,8 @@ void PatternFx::release(NoteBuf& out)
 
 void PatternFx::Notes(const NoteBuf& in, NoteBuf& out, int frames, const FxContext& ctx)
 {
+    const int trig = std::clamp(int(std::lround(Get(kTrigger))), 0, 2);
+    if (trig != kTrigKey) { notesTimed(in, out, frames, ctx, trig); return; }
     const bool latch = Get(kLatch) >= .5f;
     for (int i = 0; i < in.size(); ++i) {
         const NoteEv& e = in[i];
@@ -198,6 +211,47 @@ void PatternFx::Notes(const NoteBuf& in, NoteBuf& out, int frames, const FxConte
         clock_ += len;
     }
     clock_ -= frames;
+}
+
+// Song plays / Always: the steps follow the song's position (Always: its own clock while the song
+// is stopped), so the pattern keeps its place in the bar. Transpose: a key sets the root (the last
+// one pressed; before any, middle C); Fixed: keys pass on to the instrument.
+void PatternFx::notesTimed(const NoteBuf& in, NoteBuf& out, int frames, const FxContext& ctx, int trig)
+{
+    const bool fixed = int(Get(kMode)) == kFixed;
+    for (int i = 0; i < in.size(); ++i) {
+        const NoteEv& e = in[i];
+        if (fixed || e.bend) { out.push(e); continue; }
+        if (e.on && e.vel > 0) root_ = e.key;
+    }
+    const double blockBeats = frames * std::max(ctx.bpm, 1.0) / (60.0 * rate_);
+    double pos;
+    if (trig == kTrigSong) {
+        if (!ctx.playing) { release(out); lastEnd_ = -1; playing.store(-1); return; }
+        pos = ctx.beat;
+    } else {
+        pos = ctx.playing ? ctx.beat : freeClock_;
+        freeClock_ = pos + blockBeats;
+    }
+    if (lastEnd_ >= 0 && std::fabs(pos - lastEnd_) > 1e-6) release(out); // the song jumped (a loop, a seek)
+    // a note ends at its gate (before a step in the same block starts)
+    if (offIn_ >= 0) {
+        offIn_ -= frames;
+        if (offIn_ < 0) release(out);
+    }
+    static const double kStep[5] = {.5, 1.0 / 3, .25, 1.0 / 6, .125}; // beats
+    const double len = kStep[std::clamp(int(Get(kRate)), 0, 4)];
+    const double sw = Get(kSwing) / 100.0 * .5; // long-short pairs
+    const double spb = rate_ * 60.0 / std::max(ctx.bpm, 1.0);
+    auto start = [&](long k) { return double(k / 2) * 2 * len + (k & 1 ? len * (1 + sw) : 0); };
+    const double end = pos + blockBeats, eps = 1e-9;
+    const int n = Length();
+    for (long k = std::max(0L, long(std::floor(pos / len)) - 1); start(k) < end - eps; ++k) {
+        if (start(k) < pos - eps) continue;
+        step_ = int(k % n);
+        playStep(out, std::max(1.0, len * ((k & 1) ? 1 - sw : 1 + sw) * spb));
+    }
+    lastEnd_ = end;
 }
 
 void PatternFx::playStep(NoteBuf& out, double len)
