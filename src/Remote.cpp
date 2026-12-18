@@ -343,7 +343,7 @@ Dx7Voice findDx7Voice(const std::string& want)
     const std::string bankWant = sep == std::string::npos ? "" : squash(want.substr(0, sep));
     const std::string voiceWant = sep == std::string::npos ? want : want.substr(sep + 1);
     const bool byNumber = sep != std::string::npos && want[sep] == ':';
-    for (const Dx7Bank& b : Dx7Banks(State().root)) {
+    for (const Dx7Bank& b : Dx7Banks(State().root, UserFilesDir() + "/dx7")) {
         if (!bankWant.empty() && squash(b.name) != bankWant) continue;
         for (size_t i = 0; i < b.voices.size(); ++i)
             if (byNumber ? std::to_string(i + 1) == voiceWant : squash(b.voices[i].name) == squash(voiceWant)) return b.voices[i];
@@ -903,7 +903,7 @@ std::string RemoteServer::handle(const std::string& line)
             const std::string query = t.size() > 1 ? squash(t[1]) : "";
             std::string o = "{\"ok\":true,\"banks\":[";
             bool firstBank = true;
-            for (const Dx7Bank& b : Dx7Banks(st.root)) {
+            for (const Dx7Bank& b : Dx7Banks(st.root, UserFilesDir() + "/dx7")) {
                 std::string vs;
                 for (size_t i = 0; i < b.voices.size(); ++i)
                     if (query.empty() || squash(b.voices[i].name).find(query) != std::string::npos)

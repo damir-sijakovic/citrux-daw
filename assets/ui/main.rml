@@ -100,7 +100,8 @@
 			<p><b>WaveEdit Online</b> wavetables (waveeditonline.com), shared by WaveEdit users: CC0 1.0 public domain.</p>
 			<p><b>MIDI Drumloop Pack</b> by donit (resources/presets/midi/donit, youtu.be/J8JGu28fgcs): free to use in your music; the MIDI files themselves may not be sold (see its credit.txt).</p>
 			<p><b>JSAudioKnobs</b> (colinbd.github.io/JSAudioKnobs): the knob images.</p>
-			<p>MBROLA voices and DX7 voice banks are not included; each comes with its own licence.</p>
+			<p><b>us1</b> MBROLA voice (Babel Technology SA, Faculté polytechnique de Mons): free to copy when no charge is made, not for sale; see resources/voices/us1/license.txt.</p>
+			<p>Other MBROLA voices and DX7 voice banks are not included; each comes with its own licence.</p>
 			<h4>Thanks</h4>
 			<p>To everyone who wrote and shared these libraries, fonts and sounds.</p>
 		</div>

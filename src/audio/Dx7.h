@@ -18,7 +18,7 @@ struct Dx7Bank {
     std::vector<Dx7Voice> voices;
 };
 
-std::vector<Dx7Bank> Dx7Banks(const std::string& root); // every .syx under resources/dx7, sorted
+std::vector<Dx7Bank> Dx7Banks(const std::string& root, const std::string& userDir = ""); // every .syx under resources/dx7 and userDir (the user's own, e.g. ~/Documents/citrux-files/dx7), sorted
 bool Dx7ReadSyx(const std::string& path, Dx7Bank& out, std::string& error);
 
 } // namespace daw

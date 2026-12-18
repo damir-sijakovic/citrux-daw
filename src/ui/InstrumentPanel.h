@@ -50,7 +50,7 @@ private:
     bool syncing_ = false;
     std::vector<std::string> hexShown_;
     int hexChannel_ = -1;
-    std::vector<Dx7Bank> dx7Banks_; // resources/dx7/*.syx
+    std::vector<Dx7Bank> dx7Banks_; // resources/dx7 and ~/Documents/citrux-files/dx7: *.syx
     std::vector<WavetableInfo> wtTables_;
     std::vector<std::string> wtShown_;
     std::string wtTableShown_[2] = {"\x01", "\x01"};

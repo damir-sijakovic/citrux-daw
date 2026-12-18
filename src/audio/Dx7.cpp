@@ -103,18 +103,21 @@ bool Dx7ReadSyx(const std::string& path, Dx7Bank& out, std::string& error)
     return !out.voices.empty();
 }
 
-std::vector<Dx7Bank> Dx7Banks(const std::string& root)
+std::vector<Dx7Bank> Dx7Banks(const std::string& root, const std::string& userDir)
 {
     namespace fs = std::filesystem;
     std::vector<Dx7Bank> banks;
-    std::error_code ec;
-    for (auto it = fs::recursive_directory_iterator(fs::path(root) / "resources" / "dx7", ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
-        std::string ext = it->path().extension().string();
-        for (char& c : ext) c = char(std::tolower(static_cast<unsigned char>(c)));
-        if (ext != ".syx" || !it->is_regular_file(ec)) continue;
-        Dx7Bank b;
-        std::string err;
-        if (Dx7ReadSyx(it->path().string(), b, err)) banks.push_back(std::move(b));
+    for (const fs::path& dir : {fs::path(root) / "resources" / "dx7", fs::path(userDir)}) {
+        if (dir.empty()) continue;
+        std::error_code ec;
+        for (auto it = fs::recursive_directory_iterator(dir, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
+            std::string ext = it->path().extension().string();
+            for (char& c : ext) c = char(std::tolower(static_cast<unsigned char>(c)));
+            if (ext != ".syx" || !it->is_regular_file(ec)) continue;
+            Dx7Bank b;
+            std::string err;
+            if (Dx7ReadSyx(it->path().string(), b, err)) banks.push_back(std::move(b));
+        }
     }
     std::sort(banks.begin(), banks.end(), [](const Dx7Bank& a, const Dx7Bank& b) { return a.name < b.name; });
     return banks;

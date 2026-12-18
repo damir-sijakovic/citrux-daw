@@ -146,8 +146,11 @@ songs, presets and recordings in `~/Documents/citrux-files`, settings in `~/.con
   [Dexed](vendor/dexed-master) — the msfa engine, tuned against real DX7s, so everything a voice
   holds sounds as on the DX7 (pitch envelope, all LFO shapes and delay, keyboard rate and level
   scaling, the DX7's level and envelope curves). 16 voices:
-  - **DX7**: a bank (every `.syx` under `resources/dx7`) and a voice; a line shows its algorithm,
-    feedback, LFO and transpose
+  - **DX7**: a bank and a voice; a line shows its algorithm, feedback, LFO and transpose.
+    **No voice banks are included** (the DX7 factory voices are not free to share): put DX7
+    `.syx` files (32-voice banks or single voices; many free banks are online) in
+    `~/Documents/citrux-files/dx7/` (any folder below it; also read: `resources/dx7/`), then
+    restart Citrux (the banks are read at start). Your own sounds: save them as presets (☰ › Save)
   - **Operators** 1-6 on / off (as on the DX7, to hear parts of a voice)
   - **Engine**: Mark I (Dexed's default, closest to the DX7), Modern (msfa), OPL (a Yamaha OPL
     chip's flavour); **Volume**, **Bend range**, **mod wheel** range and targets (pitch, amp, EG
@@ -310,10 +313,11 @@ songs, presets and recordings in `~/Documents/citrux-files`, settings in `~/.con
   The vowel holds while the key is down (it loops, seamless) and the ending follows the release.
   **Formant** (a lighter / deeper voice at the same pitch), **Vibrato** (depth, rate, delay),
   **Drift** (a singer's slight pitch wandering), Attack, Release, Poly, Volume.
-  **Voices are not included** (their licences mostly allow non-commercial use only): download one,
-  e.g. `us1` from github.com/numediart/MBROLA-voices (the file in `data/us1`), into
-  `~/Documents/citrux-files/voices/` (any folder below it) and pick it under **Voice**. A new Vocal
-  channel takes the first voice found. Remote: `vocal <ch> voice=us1 sound=ooh formant=3`.
+  One voice is included: **us1** (American English, male; `resources/voices/us1`, with its own
+  licence in `license.txt`). More voices: download them from github.com/numediart/MBROLA-voices
+  (the file in `data/<name>`) into `~/Documents/citrux-files/voices/` (any folder below it; each
+  has its own licence) and pick one under **Voice**. A new Vocal channel takes the first voice
+  found. Remote: `vocal <ch> voice=us1 sound=ooh formant=3`.
 * **Drum Sampler** (Add instrument… > Drum Sampler): 16 pads, a sample each (WAV / FLAC). The
   selected pad's waveform on top, the pads 4 x 4 below: pad 1 (top left) plays on the **Starting
   note** (C3 by default, C1..C7), the next pads on the semitones above it, left to right, row by
@@ -1088,12 +1092,15 @@ because it includes Dexed's GPL-3 engines. The libraries under `vendor/` keep th
 in `src/audio/GuitarDelay.cpp`, with ChowDSP's wow & flutter, GPL-3), RmlUi (MIT), nanovg
 (zlib), TinySoundFont and stb / stb_hexwave (MIT / public domain). The default SoundFont,
 TimGM6mb (Tim Brechbill, David Bolton), is under the GNU GPL v2. DX7 voice banks are not
-included: put your own `.syx` files in `resources/dx7/`.
+included: put your own `.syx` files in `~/Documents/citrux-files/dx7/`.
 
 The Vocal instrument links MBROLA (`vendor/MBROLA-master`), which is under the GNU Affero General
 Public License, version 3: the program built with it is distributed under the AGPL-3.0 as a whole
-(the GPL-3 parts allow that combination). MBROLA voice databases are not included; each comes with
-its own licence (most: free for non-commercial, non-military use).
+(the GPL-3 parts allow that combination). The included MBROLA voice, us1 (Babel Technology SA,
+Faculté polytechnique de Mons), is not under the GPL: its own licence
+(`resources/voices/us1/license.txt`) allows using it only with MBROLA and copying it freely when no
+charge is made, with that notice; it may not be sold, or be part of a product that is sold, without
+permission from its owner. Other MBROLA voices come with their own licences.
 
 **No warranty.** Citrux is provided "as is", without any warranty, and you use it at your own risk.
 The author is not responsible for any damage it may cause: lost or corrupted songs and files,
