@@ -13,3 +13,27 @@ resources/soundfonts/*.sf2
 __pycache__/
 # Yamaha DX7 factory banks (unclear copyright): users add their own .syx banks here
 resources/dx7/
+# samples: only these ship (the rest stays on this computer)
+resources/samples/*
+!resources/samples/drumloops/
+!resources/samples/drums/
+resources/samples/drums/*
+!resources/samples/drums/LICENSE.txt
+!resources/samples/drums/BassDrum1.wav
+!resources/samples/drums/BassDrum2.wav
+!resources/samples/drums/Snare1.wav
+!resources/samples/drums/Snare2.wav
+!resources/samples/drums/HiTom.wav
+!resources/samples/drums/MedTom.wav
+!resources/samples/drums/LowTom.wav
+!resources/samples/drums/HhC.wav
+!resources/samples/drums/HhO.wav
+!resources/samples/drums/Crash.wav
+!resources/samples/drums/Ride.wav
+!resources/samples/drums/CowBell.wav
+!resources/samples/drums/HandClap.wav
+!resources/samples/drums/RimShot.wav
+!resources/samples/drums/Tamb.wav
+# macOS / Ableton folder junk
+.DS_Store
+Ableton Folder Info/
