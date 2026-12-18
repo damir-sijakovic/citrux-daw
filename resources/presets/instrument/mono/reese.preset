@@ -1,0 +1,12 @@
+kind=mono
+wave=30
+lfotowidth=30
+osclfospeed=0
+osclforate=0.3
+cutoff=900
+resonance=20
+subosc=40
+drive=25
+moddepth=60
+modcolor=10
+envelope=20

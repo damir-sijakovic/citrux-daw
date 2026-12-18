@@ -1,0 +1,10 @@
+kind=string
+decay=2.5
+color=20
+position=30
+stiffness=10
+tension=15
+widen=0
+body=0
+bodyamount=0
+volume=-3

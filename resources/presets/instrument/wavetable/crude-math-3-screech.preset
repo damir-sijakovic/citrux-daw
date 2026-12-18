@@ -1,0 +1,17 @@
+kind=wavetable
+a=builtin:Crude Math III
+aposition=55
+aunison=3
+aunisondetune=18
+aunisonspread=80
+lfowave=1
+lforate=6
+lfotoposition=35
+lfotopitch=8
+cutoff=9000
+resonance=30
+attack=3
+decay=400
+sustain=85
+release=150
+volume=-10

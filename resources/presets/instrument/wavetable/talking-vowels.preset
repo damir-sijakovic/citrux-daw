@@ -1,0 +1,11 @@
+kind=wavetable
+a=builtin:Vowels
+lfowave=4
+lforate=6
+lfotoposition=100
+filter=2
+cutoff=1500
+resonance=30
+attack=5
+sustain=90
+release=150

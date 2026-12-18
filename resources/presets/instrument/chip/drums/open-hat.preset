@@ -1,0 +1,11 @@
+kind=chip
+chip=0
+channel=3
+noisemode=0
+noisebykey=0
+noiserate=1
+volume=10
+decay=4
+sustain=0
+release=2
+poly=1

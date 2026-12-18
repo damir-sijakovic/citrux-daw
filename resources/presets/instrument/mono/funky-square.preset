@@ -1,0 +1,10 @@
+kind=mono
+wave=100
+width=35
+cutoff=700
+resonance=30
+envelope=60
+decay=250
+sustain=60
+filtervelocity=50
+ampvelocity=70

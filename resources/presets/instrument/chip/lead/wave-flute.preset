@@ -1,0 +1,12 @@
+kind=chip
+chip=1
+channel=2
+wave=1
+volume=13
+attack=3
+sustain=13
+release=6
+vibrato=25
+vibratorate=5
+vibratodelay=12
+poly=0

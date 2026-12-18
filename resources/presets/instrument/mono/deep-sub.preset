@@ -1,0 +1,11 @@
+kind=mono
+wave=0
+cutoff=180
+resonance=0
+subosc=100
+envelope=10
+keytrack=50
+attack=3
+decay=600
+sustain=90
+release=120

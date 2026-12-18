@@ -1,0 +1,11 @@
+kind=noise
+type=0
+attack=1
+decay=180
+sustain=0
+release=120
+highpass=900
+cutoff=9000
+width=40
+velocity=80
+volume=-6

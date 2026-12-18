@@ -1,0 +1,15 @@
+kind=wavetable
+a=builtin:Harmonics
+b=builtin:Harmonics
+aposition=80
+bposition=40
+blevel=40
+boctave=4
+bfine=4
+positionenv=-80
+positiondecay=1200
+filter=0
+attack=1
+decay=2500
+sustain=0
+release=2000

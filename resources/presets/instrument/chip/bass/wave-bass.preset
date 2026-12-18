@@ -1,0 +1,9 @@
+kind=chip
+chip=1
+channel=2
+wave=4
+volume=15
+decay=12
+sustain=11
+release=2
+poly=0

@@ -1,0 +1,17 @@
+kind=hexwave
+wave=2
+oscblevel=0
+noiselevel=100
+noisedecay=5000
+filtertype=3
+cutoff=900
+resonance=70
+lfowave=1
+lforate=0.12
+lfocutoff=90
+attack=900
+decay=2000
+sustain=100
+release=2000
+width=100
+volume=-12

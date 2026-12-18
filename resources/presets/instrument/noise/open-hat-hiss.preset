@@ -1,0 +1,10 @@
+kind=noise
+type=3
+attack=1
+decay=350
+sustain=0
+release=200
+highpass=5000
+width=50
+velocity=70
+volume=-8

@@ -1,0 +1,9 @@
+kind=string
+decay=2
+color=75
+position=10
+stiffness=15
+tension=25
+widen=35
+body=4
+bodyamount=60

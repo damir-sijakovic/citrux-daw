@@ -1,0 +1,16 @@
+kind=mono
+pitch=12
+wave=0
+cutoff=2500
+resonance=30
+portatime=150
+legato=1
+lfotopitch=15
+osclfospeed=0
+osclforate=5.5
+moddepth=40
+modcolor=20
+drive=20
+attack=5
+sustain=85
+envelope=30

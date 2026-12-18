@@ -1,0 +1,10 @@
+kind=chip
+chip=0
+channel=1
+volume=15
+sweep=-24
+sweeptime=6
+decay=2
+sustain=0
+release=1
+poly=1

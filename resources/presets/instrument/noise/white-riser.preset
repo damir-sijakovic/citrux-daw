@@ -1,0 +1,9 @@
+kind=noise
+type=0
+attack=4000
+decay=100
+sustain=100
+release=400
+highpass=300
+width=80
+volume=-10

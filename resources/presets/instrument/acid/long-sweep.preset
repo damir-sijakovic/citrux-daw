@@ -1,0 +1,10 @@
+kind=acid
+wave=0
+cutoff=300
+resonance=85
+envmod=90
+decay=1500
+accent=60
+slidetime=70
+drive=20
+volume=-8

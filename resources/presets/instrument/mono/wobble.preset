@@ -1,0 +1,9 @@
+kind=mono
+wave=30
+cutoff=300
+resonance=55
+filterlfo=80
+filterlfospeed=4
+envelope=20
+subosc=60
+drive=40

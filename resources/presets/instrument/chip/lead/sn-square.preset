@@ -1,0 +1,10 @@
+kind=chip
+chip=2
+channel=0
+duty=2
+volume=13
+decay=8
+sustain=10
+release=3
+tuning=1
+poly=0

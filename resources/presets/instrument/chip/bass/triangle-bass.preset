@@ -1,0 +1,7 @@
+kind=chip
+chip=0
+channel=1
+volume=15
+sustain=15
+release=1
+poly=0

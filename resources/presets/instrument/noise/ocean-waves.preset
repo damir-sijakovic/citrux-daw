@@ -1,0 +1,9 @@
+kind=noise
+type=11
+speed=20
+attack=2000
+sustain=100
+release=3000
+cutoff=6000
+width=100
+volume=-6

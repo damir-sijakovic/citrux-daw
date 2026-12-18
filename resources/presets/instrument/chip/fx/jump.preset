@@ -1,0 +1,11 @@
+kind=chip
+chip=0
+channel=0
+duty=2
+volume=12
+sweep=12
+sweeptime=10
+decay=3
+sustain=0
+release=1
+poly=0

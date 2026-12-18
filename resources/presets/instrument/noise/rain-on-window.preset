@@ -1,0 +1,10 @@
+kind=noise
+type=12
+density=60
+attack=1000
+sustain=100
+release=2000
+cutoff=9000
+highpass=200
+width=100
+volume=-8

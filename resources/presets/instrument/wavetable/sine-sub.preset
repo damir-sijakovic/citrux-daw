@@ -1,0 +1,10 @@
+kind=wavetable
+a=builtin:Basic shapes
+aposition=0
+aoctave=2
+filter=0
+attack=2
+decay=300
+sustain=100
+release=120
+volume=-4

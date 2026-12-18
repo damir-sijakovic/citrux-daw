@@ -1,0 +1,13 @@
+kind=mono
+wave=0
+cutoff=220
+resonance=85
+filterdrive=50
+envelope=80
+filtervelocity=60
+decay=250
+sustain=35
+release=80
+portatime=60
+legato=1
+drive=20

@@ -1,0 +1,11 @@
+kind=string
+decay=0.6
+color=45
+position=25
+stiffness=5
+tension=10
+widen=20
+body=1
+bodyamount=40
+gate=1
+release=80

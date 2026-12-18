@@ -1,0 +1,13 @@
+kind=wavetable
+a=builtin:Harmonics
+aposition=100
+positionenv=-100
+positiondecay=150
+cutoff=3000
+resonance=20
+filterenv=60
+filterdecay=150
+attack=1
+decay=350
+sustain=0
+release=250

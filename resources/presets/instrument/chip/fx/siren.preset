@@ -1,0 +1,11 @@
+kind=chip
+chip=3
+channel=0
+duty=2
+vibrato=100
+vibratorate=3
+vibratodelay=0
+volume=12
+sustain=12
+release=3
+poly=0

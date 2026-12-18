@@ -1,0 +1,9 @@
+kind=mono
+cutoff=300
+resonance=40
+envelope=90
+attack=1
+decay=180
+sustain=10
+release=100
+subosc=50

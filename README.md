@@ -29,6 +29,30 @@ It is built with plain `make`.
 instead of about 120), from its own `build-release/` folder.
 `make clean` removes only the app objects. `make distclean` also removes the vendor libraries.
 
+## Install
+
+Just for you (no root needed):
+
+    make install
+
+This builds the release and puts the program, `assets/` and `resources/` in
+`~/.local/share/citrux`, a `citrux` command in `~/.local/bin` and **Citrux** in your applications
+menu (if it does not show up at once, log out and in again).
+
+For every user on the computer: build as yourself first, then install with sudo (it goes to
+`/usr/local`):
+
+    make release
+    sudo make install
+
+(Building with sudo leaves root-owned files in the project, and a later `make` as yourself fails;
+`sudo chown -R $USER: build-release citrux-release` fixes that.)
+
+After changing the code, run the same install again to update the installed copy.
+
+Uninstall the same way: `make uninstall` (or `sudo make uninstall`). Your own files are kept:
+songs, presets and recordings in `~/Documents/citrux-files`, settings in `~/.config/ds-daw2`.
+
 ## What it does
 
 * **SoundFonts per channel.** Every SoundFont channel has its own `.sf2` file, chosen in the

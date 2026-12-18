@@ -1,0 +1,16 @@
+kind=wavetable
+a=builtin:Sync
+b=builtin:PWM
+aposition=0
+blevel=50
+boctave=1
+positionenv=100
+positiondecay=3000
+cutoff=800
+resonance=60
+filterenv=80
+filterdecay=2500
+attack=50
+decay=3000
+sustain=50
+release=1500

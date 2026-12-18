@@ -1,0 +1,10 @@
+kind=noise
+type=8
+attack=5
+decay=300
+sustain=70
+release=150
+cutoff=5000
+filterreso=30
+width=0
+volume=-10

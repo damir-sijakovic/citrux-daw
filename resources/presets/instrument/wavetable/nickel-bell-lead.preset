@@ -1,0 +1,14 @@
+kind=wavetable
+a=builtin:Nickel
+aposition=70
+aunison=2
+aunisondetune=10
+positionenv=-60
+positiondecay=600
+cutoff=12000
+resonance=10
+attack=2
+decay=900
+sustain=40
+release=400
+volume=-9

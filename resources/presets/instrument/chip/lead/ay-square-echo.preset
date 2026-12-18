@@ -1,0 +1,10 @@
+kind=chip
+chip=3
+channel=0
+duty=2
+volume=14
+decay=4
+sustain=6
+release=8
+vibrato=15
+poly=0

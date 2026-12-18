@@ -1,0 +1,15 @@
+kind=wavetable
+a=builtin:Junkyard
+aposition=85
+positionenv=-80
+positiondecay=180
+filter=2
+cutoff=1800
+resonance=55
+filterenv=40
+filterdecay=150
+attack=1
+decay=300
+sustain=0
+release=200
+volume=-8

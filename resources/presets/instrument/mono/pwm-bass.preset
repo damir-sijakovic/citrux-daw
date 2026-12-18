@@ -1,0 +1,8 @@
+kind=mono
+wave=100
+lfotowidth=60
+osclfospeed=7
+cutoff=1200
+resonance=15
+subosc=40
+envelope=30

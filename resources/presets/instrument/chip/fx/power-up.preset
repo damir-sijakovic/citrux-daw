@@ -1,0 +1,13 @@
+kind=chip
+chip=1
+channel=0
+duty=1
+arpeggio=5
+arpspeed=1
+sweep=12
+sweeptime=40
+volume=12
+decay=6
+sustain=0
+release=2
+poly=0

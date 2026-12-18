@@ -1,0 +1,8 @@
+kind=mono
+wave=50
+cutoff=600
+resonance=35
+filterdrive=80
+drive=70
+subosc=50
+envelope=40

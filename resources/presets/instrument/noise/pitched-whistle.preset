@@ -1,0 +1,9 @@
+kind=noise
+type=9
+resonance=85
+attack=60
+decay=800
+sustain=80
+release=600
+width=60
+volume=-6

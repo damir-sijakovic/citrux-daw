@@ -1,0 +1,8 @@
+kind=chip
+chip=3
+channel=4
+buzzer=0
+volume=13
+sustain=13
+release=2
+poly=0

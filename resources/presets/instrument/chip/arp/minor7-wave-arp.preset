@@ -1,0 +1,11 @@
+kind=chip
+chip=1
+channel=2
+wave=3
+arpeggio=6
+arpspeed=1
+volume=12
+decay=10
+sustain=9
+release=4
+poly=0

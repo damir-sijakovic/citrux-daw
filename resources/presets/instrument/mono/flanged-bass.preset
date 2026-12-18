@@ -1,0 +1,8 @@
+kind=mono
+wave=0
+cutoff=900
+resonance=25
+moddepth=70
+modcolor=85
+envelope=35
+subosc=30

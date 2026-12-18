@@ -1,0 +1,12 @@
+kind=chip
+chip=1
+channel=0
+duty=0
+dutysweep=4
+volume=12
+decay=12
+sustain=9
+release=4
+vibrato=20
+vibratodelay=20
+poly=0

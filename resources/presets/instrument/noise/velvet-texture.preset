@@ -1,0 +1,9 @@
+kind=noise
+type=6
+density=40
+attack=300
+sustain=100
+release=800
+cutoff=6000
+width=100
+volume=-12

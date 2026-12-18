@@ -1,0 +1,10 @@
+kind=noise
+type=1
+attack=1500
+decay=2000
+sustain=80
+release=2500
+cutoff=3000
+filterreso=20
+width=100
+volume=-12

@@ -75,6 +75,18 @@ void applyParams(const std::vector<ParamInfo>& ps, const Values& v, const S& set
     }
 }
 
+// a wavetable in a preset: inside the project as a project-relative path (the preset works on any
+// computer, and shows nothing of this one's folders); back to a full path when loading
+std::string tableToFile(const std::string& t)
+{
+    const std::string root = State().root + "/";
+    return t.rfind(root, 0) == 0 ? t.substr(root.size()) : t;
+}
+std::string tableFromFile(const std::string& t)
+{
+    return t.empty() || t.rfind("builtin:", 0) == 0 || t[0] == '/' ? t : State().root + "/" + t;
+}
+
 std::mt19937& rng()
 {
     static std::mt19937 r{std::random_device{}()};
@@ -233,7 +245,7 @@ bool SaveInstrumentPreset(int ch, const std::string& path, std::string& error)
     } else if (kind == "hexwave") {
         o << paramLines(HexParams::Params(), [&](int i) { return eng.hex[ch].Get(i); });
     } else if (kind == "wavetable") {
-        o << "a=" << eng.wt[ch].table[0] << "\nb=" << eng.wt[ch].table[1] << "\n";
+        o << "a=" << tableToFile(eng.wt[ch].table[0]) << "\nb=" << tableToFile(eng.wt[ch].table[1]) << "\n";
         o << paramLines(WtParams::Params(), [&](int i) { return eng.wt[ch].Get(i); });
     } else if (kind == "fm") {
         const DexedParams& d = eng.dexed[ch];
@@ -315,8 +327,8 @@ bool LoadInstrumentPreset(int ch, const std::string& path, std::string& error)
         WtParams& w = eng.wt[ch];
         w.Reset();
         applyParams(WtParams::Params(), v, [&](int i, float x) { w.Set(i, x); });
-        if (!v["a"].empty()) w.table[0] = v["a"];
-        if (!v["b"].empty()) w.table[1] = v["b"];
+        if (!v["a"].empty()) w.table[0] = tableFromFile(v["a"]);
+        if (!v["b"].empty()) w.table[1] = tableFromFile(v["b"]);
     } else if (kind == "fm") {
         DexedParams& d = eng.dexed[ch];
         d.Reset();

@@ -1,0 +1,9 @@
+kind=noise
+type=10
+speed=35
+resonance=40
+attack=1500
+sustain=100
+release=2500
+width=100
+volume=-6

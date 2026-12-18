@@ -1,0 +1,8 @@
+kind=noise
+type=2
+attack=800
+sustain=100
+release=1500
+cutoff=400
+width=100
+volume=-6
