@@ -396,7 +396,7 @@ TOOLS = [
          "with wavetables=true.",
          {"query": {"type": "string", "description": "e.g. 'bass', 'piano', 'pad', 'string'"}, "samples": {"type": "boolean"},
           "dx7": {"type": "boolean"}, "wavetables": {"type": "boolean"},
-          "soundfont": {"type": "string", "description": ".sf2 to search (name in resources/soundfonts); default FluidR3_GM"}}),
+          "soundfont": {"type": "string", "description": ".sf2 to search (name in resources/soundfonts); default TimGM6mb"}}),
     tool("daw_list_effects", t_effects, "Effect types with their parameters, ranges, choices and presets."),
     tool("daw_new_song", t_new_song, "Clear everything (song, rack, effects, mixer): an empty rack. Asks no confirmation.",
          {"bpm": {"type": "number"}}),
@@ -474,7 +474,7 @@ TOOLS = [
          "PORTA: poly on|off (off = mono), legato on|off, portatime ms (mono only). "
          "e.g. {\"a\": \"Vowels\", \"aposition\": 30, \"aunison\": 5, \"positionenv\": 50, \"cutoff\": 4000}.",
          {"channel": CH, "bank": {"type": "integer"}, "program": {"type": "integer"},
-          "soundfont": {"type": "string", "description": "the channel's .sf2 (name in resources/soundfonts); default: the channel's own, else FluidR3_GM"},
+          "soundfont": {"type": "string", "description": "the channel's .sf2 (name in resources/soundfonts); default: the channel's own, else TimGM6mb_GM"},
           "soundfont_envelope": {"type": "object", "description": "SoundFont channel ADSR replacing the preset's: "
                                  "{\"envelope\": true, \"attack\": ms, \"decay\": ms, \"sustain\": %, \"release\": ms} "
                                  "(setting a stage turns it on)"},
@@ -582,7 +582,7 @@ TOOLS = [
 BY_NAME = {t["name"]: t for t in TOOLS}
 
 INSTRUCTIONS = """Citrux is a DAW with 32 channels, a playlist and a piano roll; SoundFont channels each have their
-own .sf2 (default FluidR3 GM) and an optional ADSR.
+own .sf2 (default TimGM6mb, General MIDI) and an optional ADSR.
 Workflow: daw_launch -> daw_state -> daw_new_song(bpm) -> daw_set_instrument per channel ->
 daw_write_pattern (one per part) -> daw_arrange (clips on tracks) -> daw_effect/daw_mixer -> daw_transport play
 -> daw_save_song(name) to keep it in resources/songs.

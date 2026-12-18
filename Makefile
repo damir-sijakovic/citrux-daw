@@ -4,6 +4,10 @@
 #   make release    build ./citrux-release: optimized, no debug info, stripped (a few MB instead
 #                   of ~120); its objects go to build-release/, so the two builds do not mix
 #   make run        build and run
+#   make install    build the release and install it for you: ~/.local/share/citrux (the program,
+#                   assets, resources), ~/.local/bin/citrux, an applications-menu entry.
+#                   For everyone: make release, then sudo make install (goes to /usr/local)
+#   make uninstall  remove what make install put there (your songs in ~/Documents/citrux-files stay)
 #   make clean      remove app objects (keeps the vendor libraries)
 #   make distclean  remove everything that was built
 #
@@ -65,11 +69,14 @@ LIB_RML  := $(BUILD)/librmlui.a
 LIB_NVG  := $(BUILD)/libnanovgx2.a
 
 # ---------------------------------------------------------------- rules
-.PHONY: all run clean distclean release
+.PHONY: all run clean distclean release install uninstall
 all: $(TARGET)
 
+# the build time (unix seconds) goes in at link time: the About box's version 0.<build time>
 $(TARGET): $(APP_OBJ) $(DEX_OBJ) $(MBR_OBJ) $(LIB_RML) $(LIB_NVG)
-	$(CXX) -o $@ $(APP_OBJ) $(DEX_OBJ) $(MBR_OBJ) $(LIB_RML) $(LIB_NVG) $(LDLIBS)
+	@echo "long long citrux_build_time(void) { return $$(date +%s)LL; }" > $(BUILD)/buildtime.c
+	@$(CC) -c $(BUILD)/buildtime.c -o $(BUILD)/buildtime.o
+	$(CXX) -o $@ $(APP_OBJ) $(BUILD)/buildtime.o $(DEX_OBJ) $(MBR_OBJ) $(LIB_RML) $(LIB_NVG) $(LDLIBS)
 
 $(BUILD)/mbr/%.o: %.c
 	@mkdir -p $(@D)
@@ -126,11 +133,39 @@ $(BUILD)/src/%.o: src/%.c
 
 release:
 	@$(MAKE) --no-print-directory BUILD=build-release OPT=-O2 TARGET=citrux-release citrux-release
-	@strip citrux-release
+	@if file citrux-release | grep -q "not stripped"; then strip citrux-release; fi # (only a fresh build)
 	@ls -lh citrux-release | awk '{print "  " $$5 "  citrux-release"}'
 
 run: $(TARGET)
 	./$(TARGET)
+
+# ---------------------------------------------------------------- install
+# you: ~/.local; with sudo (root): /usr/local, for everyone
+ifeq ($(shell id -u),0)
+PREFIX   ?= /usr/local
+else
+PREFIX   ?= $(HOME)/.local
+endif
+APPDIR   := $(PREFIX)/share/citrux
+install: release
+	@echo "  INSTALL  $(APPDIR)"
+	@mkdir -p "$(APPDIR)" "$(PREFIX)/bin" "$(PREFIX)/share/applications"
+	@install -m 755 citrux-release "$(APPDIR)/citrux"
+	@rm -rf "$(APPDIR)/assets" "$(APPDIR)/resources"
+	@cp -r assets resources "$(APPDIR)/"
+	@rm -rf "$(APPDIR)/resources/exports"
+	@ln -sf "$(APPDIR)/citrux" "$(PREFIX)/bin/citrux"
+	@printf '%s\n' '[Desktop Entry]' 'Type=Application' 'Name=Citrux' \
+	   'Comment=Electronic music workstation (IDM, ambient, effects)' \
+	   'Exec=$(APPDIR)/citrux' 'Icon=$(APPDIR)/resources/images/lime.png' \
+	   'Categories=AudioVideo;Audio;Music;' 'Terminal=false' > "$(PREFIX)/share/applications/citrux.desktop"
+	@echo "  Installed. Run: citrux  (or Citrux in the applications menu)"
+	@case ":$$PATH:" in *":$(PREFIX)/bin:"*) ;; *) echo "  Note: $(PREFIX)/bin is not on your PATH";; esac
+
+uninstall:
+	@if [ -f "$(APPDIR)/citrux" ]; then rm -rf "$(APPDIR)"; echo "  removed $(APPDIR)"; fi
+	@rm -f "$(PREFIX)/bin/citrux" "$(PREFIX)/share/applications/citrux.desktop"
+	@echo "  Uninstalled (your files in ~/Documents/citrux-files are kept)."
 
 clean:
 	rm -rf $(BUILD)/src $(BUILD)/$(RMLUI)/Backends $(TARGET)

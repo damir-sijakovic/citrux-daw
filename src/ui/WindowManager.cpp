@@ -390,15 +390,14 @@ void WindowManager::SaveSongDialog()
     fileDialog("save", "--save --confirm-overwrite --title='Save song as' --file-filter='Citrux song (*.dsong) | *.dsong' --filename=" + shq(start));
 }
 
-// The About box's version: 0.<the build's time> (the program file's modification time, unix seconds)
+extern "C" long long citrux_build_time(void); // the Makefile writes it at link time
+
+// The About box's version: 0.<the build's time> (unix seconds, written in at link time)
 void WindowManager::setAboutVersion()
 {
     Rml::Element* e = doc_->GetElementById("about-version");
     if (!e) return;
-    struct stat sb {};
-    long long t = 0;
-    if (::stat("/proc/self/exe", &sb) == 0) t = (long long)sb.st_mtime;
-    e->SetInnerRML("version 0." + std::to_string(t));
+    e->SetInnerRML("version 0." + std::to_string(citrux_build_time())); // (written in when it was linked: see the Makefile)
 }
 
 void WindowManager::ExportWavDialog()

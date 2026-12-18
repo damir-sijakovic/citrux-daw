@@ -355,10 +355,11 @@ Dx7Voice findDx7Voice(const std::string& want)
 // a SoundFont argument: absolute, or a name in resources/soundfonts, or relative to the project
 std::string soundFontPath(std::string path)
 {
-    if (std::filesystem::path(path).is_absolute()) return path;
+    if (std::filesystem::path(path).is_absolute()) return FindSoundFont(path);
     const std::string in = State().root + "/resources/soundfonts/" + path;
     if (std::filesystem::exists(in)) return in;
     if (std::filesystem::exists(in + ".sf2")) return in + ".sf2";
+    if (const std::string sys = FindSoundFont(in + (std::filesystem::path(path).has_extension() ? "" : ".sf2")); std::filesystem::exists(sys)) return sys; // the distro's
     return State().root + "/" + path;
 }
 

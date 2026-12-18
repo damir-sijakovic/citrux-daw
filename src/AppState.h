@@ -187,6 +187,9 @@ void MarkSaved();
 bool Unsaved();
 
 // Song files (.dsong, text): rack + effects + mixer + song, in resources/songs by default.
+// a SoundFont file: the path if it exists, else the same file name in resources/soundfonts or the
+// distro's folders (/usr/share/sounds/sf2, /usr/share/soundfonts ...); not found: the path unchanged
+std::string FindSoundFont(const std::string& path);
 std::string SongsDir();        // ~/Documents/citrux-files/songs: new songs are saved here
 std::string ShippedSongsDir(); // resources/songs (the examples)
 std::string SongFilePath(const std::string& nameOrPath, bool forSave = false); // "my tune" -> <SongsDir>/my tune.dsong (loading: else the shipped one)

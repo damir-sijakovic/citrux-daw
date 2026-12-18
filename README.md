@@ -1,7 +1,11 @@
 # Citrux
 
-Citrux is a pattern-and-playlist DAW for Linux: a 32-channel rack, piano roll,
-playlist, mixer with send buses, automation and audio clips, drawn with GLFW + RmlUi + nanovg.
+Citrux is an electronic music workstation for IDM, ambient and effects-heavy electronic music.
+It is a pattern-and-playlist DAW for Linux: a 32-channel rack, piano roll, playlist, mixer with
+send buses, automation and audio clips, drawn with GLFW + RmlUi + nanovg.
+
+**Work in progress.** For now Citrux uses only ALSA, for both audio and MIDI (no JACK, PulseAudio
+or PipeWire support yet).
 
 * **Instruments**: SoundFont (one `.sf2` per channel), Sampler, Drum Sampler, Slicer, Drum Synth,
   HexWave, Wavetable, FM (Dexed, and an exact DX7), Mono, Acid, Oldtimer, Strings, Chip, Granular,
@@ -13,7 +17,7 @@ playlist, mixer with send buses, automation and audio clips, drawn with GLFW + R
   and a remote-control socket with an MCP server (`tools/ds-daw-mcp.py`) so an AI assistant can
   build songs.
 
-It is built with plain `make`, with no CMake.
+It is built with plain `make`.
 
 ## Build / run
 
@@ -30,7 +34,10 @@ instead of about 120), from its own `build-release/` folder.
 * **SoundFonts per channel.** Every SoundFont channel has its own `.sf2` file, chosen in the
   Instrument window (the files in `resources/soundfonts`, or *Choose…*), or by dropping a `.sf2`
   file on the window (it goes to the selected channel). A new SoundFont channel starts with
-  `resources/soundfonts/FluidR3_GM.sf2` (a file given on the command line replaces that default).
+  `resources/soundfonts/TimGM6mb.sf2`, a small (6 MB) General MIDI set (a file given on the
+  command line replaces that default). Any other `.sf2` works too, e.g. your distribution's
+  FluidR3_GM (`fluid-soundfont-gm`): a song whose SoundFont is not where it was saved finds a file of
+  the same name in `/usr/share/sounds/sf2` or `/usr/share/soundfonts`.
   Channels using the same file share its sample data.
 * **Channels.** The Channel Rack and the Mixer show only the channels in use; a new song starts
   empty. **Add instrument…** in the rack adds a channel in the next free
@@ -1055,10 +1062,17 @@ Citrux is free software under the GNU General Public License, version 3 ([LICENS
 because it includes Dexed's GPL-3 engines. The libraries under `vendor/` keep their own licenses
 (all compatible with GPL-3): Dexed (GPL-3; its msfa engine Apache-2.0), QDelay (GPL-3; ported
 in `src/audio/GuitarDelay.cpp`, with ChowDSP's wow & flutter, GPL-3), RmlUi (MIT), nanovg
-(zlib), TinySoundFont and stb / stb_hexwave (MIT / public domain). DX7 voice banks are not
+(zlib), TinySoundFont and stb / stb_hexwave (MIT / public domain). The default SoundFont,
+TimGM6mb (Tim Brechbill, David Bolton), is under the GNU GPL v2. DX7 voice banks are not
 included: put your own `.syx` files in `resources/dx7/`.
 
 The Vocal instrument links MBROLA (`vendor/MBROLA-master`), which is under the GNU Affero General
 Public License, version 3: the program built with it is distributed under the AGPL-3.0 as a whole
 (the GPL-3 parts allow that combination). MBROLA voice databases are not included; each comes with
 its own licence (most: free for non-commercial, non-military use).
+
+**No warranty.** Citrux is provided "as is", without any warranty, and you use it at your own risk.
+The author is not responsible for any damage it may cause: lost or corrupted songs and files,
+hearing or equipment damage from loud or unexpected sound, or anything else. This is what the
+license says in its sections 15 (Disclaimer of Warranty) and 16 (Limitation of Liability); keep
+backups of your work and keep the volume at a safe level.

@@ -93,7 +93,7 @@
 			<p><b>Roboto</b> and <b>Roboto Serif</b> (Google): SIL Open Font License 1.1.</p>
 			<p><b>JetBrains Mono</b> (JetBrains): SIL Open Font License 1.1.</p>
 			<h4>Sounds and content</h4>
-			<p><b>FluidR3 GM</b> SoundFont (Frank Wen): MIT License.</p>
+			<p><b>TimGM6mb</b> SoundFont, the default General MIDI sounds (Tim Brechbill, David Bolton): GNU GPL v2.</p>
 			<p><b>HS Magic Techno Drums</b> SoundFont: Thomas Hammer (programming), Martin Hanzén (samples).</p>
 			<p><b>WaveEdit Online</b> wavetables (waveeditonline.com), shared by WaveEdit users: CC0 1.0 public domain.</p>
 			<p><b>MIDI Drumloop Pack</b> (youtu.be/J8JGu28fgcs): free to use in your music.</p>
@@ -300,7 +300,7 @@
 					<div class="vnum screen" id="kb-len" title="The recording's length in metronome beats (wheel)">16</div>
 					<div class="arrows"><div class="abtn" act="kblen:+">▲</div><div class="abtn" act="kblen:-">▼</div></div>
 					<div class="tbtn" id="kb-play" act="kbplay" title="Play / stop the recording"><icon kind="play"/></div>
-					<div class="tbtn" id="kb-rec" act="kbrec" title="Record what you play on this channel for Len beats (the metronome clicks). While it plays: overdub (see the ☰ menu)"><icon kind="rec"/></div>
+					<div class="tbtn" id="kb-rec" act="kbrec" title="Record what you play on this channel for Len beats (the metronome clicks). While it plays: overdub (see the ≡ menu)"><icon kind="rec"/></div>
 					<div class="btn" act="kbclear" title="Clear the recording">Clear</div>
 					<div class="tbtn" id="kb-file" recdrag="1" title="Drag onto the piano roll: the recording as notes in the pattern (where you drop it)"><icon kind="file"/></div>
 				</div>

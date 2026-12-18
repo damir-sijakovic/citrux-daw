@@ -336,7 +336,8 @@ samplewave { display: block; flex: 1 1 0; min-height: 80dp; drag: drag; border-w
 #rack-add { width: 160dp; }
 #rack-add selectbox { width: 230dp; } /* the open list wider than the box: every name on one line */
 #rack-add selectbox option { white-space: nowrap; }
-.crow .btn.cdel { width: 18dp; color: #9ba4ae; }
+.crow .btn.cdel { width: 20dp; color: #c8d0d6; font-family: Roboto; font-weight: bold; font-size: 16dp; line-height: 17dp; }
+.crow .btn.cdel:hover { color: #ff6060; }
 .crow .btn.cdel.warn { color: #ffffff; decorator: linear-gradient(180deg, #8a3a30, #6a2820); }
 .crow .cname.smp { color: #8fd0ff; }
 .vtool.wrap { height: auto; min-height: 24dp; flex-wrap: wrap; padding: 3dp 4dp; row-gap: 3dp; column-gap: 8dp; }

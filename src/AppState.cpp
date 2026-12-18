@@ -819,7 +819,10 @@ std::string storePath(const std::string& path)
 }
 std::string loadPath(const std::string& path)
 {
-    return path.empty() || fs::path(path).is_absolute() ? path : State().root + "/" + path;
+    const std::string p = path.empty() || fs::path(path).is_absolute() ? path : State().root + "/" + path;
+    std::string ext = fs::path(p).extension().string();
+    for (char& c : ext) c = char(std::tolower(static_cast<unsigned char>(c)));
+    return ext == ".sf2" || ext == ".sf3" ? FindSoundFont(p) : p; // (a song from another computer: the distro's copy)
 }
 
 // Instruments, samples, effects and mixer (what a song needs besides its notes).
@@ -1437,6 +1440,20 @@ void SaveSession()
 }
 
 /* ------------------------------------------------------------ song files */
+
+std::string FindSoundFont(const std::string& path)
+{
+    std::error_code ec;
+    if (path.empty() || fs::is_regular_file(path, ec)) return path;
+    const fs::path name = fs::path(path).filename();
+    const char* home = std::getenv("HOME");
+    const std::string dirs[] = {State().root + "/resources/soundfonts", "/usr/share/sounds/sf2", "/usr/share/soundfonts",
+                                "/usr/local/share/soundfonts", "/usr/local/share/sounds/sf2",
+                                std::string(home ? home : "") + "/.local/share/soundfonts"};
+    for (const auto& d : dirs)
+        if (fs::is_regular_file(fs::path(d) / name, ec)) return (fs::path(d) / name).string();
+    return path;
+}
 
 std::string SongsDir() { return UserFilesDir() + "/songs"; } // the user's songs (~/Documents/citrux-files/songs)
 std::string ShippedSongsDir() { return State().root + "/resources/songs"; }

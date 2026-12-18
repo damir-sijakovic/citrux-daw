@@ -5,8 +5,9 @@ ds-daw2
 citrux
 *.o
 *.d
-# large binary: >100 MB, keep outside git
+# large binaries (>100 MB): keep outside git; the small default General MIDI set is included
 resources/soundfonts/*.sf2
+!resources/soundfonts/TimGM6mb.sf2
 # Ableton analysis files
 *.asd
 __pycache__/

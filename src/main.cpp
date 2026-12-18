@@ -363,7 +363,7 @@ int main(int argc, char** argv)
     daw::Midi().Start();
     std::string sfPath = sfArg;
     if (sfPath.empty()) sfPath = daw::SessionSoundFont();
-    if (sfPath.empty() || !std::filesystem::exists(sfPath)) sfPath = st.root + "/resources/soundfonts/FluidR3_GM.sf2";
+    if (sfPath.empty() || !std::filesystem::exists(sfPath)) sfPath = daw::FindSoundFont(st.root + "/resources/soundfonts/TimGM6mb.sf2");
     daw::Audio().SetDefaultSoundFont(sfPath); // what a new SoundFont channel starts with
 
     // ---------------------------------------------------------------- window
@@ -406,6 +406,9 @@ int main(int argc, char** argv)
     const std::string roboto = st.root + "/resources/fonts/Roboto/static/";
     Rml::LoadFontFace(roboto + "Roboto-Regular.ttf", true);
     Rml::LoadFontFace(roboto + "Roboto-Bold.ttf");
+    // symbols Roboto lacks (▲ ▼ ▶ ▸ ▾ ...): from JetBrains Mono, a fallback (never chosen as the font)
+    const std::string symbols = st.root + "/resources/fonts/JetBrainsMono-2.304/fonts/ttf/JetBrainsMono-Regular.ttf";
+    Rml::LoadFontFace(symbols, true);
 
     Rml::ElementInstancerGeneric<daw::KeyboardView> keyboardInstancer;
     Rml::ElementInstancerGeneric<daw::MixerView> mixerInstancer;
@@ -485,6 +488,10 @@ int main(int argc, char** argv)
     if (!vg) { std::fprintf(stderr, "nanovg init failed\n"); return 1; }
     nvgCreateFont(vg, daw::theme::kLabelFont, (roboto + "Roboto-Bold.ttf").c_str());
     nvgCreateFont(vg, daw::theme::kMonoFont, (roboto + "Roboto-Regular.ttf").c_str());
+    if (nvgCreateFont(vg, "symbols", symbols.c_str()) >= 0) { // (the same fallback for the drawn views)
+        nvgAddFallbackFont(vg, daw::theme::kLabelFont, "symbols");
+        nvgAddFallbackFont(vg, daw::theme::kMonoFont, "symbols");
+    }
 
     Rml::ElementDocument* doc = app.context->LoadDocument(st.root + "/assets/ui/main.rml");
     if (doc) daw::ApplyColorScheme(doc, st.root); // Settings > Colors
