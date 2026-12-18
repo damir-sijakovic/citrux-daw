@@ -1,11 +1,11 @@
-# DS-DAW 2
+# Citrux
 
-Citrux (DS-DAW 2) is a pattern-and-playlist DAW for Linux: a 32-channel rack, piano roll,
+Citrux is a pattern-and-playlist DAW for Linux: a 32-channel rack, piano roll,
 playlist, mixer with send buses, automation and audio clips, drawn with GLFW + RmlUi + nanovg.
 
 * **Instruments**: SoundFont (one `.sf2` per channel), Sampler, Drum Sampler, Slicer, Drum Synth,
   HexWave, Wavetable, FM (Dexed, and an exact DX7), Mono, Acid, Oldtimer, Strings, Chip, Granular,
-  Additive, Noise and a singing voice (MBROLA).
+  Additive, Spectral (paint the sound), Noise and a singing voice (MBROLA).
 * **68 effects**: audio effects (dynamics, filters, delays, reverbs, convolution, distortion,
   spectral and guitar pedals), modulators, and note effects that sit before the instrument
   (Arpeggiator, Chord, Pattern, Tracker, Note Circle, Drum Circle, Route, Note Delay, Recorder ...).
@@ -252,6 +252,26 @@ instead of about 120), from its own `build-release/` folder.
   partials above the audible range are left out (no aliasing). Every setting, each partial too,
   can be automated and modulated; ☰ presets, Randomize, Reset. Remote:
   `additive <ch> shape=saw partials=100,50,33 stretch=20 ...`.
+* **Spectral** (Add instrument… > Spectral): a sound you paint, like in a paint program. The
+  picture (256 x 256) is the sound: left to right is time, bottom to top pitch (the bottom row is
+  the note you play, the top **Range** octaves above, with octave lines), brightness is loudness
+  (48 dB from the faintest dot to white). A note sweeps across the picture (the green lines show
+  where the playing notes are) and plays every painted row as a sine, so each key plays the same
+  picture from its own pitch, chords too. Paint tools: **Brush**, **Line** (from where you press to
+  where you let go: glides, sweeps), **Harmonics** (paints the note's harmonics above the brush,
+  each quieter: one stroke, a full tone), **Spray** (scattered dots: noise, air), **Smudge**
+  (blurs); right-drag erases with the same tool. **Size**, **Edge** (hard / soft / very soft),
+  **Strength** (how bright it paints). **Undo** / **Redo** (Ctrl+Z / Ctrl+Shift+Z over the
+  picture). Starting pictures: **Organ**, **Bell**, **Sweep**, **Pad**, **Riser**, **Clear**; **Load
+  picture...** turns a PNG / JPG / BMP / GIF into sound (its brightness; its top the highest pitch).
+  Settings: **Sync** Time (**Length** 0.05-30 s for one sweep) or Tempo (**Beats** 1/4 beat .. 16
+  bars); **Loop** Off (the picture once, then the note ends), Whole (round and round), Section
+  (**Loop start** .. **Loop end** while the key is held, then on to the end: sustained pads with an
+  attack and a tail); **Tone / Noise** (each row a pure sine or a narrow band of noise: breath,
+  wind); **Harmonic snap** (rows are ~1/4 semitone apart: a row within half a row of a harmonic of
+  the note plays it exactly in tune); ADSR, **Velocity**, **Volume**. 8 voices; rows above the
+  audible range are left out. The picture is saved with the song and in ☰ presets; Randomize picks
+  a starting picture and settings. Remote: `spectral <ch> shape=bell length=1.5 loop=0 ...`.
 * **Vocal** (Add instrument… > Vocal): human-like voice sounds sung at the notes' pitches, chords
   too, by the MBROLA diphone synthesizer (vendor/MBROLA-master, AGPL-3.0). No words: pick a
   **Sound**: Aah, Ooh, Eeh, Oh, Eh, Uh, Mmm / Nnn (hums), La, Loo, Da, Doo, Ba, Ma, Wah, Ya, Ha,
@@ -956,7 +976,7 @@ presets (`presets/`, as "my presets") next to the shipped ones.
 
 ## Settings
 
-DS-DAW 2 menu (top left) › **Settings...**: the audio **Output** (the ALSA playback devices;
+The Citrux menu (the logo, top left) › **Settings...**: the audio **Output** (the ALSA playback devices;
 **Rescan** after plugging one in) and **Buffer** (5-80 ms: less delay when you play, or no dropouts
 on a busy computer), applied with **Apply** (the audio restarts; **Now** shows what runs); the
 **MIDI** input routing (as the toolbar's switch); the interface **Scale** (75-200 %, at once);
@@ -1031,7 +1051,7 @@ program (it asks to save an unsaved song first).
 
 ## License
 
-DS-DAW 2 is free software under the GNU General Public License, version 3 ([LICENSE](LICENSE)),
+Citrux is free software under the GNU General Public License, version 3 ([LICENSE](LICENSE)),
 because it includes Dexed's GPL-3 engines. The libraries under `vendor/` keep their own licenses
 (all compatible with GPL-3): Dexed (GPL-3; its msfa engine Apache-2.0), QDelay (GPL-3; ported
 in `src/audio/GuitarDelay.cpp`, with ChowDSP's wow & flutter, GPL-3), RmlUi (MIT), nanovg

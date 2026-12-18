@@ -1,4 +1,4 @@
-# Citrux (DS-DAW 2): a pattern-and-playlist DAW.
+# Citrux: a pattern-and-playlist DAW.
 #
 #   make            build ./citrux (parallel: make -j$(nproc)), optimized with debug info
 #   make release    build ./citrux-release: optimized, no debug info, stripped (a few MB instead

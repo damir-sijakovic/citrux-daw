@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""MCP server (stdio) that lets an AI assistant make music in a running DS-DAW 2.
+"""MCP server (stdio) that lets an AI assistant make music in a running Citrux.
 
 It speaks JSON-RPC 2.0 / MCP on stdin/stdout and forwards each tool call as a text command to
 the DAW's remote-control socket (see src/Remote.h and src/Remote.cpp). Standard library only.
@@ -57,7 +57,7 @@ def daw(*words):
         s.connect(socket_path())
     except OSError:
         s.close()
-        raise DawError("DS-DAW 2 is not running (no socket at %s). Use daw_launch to start it." % socket_path())
+        raise DawError("Citrux is not running (no socket at %s). Use daw_launch to start it." % socket_path())
     try:
         s.sendall(line.encode())
         buf = b""
@@ -198,6 +198,8 @@ def t_instrument(a):
         return r
     if a.get("additive") or a.get("additive_params"): # Additive: 16 sine partials
         return daw("additive", ch, *["%s=%s" % (k, value(v)) for k, v in (a.get("additive_params") or {}).items()])
+    if a.get("spectral") or a.get("spectral_params"): # Spectral: a painted picture of the sound
+        return daw("spectral", ch, *["%s=%s" % (k, value(v)) for k, v in (a.get("spectral_params") or {}).items()])
     if a.get("chip") or a.get("chip_params"): # Chip: 4-bit sound chips
         return daw("chip", ch, *["%s=%s" % (k, value(v)) for k, v in (a.get("chip_params") or {}).items()])
     if a.get("noise") or a.get("noise_params"): # Noise Generator
@@ -384,7 +386,7 @@ def tool(name, fn, desc, props=None, required=None):
 
 
 TOOLS = [
-    tool("daw_launch", t_launch, "Start DS-DAW 2 (opens its window) if it is not running yet."),
+    tool("daw_launch", t_launch, "Start Citrux (opens its window) if it is not running yet."),
     tool("daw_state", t_state, "Overview: tempo, transport, channels in use (instrument, mixer, effects), patterns, tracks and clips.",
          {"all_channels": {"type": "boolean"}}),
     tool("daw_find_instruments", t_instruments,
@@ -413,6 +415,9 @@ TOOLS = [
          "level dB, pan -100..100, tune st, decay ms, tone %, snap % (their meaning depends on the model: pitch drop, brightness, "
          "click, noise, slap, trill, scrape speed), highpass Hz (20 = off), drive %, velocity %, choke 0-8}}; daw_state lists the pads (pad 1 = key 36 "
          "kick, ..., pads 17-47 the rest of GM). "
+         "Or Spectral (spectral=true, spectral_params): a sound painted as a picture (the user paints it in the Instrument window): "
+         "shape organ|bell|sweep|pad|riser|clear; sync 0 time / 1 tempo, length s, beats 0-8 (1/4 beat .. 16 bars), loop 0 off / 1 whole / 2 section, "
+         "loopstart / loopend %, range 2-8 octaves, tone/noise %, harmonicsnap 0/1, attack, decay, sustain, release, velocity, volume. "
          "Or Additive (additive=true, additive_params): 16 sine partials: shape sine|saw|square|triangle|organ|bell|clear, "
          "partials \"100,50,33,...\" (percent, 1st = the note), or partial1..partial16 %; stretch % (+-100: off the harmonic series, bells), "
          "brightness % (+-100: tilt), oddeven % (-100 = odd only, +100 = even only), damping % (high partials die away sooner), "
@@ -487,6 +492,7 @@ TOOLS = [
           "noise": {"type": "boolean"}, "noise_params": {"type": "object"},
           "chip": {"type": "boolean"}, "chip_params": {"type": "object"},
           "additive": {"type": "boolean"}, "additive_params": {"type": "object"},
+          "spectral": {"type": "boolean"}, "spectral_params": {"type": "object"},
           "drums": {"type": ["boolean", "string"]}, "drum_pads": {"type": "object"},
           "slicer": {"type": "string"}, "slicer_params": {"type": "object"}, "slicer_dump": {"type": "boolean"}},
          ["channel"]),
@@ -575,7 +581,7 @@ TOOLS = [
 ]
 BY_NAME = {t["name"]: t for t in TOOLS}
 
-INSTRUCTIONS = """DS-DAW 2 is a DAW with 32 channels, a playlist and a piano roll; SoundFont channels each have their
+INSTRUCTIONS = """Citrux is a DAW with 32 channels, a playlist and a piano roll; SoundFont channels each have their
 own .sf2 (default FluidR3 GM) and an optional ADSR.
 Workflow: daw_launch -> daw_state -> daw_new_song(bpm) -> daw_set_instrument per channel ->
 daw_write_pattern (one per part) -> daw_arrange (clips on tracks) -> daw_effect/daw_mixer -> daw_transport play

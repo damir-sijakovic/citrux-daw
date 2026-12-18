@@ -69,12 +69,39 @@
 <div id="dragghost"></div>
 
 <div id="about" act="aboutclose">
-	<div class="aboutbox metal">
+	<div class="aboutbox metal" act="aboutbox">
 		<img src="../../resources/images/lime.png" class="aboutimg"/>
 		<div class="abouttitle">Citrux DAW</div>
 		<div class="aboutline dim" id="about-version">version 0</div>
 		<div class="aboutline">Damir Sijakovic (c) 2026</div>
 		<div class="aboutline dim">damir.sijakovic@gmail.com</div>
+		<div class="aboutcredits">
+			<h3>Credits</h3>
+			<p>Citrux DAW by Damir Sijakovic. Free software under the GNU GPL v3; with MBROLA built in, the program as a whole is under the GNU AGPL v3.</p>
+			<h4>Libraries</h4>
+			<p><b>RmlUi</b>: the user interface (MIT License).</p>
+			<p><b>NanoVG</b> (Mikko Mononen): the drawn views (zlib License).</p>
+			<p><b>GLFW</b>: windows, keyboard and mouse (zlib License).</p>
+			<p><b>FreeType</b>: font rendering (FreeType License).</p>
+			<p><b>TinySoundFont</b> (Bernhard Schelling): the SoundFont player (MIT License).</p>
+			<p><b>stb_image, stb_image_write, stb_hexwave</b> (Sean Barrett): pictures and the HexWave oscillator (MIT / public domain).</p>
+			<p><b>Dexed</b> (Pascal Gauthier and contributors): the FM engines (GPL v3); its <b>msfa</b> FM core by Google (Apache License 2.0).</p>
+			<p><b>MBROLA</b> (TCTS Lab, Faculté polytechnique de Mons): the Vocal instrument's diphone synthesizer (GNU AGPL v3).</p>
+			<p><b>QDelay</b>: the Guitar Delay, ported (GPL v3); with <b>ChowDSP</b>'s wow &amp; flutter (GPL v3).</p>
+			<p><b>ALSA</b>: audio and MIDI on Linux (GNU LGPL).</p>
+			<h4>Fonts</h4>
+			<p><b>Roboto</b> and <b>Roboto Serif</b> (Google): SIL Open Font License 1.1.</p>
+			<p><b>JetBrains Mono</b> (JetBrains): SIL Open Font License 1.1.</p>
+			<h4>Sounds and content</h4>
+			<p><b>FluidR3 GM</b> SoundFont (Frank Wen): MIT License.</p>
+			<p><b>HS Magic Techno Drums</b> SoundFont: Thomas Hammer (programming), Martin Hanzén (samples).</p>
+			<p><b>WaveEdit Online</b> wavetables (waveeditonline.com), shared by WaveEdit users: CC0 1.0 public domain.</p>
+			<p><b>MIDI Drumloop Pack</b> (youtu.be/J8JGu28fgcs): free to use in your music.</p>
+			<p><b>JSAudioKnobs</b> (colinbd.github.io/JSAudioKnobs): the knob images.</p>
+			<p>MBROLA voices and DX7 voice banks are not included; each comes with its own licence.</p>
+			<h4>Thanks</h4>
+			<p>To everyone who wrote and shared these libraries, fonts and sounds.</p>
+		</div>
 		<div class="btn mbtn default" act="aboutclose">Close</div>
 	</div>
 </div>
@@ -211,6 +238,7 @@
 				<div class="mitem" act="rackrep:vocal">Vocal (MBROLA voice)</div>
 				<div class="mitem" act="rackrep:granular">Granular</div>
 				<div class="mitem" act="rackrep:additive">Additive (16 partials)</div>
+				<div class="mitem" act="rackrep:spectral">Spectral (paint the sound)</div>
 				<div class="mitem" act="rackrep:slicer">Slicer (beat slicer)</div>
 			</div>
 			<div class="wb">
@@ -233,6 +261,7 @@
 						<option value="vocal">Vocal (MBROLA voice)</option>
 						<option value="granular">Granular</option>
 						<option value="additive">Additive (16 partials)</option>
+						<option value="spectral">Spectral (paint the sound)</option>
 						<option value="slicer">Slicer (beat slicer)</option>
 						<option value="fm">FM (Dexed)</option>
 					</select>
@@ -446,6 +475,29 @@
 						<div class="btn" act="addshape:clear" title="All partials off">Clear</div></div>
 					<harmonics id="add-bars" title="Drag up / down across the bars to draw the partials' levels (1 = the note, 2 = an octave up, 3 = an octave and a fifth ...); right-click a bar: off"/>
 					<div id="add-params"></div>
+				</div>
+				<div id="inst-spectral" class="instbody hexbody">
+					<div class="vtool metal wrap"><span class="label">Picture</span>
+						<div class="btn" act="spcshape:organ" title="Octaves and fifths, steady (Loop: Whole)">Organ</div>
+						<div class="btn" act="spcshape:bell" title="Inharmonic partials, the high ones dying first (Loop: Off)">Bell</div>
+						<div class="btn" act="spcshape:sweep" title="A bright band moving up through the harmonics, like a filter opening (Loop: Off)">Sweep</div>
+						<div class="btn" act="spcshape:pad" title="A choir-like pad: two vowel bumps, each harmonic breathing (Loop: Whole)">Pad</div>
+						<div class="btn" act="spcshape:riser" title="A band of noise climbing to the top (Loop: Off, Tone / Noise 85 %)">Riser</div>
+						<div class="btn" act="spcshape:clear" title="Everything black">Clear</div>
+						<div class="btn" act="spc:load" title="A picture file (PNG, JPG ...): its brightness becomes the sound, its top the highest pitch">Load picture...</div>
+						<div class="btn" act="spc:undo" title="Undo (Ctrl+Z over the picture)">Undo</div>
+						<div class="btn" act="spc:redo" title="Redo (Ctrl+Shift+Z over the picture)">Redo</div></div>
+					<div class="vtool metal wrap"><span class="label">Paint</span>
+						<div class="btn" id="spct0" act="spctool:0" title="Paint where you drag (right-drag: erase)">Brush</div>
+						<div class="btn" id="spct1" act="spctool:1" title="A straight line from where you press to where you let go: glides and sweeps (right button: erase)">Line</div>
+						<div class="btn" id="spct2" act="spctool:2" title="Paints the note's harmonics above the brush too, each quieter: one stroke, a full tone">Harmonics</div>
+						<div class="btn" id="spct3" act="spctool:3" title="Scattered dots: noise, air, shimmer (right-drag: erase)">Spray</div>
+						<div class="btn" id="spct4" act="spctool:4" title="Blurs what is under the brush">Smudge</div>
+						<span class="label">Size</span><select id="spc-size" style="width: 56dp;"><option value="1">1</option><option value="2">2</option><option value="4">4</option><option value="8" selected="selected">8</option><option value="16">16</option><option value="32">32</option></select>
+						<span class="label">Edge</span><select id="spc-soft" style="width: 84dp;"><option value="0">Hard</option><option value="1" selected="selected">Soft</option><option value="2">Very soft</option></select>
+						<span class="label">Strength</span><select id="spc-strength" style="width: 64dp;"><option value="25">25 %</option><option value="50">50 %</option><option value="75">75 %</option><option value="100" selected="selected">100 %</option></select></div>
+					<spectralcanvas id="spc-canvas" title="Paint the sound: left to right is time, bottom to top pitch (the bottom = the note you play), brightness loudness. Right-drag erases; Ctrl+Z undoes."/>
+					<div id="spc-params"></div>
 				</div>
 				<div id="inst-vocal" class="instbody hexbody">
 					<div class="irow2"><span class="label">Voice</span><select id="vocal-voice" class="wttable" title="An MBROLA voice database (put them in Documents/citrux-files/voices)"></select></div>

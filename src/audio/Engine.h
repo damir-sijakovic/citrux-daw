@@ -21,6 +21,7 @@
 #include "audio/VocalSynth.h"
 #include "audio/GranularSynth.h"
 #include "audio/AdditiveSynth.h"
+#include "audio/SpectralSynth.h"
 #include "audio/Slicer.h"
 #include "audio/WtSynth.h"
 #include "audio/DexedSynth.h"
@@ -87,7 +88,7 @@ struct SeqNote {
 };
 // An automation lane, resolved for the audio thread (see Automation.h).
 struct SeqLane {
-    enum Kind : uint8_t { Volume, Pan, Send, Fx, Mono, Wavetable, Hex, Fm, SfEnv, Slicer, Drums, String, Acid, Oldtimer, NoiseGen, Chip, Vocal, Granular, Additive } kind = Volume;
+    enum Kind : uint8_t { Volume, Pan, Send, Fx, Mono, Wavetable, Hex, Fm, SfEnv, Slicer, Drums, String, Acid, Oldtimer, NoiseGen, Chip, Vocal, Granular, Additive, Spectral } kind = Volume;
     int ch = 0;          // channel (Volume / Pan: -1 master, kBusFx + b a bus); Fx: the chain
     int index = 0;       // Fx: effect index in the chain; Send: the bus
     int param = 0;
@@ -217,6 +218,11 @@ public:
     void SetAdditive(int ch);
     bool IsAdditive(int ch) const { return ch >= 0 && ch < kChannels && addMode_[ch].load(std::memory_order_relaxed); }
     AdditiveParams additive[kChannels];
+    // Spectral channel: a painted picture of the sound (settings and the picture in spectral[ch])
+    void SetSpectral(int ch);
+    bool IsSpectral(int ch) const { return ch >= 0 && ch < kChannels && spcMode_[ch].load(std::memory_order_relaxed); }
+    SpectralParams spectral[kChannels];
+    float SpectralPosition(int ch, int voice) const { return ch >= 0 && ch < kChannels ? spcSynths_[ch].ShownPosition(voice) : -1.f; }
     // Vocal channel: MBROLA sings Sounds at the notes (settings in vocal[ch], the voice via SetVocalVoice)
     void SetVocal(int ch);
     bool IsVocal(int ch) const { return ch >= 0 && ch < kChannels && vocalMode_[ch].load(std::memory_order_relaxed); }
@@ -238,7 +244,7 @@ public:
     SlicerParams slicer[kChannels];
     void SetSlices(int ch, std::shared_ptr<const SliceSet> set); // UI thread; the audio side gets it under the lock
     std::shared_ptr<const SliceSet> Slices(int ch) const { return ch >= 0 && ch < kChannels ? uiSlices_[ch] : nullptr; }
-    bool IsSynth(int ch) const { return IsHexSynth(ch) || IsWavetable(ch) || IsDexed(ch) || IsMono(ch) || IsSlicer(ch) || IsDrumSynth(ch) || IsString(ch) || IsAcid(ch) || IsOldtimer(ch) || IsNoiseGen(ch) || IsChip(ch) || IsDrumSampler(ch) || IsVocal(ch) || IsGranular(ch) || IsAdditive(ch); }
+    bool IsSynth(int ch) const { return IsHexSynth(ch) || IsWavetable(ch) || IsDexed(ch) || IsMono(ch) || IsSlicer(ch) || IsDrumSynth(ch) || IsString(ch) || IsAcid(ch) || IsOldtimer(ch) || IsNoiseGen(ch) || IsChip(ch) || IsDrumSampler(ch) || IsVocal(ch) || IsGranular(ch) || IsAdditive(ch) || IsSpectral(ch); }
     // Wavetable synth channel (settings in wt[ch]); the tables are loaded by the caller (WavetableGet).
     void SetWavetableSynth(int ch);
     void SetWavetable(int ch, int osc, std::shared_ptr<const Wavetable> t); // osc 0 = A, 1 = B
@@ -412,6 +418,8 @@ private:
     std::shared_ptr<const SampleData> uiGran_[kChannels];       // UI side copy
     std::atomic<bool> addMode_[kChannels] = {};                 // Additive channel
     AdditiveSynth addSynths_[kChannels];
+    std::atomic<bool> spcMode_[kChannels] = {};                 // Spectral channel
+    SpectralSynth spcSynths_[kChannels];
     std::atomic<bool> vocalMode_[kChannels] = {};               // Vocal channel
     std::unique_ptr<VocalSynth> vocalSynths_[kChannels];        // made on first use (its buffers, its thread)
     void makeVocal(int ch);

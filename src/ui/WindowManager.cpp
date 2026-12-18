@@ -10,6 +10,7 @@
 #include "audio/Engine.h"
 #include "audio/MidiIn.h"
 #include "ui/NvgView.h"
+#include "ui/SpectralCanvas.h"
 #include "ui/PianoRollView.h"
 #include "ui/PlaylistView.h"
 #include "ui/RackPanel.h"
@@ -378,7 +379,7 @@ void WindowManager::OpenSongDialog()
 void WindowManager::openSongFile()
 {
     const std::string start = State().songFile.empty() ? SongsDir() + "/" : State().songFile;
-    fileDialog("open", "--title='Open song' --file-filter='DS-DAW song (*.dsong) | *.dsong' --filename=" + shq(start));
+    fileDialog("open", "--title='Open song' --file-filter='Citrux song (*.dsong) | *.dsong' --filename=" + shq(start));
 }
 
 void WindowManager::SaveSongDialog()
@@ -386,7 +387,7 @@ void WindowManager::SaveSongDialog()
     const std::string start = State().songFile.empty() ? SongsDir() + "/untitled.dsong" : State().songFile;
     std::error_code ec;
     std::filesystem::create_directories(SongsDir(), ec);
-    fileDialog("save", "--save --confirm-overwrite --title='Save song as' --file-filter='DS-DAW song (*.dsong) | *.dsong' --filename=" + shq(start));
+    fileDialog("save", "--save --confirm-overwrite --title='Save song as' --file-filter='Citrux song (*.dsong) | *.dsong' --filename=" + shq(start));
 }
 
 // The About box's version: 0.<the build's time> (the program file's modification time, unix seconds)
@@ -528,7 +529,13 @@ bool WindowManager::OnKey(Rml::Input::KeyIdentifier key, int modifiers)
         return true;
     }
     case KI_D: if (!ctrl || typing || !pr) return false; pr->Duplicate(); return true;
-    case KI_Z: if (!ctrl || typing || !pr) return false; // Ctrl+Shift+Z: redo
+    case KI_Z: // Ctrl+Shift+Z: redo
+        if (ctrl && !typing && SpectralCanvas::Hovered()) { // over the Spectral picture: its own undo
+            const int ch = State().channel;
+            if (modifiers & KM_SHIFT ? !SpectralCanvas::Redo(ch) : !SpectralCanvas::Undo(ch)) State().notify(modifiers & KM_SHIFT ? "NOTHING TO REDO" : "NOTHING TO UNDO");
+            return true;
+        }
+        if (!ctrl || typing || !pr) return false;
         if (modifiers & KM_SHIFT ? !pr->Redo() : !pr->Undo()) State().notify(modifiers & KM_SHIFT ? "NOTHING TO REDO" : "NOTHING TO UNDO");
         return true;
     case KI_Y: if (!ctrl || typing || !pr) return false; if (!pr->Redo()) State().notify("NOTHING TO REDO"); return true;
@@ -594,6 +601,11 @@ void WindowManager::Update(double dt)
                 if (!Audio().IsWavetable(st.channel)) st.notify("the channel is no longer a wavetable synth");
                 else if (!AssignWavetable(st.channel, dialogKind_ == "wtload1" ? 1 : 0, dialogResult_, err)) st.notify(err);
                 else { st.notify("LOADED " + std::filesystem::path(dialogResult_).stem().string()); st.touch(); }
+            }
+            else if (dialogKind_ == "spcimg") {
+                if (!Audio().IsSpectral(st.channel)) st.notify("the channel is no longer a Spectral synth");
+                else if (!SpectralCanvas::LoadPicture(st.channel, dialogResult_, err)) st.notify(err);
+                else st.notify("LOADED " + std::filesystem::path(dialogResult_).stem().string());
             }
             else if (dialogKind_ == "fxfile") {
                 Effect* fx = Audio().Fx(fxFileChain_, fxFileIndex_);
@@ -718,6 +730,10 @@ void WindowManager::Update(double dt)
         if (cur.rfind("builtin:", 0) != 0 && std::filesystem::is_regular_file(cur)) start = cur;
         fileDialog(osc ? "wtload1" : "wtload0", std::string("--title='Wavetable for oscillator ") + (osc ? "B" : "A") +
                                                     "' --file-filter='Wavetable (*.wav) | *.wav *.WAV' --file-filter='All files | *' --filename=" + shq(start));
+    }
+    if (st.chooseSpectralPicture) {
+        st.chooseSpectralPicture = false;
+        fileDialog("spcimg", "--title='A picture for the Spectral synth' --file-filter='Pictures (*.png, *.jpg, *.bmp, *.gif, *.tga) | *.png *.PNG *.jpg *.JPG *.jpeg *.JPEG *.bmp *.BMP *.gif *.GIF *.tga *.TGA' --file-filter='All files | *' --filename=" + shq(State().root + "/resources/images/"));
     }
     if (st.chooseFxFileChain >= 0) { // an effect's sample (Convolution's impulse response)
         fxFileChain_ = st.chooseFxFileChain;
@@ -870,11 +886,11 @@ void WindowManager::AskQuit()
     if (Dialog().IsOpen()) return;
     if (!Unsaved()) {
         if (!st.confirmExit) { st.quit = true; return; } // Settings: Ask before exit off
-        Dialog().Ask("Close DS-DAW 2", "Do you want to close DS-DAW 2?",
+        Dialog().Ask("Close Citrux", "Do you want to close Citrux?",
                      {{"Close", [] { State().quit = true; }, DialogButton::Normal, true}, {"Cancel", nullptr, DialogButton::Cancel}});
         return;
     }
-    Dialog().Ask("Close DS-DAW 2", TrF("Save changes to \"{name}\" before closing?", {{"name", songName()}}),
+    Dialog().Ask("Close Citrux", TrF("Save changes to \"{name}\" before closing?", {{"name", songName()}}),
                  {{"Save",
                    [this, &st] {
                        if (st.songFile.empty()) { closeAfterSave_ = true; SaveSongDialog(); return; } // asks for a name first

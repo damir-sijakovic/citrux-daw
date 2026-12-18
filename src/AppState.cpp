@@ -367,6 +367,13 @@ size_t StateHash()
             o << "additive";
             for (int k = 0; k < AdditiveParams::kCount; ++k) o << ',' << eng.additive[c].Get(k);
         }
+        if (eng.IsSpectral(c)) { // (the picture: a checksum of its pixels)
+            o << "spectral";
+            for (int k = 0; k < SpectralParams::kCount; ++k) o << ',' << eng.spectral[c].Get(k);
+            uint32_t h = 2166136261u;
+            for (uint8_t b : eng.spectral[c].Picture()) h = (h ^ b) * 16777619u;
+            o << ',' << h;
+        }
         if (eng.IsGranular(c)) {
             o << "granular" << (eng.GranularSample(c) ? eng.GranularSample(c)->path : std::string());
             for (int k = 0; k < GranularParams::kCount; ++k) o << ',' << eng.gran[c].Get(k);
@@ -471,6 +478,7 @@ static void setInstrument(int ch, Instrument kind)
     else if (kind == Instrument::NoiseGen) { eng.ngen[ch].Reset(); eng.SetNoiseGen(ch); }
     else if (kind == Instrument::Chip) { eng.chip[ch].Reset(); eng.SetChip(ch); }
     else if (kind == Instrument::Additive) { eng.additive[ch].Reset(); eng.SetAdditive(ch); }
+    else if (kind == Instrument::Spectral) { eng.spectral[ch].Reset(); eng.SetSpectral(ch); }
     else if (kind == Instrument::DrumSampler) { eng.dsamp[ch].Reset(); eng.SetDrumSampler(ch); eng.SetDrumPads(ch, nullptr); }
     else if (kind == Instrument::Granular) { eng.gran[ch].Reset(); eng.SetGranular(ch); eng.SetGranularSample(ch, nullptr); }
     else if (kind == Instrument::Vocal) { // the first voice found (none: it says so in the Instrument window)
@@ -977,6 +985,14 @@ void applyInstrument(const Values& v, int c, const std::string& n)
         for (std::string pv; std::getline(ps, pv, ',') && k < AdditiveParams::kCount; ++k) eng.additive[c].Set(k, float(std::atof(pv.c_str())));
         eng.SetAdditive(c);
     }
+    if (auto sv = v.find("spectral" + n); sv != v.end()) { // spectralN=parameters, spectralimgN=the picture
+        eng.spectral[c].Reset();
+        std::stringstream ps(sv->second);
+        int k = 0;
+        for (std::string pv; std::getline(ps, pv, ',') && k < SpectralParams::kCount; ++k) eng.spectral[c].Set(k, float(std::atof(pv.c_str())));
+        if (auto iv = v.find("spectralimg" + n); iv != v.end()) eng.spectral[c].Decode(iv->second);
+        eng.SetSpectral(c);
+    }
     if (auto cv = v.find("chip" + n); cv != v.end()) { // chipN=parameters (after the program line)
         eng.chip[c].Reset();
         std::stringstream ps(cv->second);
@@ -1263,6 +1279,11 @@ void writeInstrument(std::ostream& out, int c, const std::string& n, bool withSo
         for (int k = 0; k < AdditiveParams::kCount; ++k) out << (k ? "," : "") << eng.additive[c].Get(k);
         out << "\n";
     }
+    if (eng.IsSpectral(c)) { // spectralN=all parameters, spectralimgN=the picture (run-length, base64)
+        out << "spectral" << n << "=";
+        for (int k = 0; k < SpectralParams::kCount; ++k) out << (k ? "," : "") << eng.spectral[c].Get(k);
+        out << "\nspectralimg" << n << "=" << eng.spectral[c].Encode() << "\n";
+    }
     if (eng.IsChip(c)) { // chipN=all parameters
         out << "chip" << n << "=";
         for (int k = 0; k < ChipParams::kCount; ++k) out << (k ? "," : "") << eng.chip[c].Get(k);
@@ -1396,7 +1417,7 @@ void SaveSession()
     std::ofstream out(p);
     if (!out) return;
     const AppState& st = State();
-    out << "# DS-DAW 2 preferences (songs are .dsong files: Open / Save Song)\n";
+    out << "# Citrux preferences (songs are .dsong files: Open / Save Song)\n";
     out << "soundfont=" << Audio().DefaultSoundFont() << "\n"; // the default for new SoundFont channels
     out << "octave=" << st.octave << "\nvelocity=" << st.velocity << "\n";
     out << "kb_auto=" << (st.kbAuto ? 1 : 0) << "\nkb_channel=" << st.kbChannel + 1 << "\n";
@@ -1527,7 +1548,7 @@ bool SaveSongFile(const std::string& path, std::string& error)
     {
         std::ofstream out(tmp);
         if (!out) { error = "cannot write " + path; return false; }
-        out << "# DS-DAW 2 song: instruments, samples, effects and mixer, then the song after " << kSongMarker << "\n";
+        out << "# Citrux song: instruments, samples, effects and mixer, then the song after " << kSongMarker << "\n";
         writeRack(out);
         out << kSongMarker << "\n";
         if (!State().song.save(out) || !out) { error = "cannot write " + path; return false; }
@@ -1545,7 +1566,7 @@ bool LoadSongFile(const std::string& path, std::string& error)
     if (!in) { error = "cannot open " + path; return false; }
     const Values v = readValues(in, kSongMarker);
     Song song;
-    if (!song.load(in)) { error = "not a DS-DAW song file: " + path; return false; }
+    if (!song.load(in)) { error = "not a Citrux song file: " + path; return false; }
     AppState& st = State();
     NewSong(true); // stop, clear rack / effects / mixer
     st.song = std::move(song);

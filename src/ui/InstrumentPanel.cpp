@@ -1,4 +1,5 @@
 #include "ui/InstrumentPanel.h"
+#include "ui/SpectralCanvas.h"
 #include "NoteNames.h"
 #include "AppState.h"
 #include "Locale.h"
@@ -246,6 +247,14 @@ void InstrumentPanel::Attach(Rml::ElementDocument* doc)
         for (int i = AdditiveParams::kFirstRow; i < AdditiveParams::kCount; ++i) ar += paramRow(aps[size_t(i)], "adp", i);
         if (Rml::Element* e = doc->GetElementById("add-params")) e->SetInnerRML(ar);
         addShown_.assign(size_t(AdditiveParams::kCount), std::string("\x01"));
+    }
+    // Spectral rows (the picture: the canvas)
+    {
+        std::string sr;
+        const auto& sps = SpectralParams::Params();
+        for (int i = 0; i < SpectralParams::kCount; ++i) sr += paramRow(sps[size_t(i)], "spp", i);
+        if (Rml::Element* e = doc->GetElementById("spc-params")) e->SetInnerRML(sr);
+        spcShown_.assign(size_t(SpectralParams::kCount), std::string("\x01"));
     }
 
     // Vocal rows
@@ -556,6 +565,19 @@ void InstrumentPanel::refreshAdditive(bool sliders)
     syncing_ = false;
 }
 
+void InstrumentPanel::refreshSpectral(bool sliders)
+{
+    Engine& eng = Audio();
+    const int ch = State().channel;
+    syncing_ = true;
+    const auto& ps = SpectralParams::Params();
+    for (int i = 0; i < SpectralParams::kCount; ++i) syncRow(ps[size_t(i)], "spp", i, eng.spectral[ch].Get(i), spcShown_[size_t(i)], sliders);
+    syncing_ = false;
+    // the paint tool shown as pressed
+    for (int k = 0; k < 5; ++k)
+        if (Rml::Element* b = doc_->GetElementById("spct" + std::to_string(k))) b->SetClass("on", SpectralCanvas::Settings().tool == k);
+}
+
 void InstrumentPanel::refreshVocal(bool sliders)
 {
     Engine& eng = Audio();
@@ -763,9 +785,9 @@ void InstrumentPanel::Update()
         std::string asig = std::to_string(ch) + "|" + std::to_string(st.songRevision) + "|" + std::to_string(eng.FxRevision());
         if (asig != autoSig_) {
             autoSig_ = asig;
-            static const std::pair<const char*, const char*> kRows[] = {{"mnp", "mono"}, {"wtp", "wt"}, {"hx", "hex"}, {"dxp", "fm"}, {"sfp", "sfenv"}, {"slp", "slicer"}, {"stp", "string"}, {"acp", "acid"}, {"olp", "oldtimer"}, {"ngp", "noise"}, {"chp", "chip"}, {"vcp", "vocal"}, {"grp", "granular"}, {"adp", "additive"}};
-            static const int kCounts[] = {MonoParams::kCount, WtParams::kCount, HexParams::kCount, DexedParams::kCount, SfParams::kCount, SlicerParams::kCount, StringParams::kCount, AcidParams::kCount, OldParams::kCount, NoiseGenParams::kCount, ChipParams::kCount, VocalParams::kCount, GranularParams::kCount, AdditiveParams::kCount};
-            for (int r = 0; r < 14; ++r)
+            static const std::pair<const char*, const char*> kRows[] = {{"mnp", "mono"}, {"wtp", "wt"}, {"hx", "hex"}, {"dxp", "fm"}, {"sfp", "sfenv"}, {"slp", "slicer"}, {"stp", "string"}, {"acp", "acid"}, {"olp", "oldtimer"}, {"ngp", "noise"}, {"chp", "chip"}, {"vcp", "vocal"}, {"grp", "granular"}, {"adp", "additive"}, {"spp", "spectral"}};
+            static const int kCounts[] = {MonoParams::kCount, WtParams::kCount, HexParams::kCount, DexedParams::kCount, SfParams::kCount, SlicerParams::kCount, StringParams::kCount, AcidParams::kCount, OldParams::kCount, NoiseGenParams::kCount, ChipParams::kCount, VocalParams::kCount, GranularParams::kCount, AdditiveParams::kCount, SpectralParams::kCount};
+            for (int r = 0; r < 15; ++r)
                 for (int i = 0; i < kCounts[r]; ++i)
                     if (Rml::Element* n = doc_->GetElementById(std::string(kRows[r].first) + "n" + std::to_string(i))) {
                         const std::string target = std::string(kRows[r].second) + ":" + AutoChainToken(ch) + ":" + std::to_string(i);
@@ -791,6 +813,9 @@ void InstrumentPanel::Update()
     const bool adOn = eng.IsAdditive(ch);
     if (adOn) refreshAdditive(ch != addChannel_);
     addChannel_ = adOn ? ch : -1;
+    const bool spOn = eng.IsSpectral(ch);
+    if (spOn) refreshSpectral(ch != spcChannel_);
+    spcChannel_ = spOn ? ch : -1;
     const bool vcOn = eng.IsVocal(ch);
     if (vcOn) refreshVocal(ch != vocalChannel_);
     vocalChannel_ = vcOn ? ch : -1;
@@ -841,6 +866,7 @@ void InstrumentPanel::Update()
         show("inst-vocal", eng.IsVocal(ch));
         show("inst-granular", eng.IsGranular(ch));
         show("inst-additive", eng.IsAdditive(ch));
+        show("inst-spectral", eng.IsSpectral(ch));
         if (sample) {
             std::snprintf(b, sizeof b, "%s   %.2f s  %s  %d kHz", sample->name.c_str(), sample->Seconds(), sample->channels == 2 ? "stereo" : "mono",
                           (sample->rate + 500) / 1000);
@@ -908,7 +934,7 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
                 if (AddAutomationLane(target)) { st.openAutomation = true; st.notify("AUTOMATION: " + DescribeAutoTarget(target).label); }
                 return;
             }
-        static const std::pair<const char*, const char*> kRows[] = {{"mnpdef", "mono"}, {"wtpdef", "wt"}, {"hxdef", "hex"}, {"dxpdef", "fm"}, {"sfpdef", "sfenv"}, {"slpdef", "slicer"}, {"stpdef", "string"}, {"acpdef", "acid"}, {"olpdef", "oldtimer"}, {"ngpdef", "noise"}, {"chpdef", "chip"}, {"vcpdef", "vocal"}, {"grpdef", "granular"}, {"adpdef", "additive"}};
+        static const std::pair<const char*, const char*> kRows[] = {{"mnpdef", "mono"}, {"wtpdef", "wt"}, {"hxdef", "hex"}, {"dxpdef", "fm"}, {"sfpdef", "sfenv"}, {"slpdef", "slicer"}, {"stpdef", "string"}, {"acpdef", "acid"}, {"olpdef", "oldtimer"}, {"ngpdef", "noise"}, {"chpdef", "chip"}, {"vcpdef", "vocal"}, {"grpdef", "granular"}, {"adpdef", "additive"}, {"sppdef", "spectral"}};
         for (Rml::Element* x = t; x; x = x->GetParentNode())
             for (const auto& [attr, token] : kRows)
                 if (x->HasAttribute(attr)) {
@@ -916,6 +942,14 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
                     if (AddAutomationLane(target)) { st.openAutomation = true; st.notify("AUTOMATION: " + DescribeAutoTarget(target).label); }
                     return;
                 }
+        return;
+    }
+    if (e.GetId() == Rml::EventId::Change && (t->GetId() == "spc-size" || t->GetId() == "spc-soft" || t->GetId() == "spc-strength")) { // Spectral: the brush
+        const int v = std::atoi(e.GetParameter<Rml::String>("value", "0").c_str());
+        SpectralCanvas::Tools& tl = SpectralCanvas::Settings();
+        if (t->GetId() == "spc-size") tl.size = std::clamp(v, 1, 64);
+        else if (t->GetId() == "spc-soft") tl.softness = std::clamp(v, 0, 2);
+        else tl.strength = std::clamp(v, 1, 100);
         return;
     }
     if (e.GetId() == Rml::EventId::Change && t->GetId() == "inst-sffile") {
@@ -1499,6 +1533,47 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
                 return;
             }
     }
+    if (eng.IsSpectral(ch)) { // Spectral rows
+        SpectralParams& vp = eng.spectral[ch];
+        auto up = [&](const char* attr) { Rml::Element* x = t; while (x && !x->HasAttribute(attr)) x = x->GetParentNode(); return x; };
+        if (e.GetId() == Rml::EventId::Change && t->HasAttribute("spp")) {
+            if (syncing_) return;
+            const int i = t->GetAttribute<int>("spp", -1);
+            if (i < 0 || i >= SpectralParams::kCount) return;
+            const ParamInfo& p = SpectralParams::Params()[size_t(i)];
+            const float raw = float(std::atof(e.GetParameter<Rml::String>("value", "0").c_str()));
+            vp.Set(i, p.kind == ParamInfo::Kind::Choice ? raw : ParamFromNorm(p, raw));
+            st.touch();
+            refreshSpectral(false);
+            return;
+        }
+        if (e.GetId() == Rml::EventId::Dblclick)
+            if (Rml::Element* d = up("sppdef")) {
+                const int i = d->GetAttribute<int>("sppdef", -1);
+                if (i >= 0 && i < SpectralParams::kCount) vp.Set(i, SpectralParams::Params()[size_t(i)].def);
+                refreshSpectral(true);
+                return;
+            }
+        if (e.GetId() == Rml::EventId::Mousescroll)
+            if (Rml::Element* sl = up("spp")) {
+                const int i = sl->GetAttribute<int>("spp", -1);
+                if (i < 0 || i >= SpectralParams::kCount) return;
+                const ParamInfo& p = SpectralParams::Params()[size_t(i)];
+                const int dir = e.GetParameter<float>("wheel_delta_y", 0.f) < 0 ? 1 : -1;
+                if (p.kind == ParamInfo::Kind::Choice) vp.Set(i, vp.Get(i) + float(dir));
+                else vp.Set(i, ParamFromNorm(p, ParamToNorm(p, vp.Get(i)) + dir * (e.GetParameter<int>("shift_key", 0) ? .002f : .01f)));
+                refreshSpectral(true);
+                e.StopPropagation();
+                return;
+            }
+        if (e.GetId() == Rml::EventId::Click)
+            if (Rml::Element* g = up("spptog")) {
+                const int i = g->GetAttribute<int>("spptog", -1);
+                if (i >= 0 && i < SpectralParams::kCount) vp.Set(i, vp.Get(i) >= .5f ? 0.f : 1.f);
+                refreshSpectral(true);
+                return;
+            }
+    }
     if (eng.IsChip(ch)) { // Chip rows
         if (e.GetId() == Rml::EventId::Change && t->HasAttribute("chp")) {
             if (syncing_) return;
@@ -1733,6 +1808,26 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
         st.touch();
         return;
     }
+    if (verb == "spcshape") { // Spectral: a starting picture
+        if (!eng.IsSpectral(ch)) return;
+        SpectralCanvas::PushUndo(ch);
+        eng.spectral[ch].SetShape(rest);
+        spcChannel_ = -1; // (Loop, Tone / Noise may have changed)
+        st.touch();
+        return;
+    }
+    if (verb == "spc") { // Spectral: load a picture, undo, redo
+        if (!eng.IsSpectral(ch)) return;
+        if (rest == "load") st.chooseSpectralPicture = true;
+        else if (rest == "undo" && !SpectralCanvas::Undo(ch)) st.notify("NOTHING TO UNDO");
+        else if (rest == "redo" && !SpectralCanvas::Redo(ch)) st.notify("NOTHING TO REDO");
+        return;
+    }
+    if (verb == "spctool") { // Spectral: the paint tool
+        SpectralCanvas::Settings().tool = std::clamp(std::atoi(rest.c_str()), 0, 4);
+        spcChannel_ = -1;
+        return;
+    }
     if (verb == "addshape") { // Additive: the partials from a shape
         if (!eng.IsAdditive(ch)) return;
         eng.additive[ch].SetShape(rest.c_str());
@@ -1777,7 +1872,7 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
         if (rest == "random") RandomizeInstrument(ch);
         else if (rest == "reset") ResetInstrument(ch);
         hexChannel_ = wtChannel_ = dexedChannel_ = -1; // rows and sliders from the new values
-        stringChannel_ = acidChannel_ = oldChannel_ = ngenChannel_ = chipChannel_ = granChannel_ = addChannel_ = -1;
+        stringChannel_ = acidChannel_ = oldChannel_ = ngenChannel_ = chipChannel_ = granChannel_ = addChannel_ = spcChannel_ = -1;
         wtTableShown_[0] = wtTableShown_[1] = dexedVoiceShown_ = "\x01";
         return;
     }

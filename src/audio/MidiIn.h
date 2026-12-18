@@ -1,5 +1,5 @@
 #pragma once
-// ALSA sequencer MIDI input. Creates the port "DS-DAW2:in", connects every readable
+// ALSA sequencer MIDI input. Creates the port "Citrux:in", connects every readable
 // MIDI port (also ones plugged in later) and forwards events to the Engine.
 #include "audio/Engine.h"
 #include <atomic>

@@ -7,7 +7,7 @@ namespace Rml { class ElementDocument; }
 
 namespace daw {
 
-// Settings window (DS-DAW 2 menu > Settings...): audio output and buffer (Apply restarts the
+// Settings window (Citrux menu > Settings...): audio output and buffer (Apply restarts the
 // audio), MIDI routing, interface scale, ask before exit, the tempo of new songs, metronome volume.
 // The values live in the engine / AppState and are saved with the session.
 class SettingsPanel : public Rml::EventListener {
