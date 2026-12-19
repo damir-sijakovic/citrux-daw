@@ -17,6 +17,7 @@ resources/dx7/
 resources/samples/*
 !resources/samples/drumloops/
 !resources/samples/drums/
+!resources/samples/c64/
 resources/samples/drums/*
 !resources/samples/drums/LICENSE.txt
 !resources/samples/drums/BassDrum1.wav

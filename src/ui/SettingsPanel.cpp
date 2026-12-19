@@ -87,6 +87,7 @@ void SettingsPanel::refresh(bool all)
         if (auto* s = select(doc_, "set-midi")) s->SetValue(Midi().route == MidiIn::Route::Multi ? "multi" : "follow");
         if (auto* s = select(doc_, "set-colors")) s->SetValue(std::to_string(ColorScheme()));
         if (auto* s = select(doc_, "set-keys")) s->SetValue(std::to_string(st.keyLayout));
+        if (auto* s = select(doc_, "set-qwertz")) s->SetValue(st.keyQwertz ? "1" : "0");
         if (auto* s = select(doc_, "set-language")) {
             s->RemoveAll();
             for (const auto& [code, name] : LocaleLanguages()) s->Add(name, code);
@@ -150,6 +151,7 @@ void SettingsPanel::ProcessEvent(Rml::Event& e)
             st.backdrop = v;
             ApplyBackdrop(doc_);
         } else if (id == "set-keys") st.keyLayout = std::clamp(std::atoi(v.c_str()), 0, 1);
+        else if (id == "set-qwertz") st.keyQwertz = v == "1";
         else if (id == "set-bpm") st.newSongBpm = std::clamp(std::atoi(v.c_str()), 20, 300);
         else if (id == "set-metro") eng.SetMetronomeVolume(float(std::atof(v.c_str())) / 100.f);
         else return; // the device and buffer wait for Apply

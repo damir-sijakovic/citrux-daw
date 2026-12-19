@@ -97,6 +97,7 @@
 			<p><b>HS Magic Techno Drums</b> SoundFont: Thomas Hammer (programming), Martin Hanzén (samples).</p>
 			<p><b>Drum samples</b> (resources/samples/drums): recordings of a classic 1980s drum machine, released as public domain by whoever sampled them.</p>
 			<p><b>Breakbeat loops</b> (resources/samples/drumloops): public domain (CC0 1.0).</p>
+			<p><b>Propaganda</b> seamless tiles by Bowie J. Poag (the .JPG files in resources/backdrops; github.com/BenjaminHCCarr/PropagandaTiles): free to use, GNU GPL v2.</p>
 			<p><b>WaveEdit Online</b> wavetables (waveeditonline.com), shared by WaveEdit users: CC0 1.0 public domain.</p>
 			<p><b>MIDI Drumloop Pack</b> by donit (resources/presets/midi/donit, youtu.be/J8JGu28fgcs): free to use in your music; the MIDI files themselves may not be sold (see its credit.txt).</p>
 			<p><b>JSAudioKnobs</b> (colinbd.github.io/JSAudioKnobs): the knob images.</p>
@@ -381,6 +382,8 @@
 					<div class="irow2"><span class="label">PC keys</span><select id="set-keys" class="fxsel" title="Playing notes on the computer keyboard. Default: piano rows (Z X C.. white keys, S D G.. black keys; Q W E.. the next octave). Alternative: semitones in order from Z (Y on QWERTZ), row by row up: Z to /, A to ;, Q to P, 1 to 0.">
 						<option value="0">Default</option><option value="1">Alternative</option></select>
 						<div class="btn fxtog" id="set-keyrev" act="set:keyrev" title="The PC keys' notes in reverse order: the same range, the top note on Z (Y on QWERTZ), going down to the right">Reverse</div></div>
+					<div class="irow2"><span class="label">Layout</span><select id="set-qwertz" class="fxsel" title="Your keyboard's letter layout, for the shortcuts (Ctrl+Z undo, Ctrl+Y redo). The note keys go by position and work on both.">
+						<option value="0">QWERTY</option><option value="1">QWERTZ</option></select></div>
 					<div class="irow2"><span class="label">Exit</span><div class="btn fxtog" id="set-confirm" act="set:confirm" title="On: closing asks first. A song with unsaved changes always asks.">Ask before exit</div></div>
 					<div class="fmhead">New songs</div>
 					<div class="irow2"><span class="label">Tempo</span><input type="range" class="fxs" id="set-bpm" min="40" max="240" step="1" value="120"/><div class="fxpv screen" id="set-bpmv">120 BPM</div></div>

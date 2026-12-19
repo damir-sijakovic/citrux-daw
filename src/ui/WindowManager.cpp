@@ -498,6 +498,8 @@ bool WindowManager::OnKey(Rml::Input::KeyIdentifier key, int modifiers)
     const bool typing = f && (f->GetTagName() == "input" || f->GetTagName() == "textarea" || f->GetTagName() == "select");
     const bool ctrl = modifiers & KM_CTRL;
     PianoRollView* pr = pianoRoll();
+    // QWERTZ (Settings > Layout): the key codes are positions, so the letters Y and Z are swapped
+    if (State().keyQwertz && (key == KI_Y || key == KI_Z)) key = key == KI_Y ? KI_Z : KI_Y;
     switch (key) {
     case KI_F2: ToggleWindow("clips"); return true;
     case KI_F3: ToggleWindow("instrument"); return true;

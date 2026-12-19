@@ -1379,7 +1379,11 @@ void LoadSession()
     st.uiScale = std::clamp(geti("ui_scale", 100), 50, 250) / 100.f;
     st.keyLayout = std::clamp(geti("keyboard_layout", 0), 0, 1);
     st.keyReverse = geti("keyboard_reverse", 0) != 0;
-    st.backdrop = gets("backdrop", "");
+    st.keyQwertz = geti("keyboard_qwertz", 0) != 0;
+    { // the default backdrop only when the setting is missing (an empty value is the user's "None")
+        auto it = v.find("backdrop");
+        st.backdrop = it == v.end() ? "Plastic-Dinner-Plate-1.JPG" : it->second;
+    }
     st.backdropTint = geti("backdrop_tint", 0) != 0;
     st.language = gets("language", "en");
     Audio().SetDeviceOptions(gets("audio_device", "default"), std::clamp(geti("audio_buffer_ms", 20), 2, 500));
@@ -1435,7 +1439,7 @@ void SaveSession()
     out << "confirm_exit=" << (st.confirmExit ? 1 : 0) << "\nnew_song_bpm=" << st.newSongBpm << "\n";
     out << "ui_scale=" << int(std::lround(st.uiScale * 100)) << "\n";
     out << "colors=" << ColorSchemeNames()[size_t(ColorScheme())] << "\n";
-    out << "keyboard_layout=" << st.keyLayout << "\nkeyboard_reverse=" << (st.keyReverse ? 1 : 0) << "\n";
+    out << "keyboard_layout=" << st.keyLayout << "\nkeyboard_reverse=" << (st.keyReverse ? 1 : 0) << "\nkeyboard_qwertz=" << (st.keyQwertz ? 1 : 0) << "\n";
     out << "backdrop=" << st.backdrop << "\nbackdrop_tint=" << (st.backdropTint ? 1 : 0) << "\nlanguage=" << st.language << "\n";
 }
 

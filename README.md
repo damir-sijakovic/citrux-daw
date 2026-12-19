@@ -1094,7 +1094,9 @@ because it includes Dexed's GPL-3 engines. The libraries under `vendor/` keep th
 in `src/audio/GuitarDelay.cpp`, with ChowDSP's wow & flutter, GPL-3), RmlUi (MIT), nanovg
 (zlib), TinySoundFont and stb / stb_hexwave (MIT / public domain). The default SoundFont,
 TimGM6mb (Tim Brechbill, David Bolton), is under the GNU GPL v2. DX7 voice banks are not
-included: put your own `.syx` files in `~/Documents/citrux-files/dx7/`.
+included: put your own `.syx` files in `~/Documents/citrux-files/dx7/`. The `.JPG` backdrop tiles in `resources/backdrops`
+are from Propaganda by Bowie J. Poag
+([PropagandaTiles](https://github.com/BenjaminHCCarr/PropagandaTiles)), free to use under the GNU GPL v2.
 
 The Vocal instrument links MBROLA (`vendor/MBROLA-master`), which is under the GNU Affero General
 Public License, version 3: the program built with it is distributed under the AGPL-3.0 as a whole

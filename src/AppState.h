@@ -48,11 +48,12 @@ struct AppState {
     size_t savedHash = 0;        // StateHash() when the song was last saved / loaded / created
     // Settings (saved in the session): ask before exit, the tempo of a new song, the interface scale
     bool confirmExit = true;
-    std::string backdrop;        // Settings > Backdrop: an image in resources/backdrops (tiled), empty = the plain background
+    std::string backdrop;        // Settings > Backdrop: an image in resources/backdrops (tiled), empty = the plain background; a first start shows Plastic-Dinner-Plate-1.JPG
     bool backdropTint = false;
     std::string language = "en"; // Settings > Language: resources/locale/<language>.json (a restart switches it)   // Settings > Tint: the image under the scheme's background color
     int newSongBpm = 120;
     int keyLayout = 0; // PC keyboard notes: 0 Default (piano rows), 1 Alternative (chromatic, row by row)
+    bool keyQwertz = false; // Settings > Layout: QWERTZ (Y and Z swapped for the shortcuts: Ctrl+Z undo, Ctrl+Y redo)
     bool keyReverse = false; // the PC keys' notes in reverse order (the same range, the top note on Z)
     float uiScale = 1.f;      // on top of the screen's own scale
     float screenScale = 1.f;  // the monitor's content scale (main.cpp)
