@@ -1120,9 +1120,7 @@ are from Propaganda by Bowie J. Poag
 ([PropagandaTiles](https://github.com/BenjaminHCCarr/PropagandaTiles)), free to use under the GNU GPL v2.
 The Guitar instrument (`src/audio/GuitarSynth.*`) is adapted from Revitar 2 (C. Lawrence Zitnick III,
 Hermann Seib, Asseca, Markus Kitsinger; [Revitar2](https://github.com/SwooshyCueb/Revitar2)), under the
-Mozilla Public License 2.0 (those files stay MPL-2.0). The drum kits in
-`resources/samples/free-drum-samples` are from [free-drum-samples](https://github.com/Boochi44/free-drum-samples)
-(CC0; some derived from the TR-808 recordings by Edward Loveall, CC0).
+Mozilla Public License 2.0 (those files stay MPL-2.0).
 
 The Vocal instrument links MBROLA (`vendor/MBROLA-master`), which is under the GNU Affero General
 Public License, version 3: the program built with it is distributed under the AGPL-3.0 as a whole

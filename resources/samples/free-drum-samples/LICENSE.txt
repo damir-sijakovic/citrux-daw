@@ -1,5 +1,0 @@
-Free Drum Samples (https://github.com/Boochi44/free-drum-samples)
-Three kits: 01 Hard Trap, 02 Bounce, 03 Soulful Vintage.
-
-License: Creative Commons Zero (CC0 1.0) - free to use, modify and redistribute, no attribution
-required. Some samples derived from the TR-808 recordings by Edward Loveall (CC0).
