@@ -742,13 +742,13 @@ void WindowManager::Update(double dt)
         st.chooseFxFileChain = -1;
         std::string start = State().root + "/resources/samples/";
         if (Effect* fx = eng.Fx(fxFileChain_, fxFileIndex_); fx && !fx->FilePath().empty()) start = fx->FilePath();
-        fileDialog("fxfile", "--title='Sample for the effect (impulse response)' --file-filter='Audio (*.wav, *.flac) | *.wav *.WAV *.flac *.FLAC' --file-filter='All files | *' --filename=" + shq(start));
+        fileDialog("fxfile", "--title='Sample for the effect (impulse response)' --file-filter='Audio (*.wav, *.flac, *.ogg) | *.wav *.WAV *.flac *.FLAC *.ogg *.OGG' --file-filter='All files | *' --filename=" + shq(start));
     }
     if (st.chooseSample) {
         st.chooseSample = false;
         std::string start = State().root + "/resources/samples/";
         if (auto s = eng.ChannelSample(st.channel)) start = s->path;
-        fileDialog("sample", "--title='Choose a sample' --file-filter='Audio (*.wav, *.flac) | *.wav *.WAV *.flac *.FLAC' --file-filter='All files | *' --filename=" + shq(start));
+        fileDialog("sample", "--title='Choose a sample' --file-filter='Audio (*.wav, *.flac, *.ogg) | *.wav *.WAV *.flac *.FLAC *.ogg *.OGG' --file-filter='All files | *' --filename=" + shq(start));
     }
     syncSelects();
 

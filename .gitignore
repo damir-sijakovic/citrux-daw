@@ -19,6 +19,7 @@ resources/samples/*
 !resources/samples/drums/
 !resources/samples/c64/
 !resources/samples/trapkit/
+!resources/samples/lmms/
 resources/samples/drums/*
 !resources/samples/drums/LICENSE.txt
 !resources/samples/drums/BassDrum1.wav

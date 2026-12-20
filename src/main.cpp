@@ -299,7 +299,7 @@ void setupCallbacks(GLFWwindow* w)
             std::string p = paths[i], ext = std::filesystem::path(p).extension().string();
             for (char& c : ext) c = char(std::tolower(static_cast<unsigned char>(c)));
             if (ext == ".sf2") { daw::State().pendingSf = p; break; }
-            if (ext == ".wav" || ext == ".flac") { daw::UseChannel(daw::State().channel); daw::AssignSample(daw::State().channel, p); break; }
+            if (ext == ".wav" || ext == ".flac" || ext == ".ogg") { daw::UseChannel(daw::State().channel); daw::AssignSample(daw::State().channel, p); break; }
         }
     });
     glfwSetWindowCloseCallback(w, [](GLFWwindow* win) { // ask first ("save changes?")

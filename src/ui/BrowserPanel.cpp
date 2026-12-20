@@ -9,6 +9,7 @@
 #include <RmlUi/Core/Element.h>
 #include <RmlUi/Core/ElementDocument.h>
 #include <algorithm>
+#include <functional>
 #include <cctype>
 #include <chrono>
 #include <cstdio>
@@ -111,7 +112,7 @@ void BrowserPanel::RescanFiles()
                                        {fs::path(UserFilesDir()) / "samples", "my samples"}}) {
         for (auto it = fs::recursive_directory_iterator(sdir, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
             const std::string ext = lower(it->path().extension().string());
-            if (!it->is_regular_file(ec) || (ext != ".wav" && ext != ".flac")) continue;
+            if (!it->is_regular_file(ec) || (ext != ".wav" && ext != ".flac" && ext != ".ogg")) continue;
             std::string dir = fs::relative(it->path().parent_path(), sdir, ec).generic_string();
             if (dir.empty() || dir == ".") dir = prefix.empty() ? "/" : prefix;
             else if (!prefix.empty()) dir = prefix + "/" + dir;
@@ -155,7 +156,8 @@ void BrowserPanel::Update()
     if (st.channel != lastChannel_ || instrument != lastInstrument_) {
         if (smp) // open the folder of the channel's sample
             for (const SampleFile& f : samples_)
-                if (f.path == smp->path) openDirs_.insert(f.dir);
+                if (f.path == smp->path && f.dir != "/")
+                    for (fs::path d = f.dir; !d.empty(); d = d.parent_path()) openDirs_.insert(d.generic_string());
         lastChannel_ = st.channel;
         lastInstrument_ = instrument;
         render();
@@ -248,31 +250,40 @@ void BrowserPanel::render()
     } else if (tab_ == "samples") {
         auto smp = eng.ChannelSample(st.channel);
         const std::string cur = smp ? smp->path : std::string();
-        for (size_t i = 0; i < samples_.size();) {
-            const std::string& dir = samples_[i].dir;
-            size_t j = i;
-            int matches = 0;
-            for (; j < samples_.size() && samples_[j].dir == dir; ++j)
-                if (q.empty() || lower(samples_[j].name).find(q) != std::string::npos) ++matches;
-            if (matches) {
-                const bool open = !q.empty() || openDirs_.count(dir);
-                rml += "<div class=\"row cat\" folder=\"" + esc(dir) + "\"><span class=\"tw\">" + (open ? "▾" : "▸") +
-                       "</span><div class=\"ic ic-cat" + (open ? " open" : "") + "\"/><span class=\"nm\">" + NoTr(esc(dir)) +
-                       "</span><span class=\"mt\">" + std::to_string(matches) + "</span></div>";
-                if (open)
-                    for (size_t k = i; k < j; ++k) {
-                        const SampleFile& f = samples_[k];
-                        if (!q.empty() && lower(f.name).find(q) == std::string::npos) continue;
-                        const bool isCur = f.path == cur, isSel = picked_.empty() ? isCur : f.path == picked_;
-                        std::error_code ec;
-                        rml += std::string("<div class=\"row") + (isCur ? " cur" : "") + (isSel ? " sel" : "") + "\" smp=\"" + esc(f.path) + "\" title=\"" +
-                               esc(f.path) + "\"><span class=\"tw\"/><div class=\"ic ic-wav" + (isCur ? " cur" : "") +
-                               "\"/><span class=\"nm\">" + NoTr(esc(f.name)) + "</span><span class=\"mt\">" + sizeStr(fs::file_size(f.path, ec)) +
-                               "</span></div>";
-                    }
-            }
-            i = j;
-        }
+        // a tree: each folder by its own name, indented under its parent; its subfolders, then its files
+        auto hit = [&](const SampleFile& f) { return q.empty() || lower(f.name).find(q) != std::string::npos; };
+        auto under = [](const std::string& dir, const std::string& folder) { // dir is folder or inside it
+            return dir == folder || dir.rfind(folder + "/", 0) == 0;
+        };
+        std::set<std::string> folders; // every folder and its parents ("/" = files at the top)
+        for (const SampleFile& f : samples_)
+            if (f.dir != "/")
+                for (fs::path d = f.dir; !d.empty(); d = d.parent_path()) folders.insert(d.generic_string());
+        auto fileRow = [&](const SampleFile& f, int depth) {
+            const bool isCur = f.path == cur, isSel = picked_.empty() ? isCur : f.path == picked_;
+            std::error_code ec;
+            rml += std::string("<div class=\"row") + (isCur ? " cur" : "") + (isSel ? " sel" : "") + "\" smp=\"" + esc(f.path) + "\" title=\"" +
+                   esc(f.path) + "\"><span class=\"ind\" style=\"width: " + std::to_string(depth * 10) + "dp;\"/><span class=\"tw\"/><div class=\"ic ic-wav" + (isCur ? " cur" : "") +
+                   "\"/><span class=\"nm\">" + NoTr(esc(f.name)) + "</span><span class=\"mt\">" + sizeStr(fs::file_size(f.path, ec)) + "</span></div>";
+        };
+        std::function<void(const std::string&, int)> folder = [&](const std::string& dir, int depth) {
+            int n = 0;
+            for (const SampleFile& f : samples_) n += under(f.dir, dir) && hit(f);
+            if (!n) return;
+            const bool open = !q.empty() || openDirs_.count(dir);
+            rml += "<div class=\"row cat\" folder=\"" + esc(dir) + "\"><span class=\"ind\" style=\"width: " + std::to_string(depth * 10) +
+                   "dp;\"/><span class=\"tw\">" + (open ? "▾" : "▸") + "</span><div class=\"ic ic-cat" + (open ? " open" : "") +
+                   "\"/><span class=\"nm\">" + NoTr(esc(fs::path(dir).filename().string())) + "</span><span class=\"mt\">" + std::to_string(n) + "</span></div>";
+            if (!open) return;
+            for (const std::string& sub : folders)
+                if (fs::path(sub).parent_path().generic_string() == dir) folder(sub, depth + 1);
+            for (const SampleFile& f : samples_)
+                if (f.dir == dir && hit(f)) fileRow(f, depth + 1);
+        };
+        for (const std::string& top : folders)
+            if (fs::path(top).parent_path().empty()) folder(top, 0);
+        for (const SampleFile& f : samples_)
+            if (f.dir == "/" && hit(f)) fileRow(f, 0);
         if (samples_.empty()) rml += "<div class=\"row empty\"><span class=\"tw\"/><span class=\"nm\">no .wav in resources/samples</span></div>";
     }
     tree_->SetInnerRML(rml);

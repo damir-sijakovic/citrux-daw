@@ -31,7 +31,7 @@ bool isWav(const std::filesystem::path& p)
 {
     std::string e = p.extension().string();
     for (char& c : e) c = char(std::tolower(static_cast<unsigned char>(c)));
-    return e == ".wav" || e == ".flac";
+    return e == ".wav" || e == ".flac" || e == ".ogg";
 }
 } // namespace
 

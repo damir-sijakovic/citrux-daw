@@ -697,7 +697,7 @@ std::string RemoteServer::handle(const std::string& line)
             std::error_code ec;
             const fs::path dir = fs::path(st.root) / "resources" / "samples";
             for (auto it = fs::recursive_directory_iterator(dir, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec))
-                if (it->is_regular_file(ec) && (lower(it->path().extension().string()) == ".wav" || lower(it->path().extension().string()) == ".flac"))
+                if (it->is_regular_file(ec) && (lower(it->path().extension().string()) == ".wav" || (lower(it->path().extension().string()) == ".flac" || lower(it->path().extension().string()) == ".ogg")))
                     files.push_back(it->path().string());
             std::sort(files.begin(), files.end());
             std::string o = "{\"ok\":true,\"samples\":[";

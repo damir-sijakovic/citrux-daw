@@ -1,0 +1,3 @@
+Samples from LMMS (https://github.com/LMMS/lmms, data/samples), by the LMMS developers and
+contributors. Distributed with LMMS under the GNU General Public License, version 2 or later.
+The DrumSynth (.ds) presets are not included.

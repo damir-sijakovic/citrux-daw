@@ -341,7 +341,7 @@ songs, presets and recordings in `~/Documents/citrux-files`, settings in `~/.con
   (the file in `data/<name>`) into `~/Documents/citrux-files/voices/` (any folder below it; each
   has its own licence) and pick one under **Voice**. A new Vocal channel takes the first voice
   found. Remote: `vocal <ch> voice=us1 sound=ooh formant=3`.
-* **Drum Sampler** (Add instrument… > Drum Sampler): 16 pads, a sample each (WAV / FLAC). The
+* **Drum Sampler** (Add instrument… > Drum Sampler): 16 pads, a sample each (WAV / FLAC / Ogg). The
   selected pad's waveform on top, the pads 4 x 4 below: pad 1 (top left) plays on the **Starting
   note** (C3 by default, C1..C7), the next pads on the semitones above it, left to right, row by
   row. Click a pad to select and hear it (red frame: selected; a pad lights while it plays). Drag
@@ -386,10 +386,10 @@ songs, presets and recordings in `~/Documents/citrux-files`, settings in `~/.con
     so GM drum MIDI files play right.
   - ☰ menu: load / save kits (`presets/instrument/drumsynth`), randomize (the same kit, other
     sounds), reset (the GM kit).
-* **Sampler channels.** Any channel can play a WAV or FLAC file instead of a SoundFont preset. Load
+* **Sampler channels.** Any channel can play a WAV, FLAC or Ogg Vorbis file instead of a SoundFont preset. Load
   one from the *Samples* browser tab (`resources/samples`), or drop a `.wav` / `.flac` file on the
   window; it goes to the selected channel. (FLAC is decoded by our own reader, `src/audio/Flac.cpp`:
-  every standard FLAC, 4-32 bit, mono / stereo.) The Instrument window shows the sampler settings:
+  every standard FLAC, 4-32 bit, mono / stereo; Ogg Vorbis by stb_vorbis, `src/audio/Ogg.cpp`.) The Instrument window shows the sampler settings:
   - **Root**: the key that plays the sample at its own pitch (default C4); other keys repitch it
   - **1-Shot**: off (default) = the sample stops when its note ends (it fades over Release), on = it
     plays to its end whatever the note length (drum hits)
@@ -629,7 +629,7 @@ songs, presets and recordings in `~/Documents/citrux-files`, settings in `~/.con
   - **Reverb**: size, damp, width, pre-delay, wet, dry (Freeverb).
   - **Convolution**: the channel played through the echo of a real (or any) space: every sample of
     the input starts a copy of an impulse response (IR). **Source**: Sample file (**LOAD SAMPLE** in
-    the effect: any WAV / FLAC, mono or stereo, up to 8 s: a recorded room or hall, a speaker cabinet,
+    the effect: any WAV / FLAC / Ogg, mono or stereo, up to 8 s: a recorded room or hall, a speaker cabinet,
     or any sound at all for creative smears: a drum hit, a vocal, a pad), or a built-in Small room,
     Medium room, Large hall, Plate, Cathedral, Cabinet, Telephone. The IR's shape is drawn with its
     name and length. **Mix**, **Gain** (IRs are evened out to the same loudness), **Pre-delay**,
@@ -1113,14 +1113,15 @@ Citrux is free software under the GNU General Public License, version 3 ([LICENS
 because it includes Dexed's GPL-3 engines. The libraries under `vendor/` keep their own licenses
 (all compatible with GPL-3): Dexed (GPL-3; its msfa engine Apache-2.0), QDelay (GPL-3; ported
 in `src/audio/GuitarDelay.cpp`, with ChowDSP's wow & flutter, GPL-3), RmlUi (MIT), nanovg
-(zlib), TinySoundFont and stb / stb_hexwave (MIT / public domain). The default SoundFont,
+(zlib), TinySoundFont and stb / stb_hexwave / stb_vorbis (MIT / public domain). The default SoundFont,
 TimGM6mb (Tim Brechbill, David Bolton), is under the GNU GPL v2. DX7 voice banks are not
 included: put your own `.syx` files in `~/Documents/citrux-files/dx7/`. The `.JPG` backdrop tiles in `resources/backdrops`
 are from Propaganda by Bowie J. Poag
 ([PropagandaTiles](https://github.com/BenjaminHCCarr/PropagandaTiles)), free to use under the GNU GPL v2.
 The Guitar instrument (`src/audio/GuitarSynth.*`) is adapted from Revitar 2 (C. Lawrence Zitnick III,
 Hermann Seib, Asseca, Markus Kitsinger; [Revitar2](https://github.com/SwooshyCueb/Revitar2)), under the
-Mozilla Public License 2.0 (those files stay MPL-2.0).
+Mozilla Public License 2.0 (those files stay MPL-2.0). The samples in `resources/samples/lmms` are from
+[LMMS](https://github.com/LMMS/lmms) (its `data/samples`; GNU GPL v2 or later).
 
 The Vocal instrument links MBROLA (`vendor/MBROLA-master`), which is under the GNU Affero General
 Public License, version 3: the program built with it is distributed under the AGPL-3.0 as a whole
