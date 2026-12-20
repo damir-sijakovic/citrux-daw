@@ -176,6 +176,9 @@ void ScaleFx::Notes(const NoteBuf& in, NoteBuf& out, int, const FxContext&)
         NoteEv o = e;
         o.key = k;
         if (o.from >= 0) o.from = mapped(o.from); // a glide lands in the scale too
+        // already sounding (another held key snapped to it): restart it rather than stack a second
+        // copy; the instrument (a SoundFont) stops one copy per note-off, and only one comes at the end
+        if (count_[k] > 0) out.push({false, k, 0});
         keyOut_[e.key] = k;
         ++count_[k];
         lastIn.store(e.key, std::memory_order_relaxed);

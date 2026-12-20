@@ -166,6 +166,7 @@ void PitchFx::Notes(const NoteBuf& in, NoteBuf& out, int, const FxContext& ctx)
         NoteEv o = e;
         o.key = k;
         if (o.from >= 0) { const int f = transpose(o.from); o.from = f >= 0 ? f : -1; } // a glide comes along
+        if (count_[k] > 0) out.push({false, k, 0}); // already sounding: restart it (one note-off ends it)
         keyOut_[e.key] = k;
         ++count_[k];
         out.push(o);

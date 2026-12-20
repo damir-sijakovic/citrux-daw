@@ -1424,7 +1424,13 @@ void Engine::instNoteOn(int ch, int key, int vel, int from, float glideMs)
     if (samplerMode_[ch].load(std::memory_order_relaxed)) return; // empty sampler: silent
     tsf* t = synth_[ch];
     if (!t) return;
-    if (from < 0) { tsf_channel_note_on(t, ch, key, vel / 127.f); sfEnvelope(t, ch); return; }
+    if (from < 0) { // a plain note; remembered as the one a following glide bends (and stops)
+        sfBase_[ch] = sfLogical_[ch] = key;
+        if (sfOff_[ch] != 0 || sfTarget_[ch] != 0) { sfOff_[ch] = sfTarget_[ch] = 0; sfWheel(ch); }
+        tsf_channel_note_on(t, ch, key, vel / 127.f);
+        sfEnvelope(t, ch);
+        return;
+    }
     // SoundFont glide: keep one note sounding and bend the channel towards the new key
     if (sfBase_[ch] >= 0 && sfLogical_[ch] == from && std::abs(key - sfBase_[ch]) <= 24) { // legato: no new attack
         sfTarget_[ch] = float(key - sfBase_[ch]);

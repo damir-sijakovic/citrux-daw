@@ -24,6 +24,8 @@ private:
     void refreshHex(bool sliders); // HexWave rows of the selected channel
     void refreshWt(bool sliders);  // wavetable synth rows of the selected channel
     void refreshDexed(bool sliders);
+    void refreshDexedVoice(bool sliders); // the voice editor tabs (Algo, Op, LFO, Pitch)
+    void showDexedTab();
     void refreshMono(bool sliders);
     void refreshString(bool sliders);
     void refreshAcid(bool sliders);
@@ -58,6 +60,10 @@ private:
     std::vector<std::string> dexedShown_;
     std::string dexedInfoShown_, dexedVoiceShown_ = "\x01";
     int dexedChannel_ = -1, dexedBank_ = 0;
+    int dexedTab_ = 0;                  // 0 Voice, 1 Algorithm, 2 Operator (DexedView::op), 3 LFO, 4 Pitch EG
+    std::vector<std::string> dxvShown_; // the voice editor rows shown
+    std::string dexedNameShown_ = "\x01";
+    int dexedOpShown_ = -1;
     std::vector<std::string> monoShown_, slicerShown_;
     int slicerChannel_ = -1;
     std::string autoSig_; // automated-name marks: for this channel / song revision

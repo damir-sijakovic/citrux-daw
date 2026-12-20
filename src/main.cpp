@@ -33,6 +33,7 @@
 #include "ui/ColorScheme.h"
 #include "ui/SampleView.h"
 #include "ui/HarmonicsView.h"
+#include "ui/DexedView.h"
 #include "ui/SpectralCanvas.h"
 #include "ui/SlicerView.h"
 #include "ui/CurveGateView.h"
@@ -417,6 +418,7 @@ int main(int argc, char** argv)
     Rml::ElementInstancerGeneric<daw::ScopeView> scopeInstancer;
     Rml::ElementInstancerGeneric<daw::SampleView> sampleInstancer;
     Rml::ElementInstancerGeneric<daw::HarmonicsView> harmonicsInstancer;
+    Rml::ElementInstancerGeneric<daw::DexedView> dexedViewInstancer;
     Rml::ElementInstancerGeneric<daw::SpectralCanvas> spectralCanvasInstancer;
     Rml::ElementInstancerGeneric<daw::SlicerView> slicerInstancer;
     Rml::ElementInstancerGeneric<daw::StereoView> stereoInstancer;
@@ -453,6 +455,7 @@ int main(int argc, char** argv)
     Rml::Factory::RegisterElementInstancer("fxscope", &scopeInstancer);
     Rml::Factory::RegisterElementInstancer("samplewave", &sampleInstancer);
     Rml::Factory::RegisterElementInstancer("harmonics", &harmonicsInstancer);
+    Rml::Factory::RegisterElementInstancer("dexedview", &dexedViewInstancer);
     Rml::Factory::RegisterElementInstancer("spectralcanvas", &spectralCanvasInstancer);
     Rml::Factory::RegisterElementInstancer("slicerview", &slicerInstancer);
     Rml::Factory::RegisterElementInstancer("fxstereo", &stereoInstancer);

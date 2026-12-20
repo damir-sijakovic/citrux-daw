@@ -1,11 +1,14 @@
 #include "ui/InstrumentPanel.h"
 #include "ui/SpectralCanvas.h"
+#include "ui/DexedView.h"
+#include "audio/Dx7.h"
 #include "NoteNames.h"
 #include "AppState.h"
 #include "Locale.h"
 #include "Presets.h"
 #include "Automation.h"
 #include "audio/Engine.h"
+#include <RmlUi/Core/Context.h>
 #include <RmlUi/Core/Element.h>
 #include <RmlUi/Core/ElementDocument.h>
 #include <RmlUi/Core/Elements/ElementFormControlInput.h>
@@ -77,6 +80,117 @@ static std::string paramRow(const ParamInfo& p, const std::string& prefix, int i
     return rml + "</div>";
 }
 
+
+// FM (Dexed) voice editor: the DX7 voice's own parameters (the 155-byte unpacked voice), by tab.
+// off: the byte (an operator field: from that operator's 21 bytes, OP6 first); fmt how it reads.
+namespace {
+enum DxFmt { FPlain, FPlus1, FSigned7, FTranspose, FBreak, FCoarse, FFine, FSigned50 };
+struct DxField {
+    int tab; // 1 Algorithm, 2 Operator, 3 LFO, 4 Pitch EG
+    const char* head; // a section heading before the row (or nullptr)
+    const char* name;
+    int off, max;
+    DxFmt fmt;
+    std::vector<const char*> choices;
+    const char* tip;
+};
+const std::vector<DxField>& dxFields()
+{
+    static const std::vector<const char*> onOff = {"Off", "On"}, curves = {"-Lin", "-Exp", "+Exp", "+Lin"};
+    static const std::vector<DxField> f = {
+        {1, nullptr, "Algorithm", 134, 31, FPlus1, {}, "How the 6 operators connect: the ones on the output line are heard, the ones above them modulate them"},
+        {1, nullptr, "Feedback", 135, 7, FPlain, {}, "The feedback loop's amount (the yellow line): from a purer tone to buzz and noise"},
+        {1, nullptr, "Osc key sync", 136, 1, FPlain, onOff, "On: every note starts the oscillators at the same phase (the same attack every time)"},
+        {1, nullptr, "Transpose", 144, 48, FTranspose, {}, "The whole voice up or down, in semitones"},
+        {2, nullptr, "Output level", 16, 99, FPlain, {}, "This operator's level: a carrier's loudness, a modulator's brightness (modulation depth)"},
+        {2, nullptr, "Mode", 17, 1, FPlain, {"Ratio", "Fixed"}, "Ratio: the frequency follows the note (x Coarse). Fixed: the same frequency on every key"},
+        {2, nullptr, "Coarse", 18, 31, FCoarse, {}, "Ratio: the note x 0.5, 1, 2 .. 31. Fixed: 1, 10, 100 or 1000 Hz"},
+        {2, nullptr, "Fine", 19, 99, FFine, {}, "Fine frequency: up to almost x2 (the result shown)"},
+        {2, nullptr, "Detune", 20, 14, FSigned7, {}, "A slight detune, -7 .. +7 (against another operator: a slow beating)"},
+        {2, "Envelope", "Rate 1", 0, 99, FPlain, {}, "Attack speed: from Level 4 to Level 1 (99 = instant)"},
+        {2, nullptr, "Level 1", 4, 99, FPlain, {}, "The attack's peak"},
+        {2, nullptr, "Rate 2", 1, 99, FPlain, {}, "Speed from Level 1 to Level 2"},
+        {2, nullptr, "Level 2", 5, 99, FPlain, {}, "The second level (the first decay)"},
+        {2, nullptr, "Rate 3", 2, 99, FPlain, {}, "Speed from Level 2 to Level 3"},
+        {2, nullptr, "Level 3", 6, 99, FPlain, {}, "The sustain level: held while the key is down"},
+        {2, nullptr, "Rate 4", 3, 99, FPlain, {}, "Release speed: from Level 3 to Level 4 after the key is let go"},
+        {2, nullptr, "Level 4", 7, 99, FPlain, {}, "Where the release ends (and a note starts); 0 for silence"},
+        {2, "Keyboard and velocity", "Velocity", 15, 7, FPlain, {}, "How much harder playing raises this operator's level (0 = not at all)"},
+        {2, nullptr, "Rate scaling", 13, 7, FPlain, {}, "Higher notes run this operator's envelope faster (like a real instrument)"},
+        {2, nullptr, "Amp mod sens", 14, 3, FPlain, {}, "How much the LFO's amplitude modulation (LFO tab: AM depth) moves this operator"},
+        {2, nullptr, "Break point", 8, 99, FBreak, {}, "The key where level scaling starts: Left / Right depth change the level below / above it"},
+        {2, nullptr, "Left depth", 9, 99, FPlain, {}, "Level change below the break point"},
+        {2, nullptr, "Left curve", 11, 3, FPlain, curves, "Its direction (- down, + up) and shape (linear / exponential)"},
+        {2, nullptr, "Right depth", 10, 99, FPlain, {}, "Level change above the break point"},
+        {2, nullptr, "Right curve", 12, 3, FPlain, curves, "Its direction (- down, + up) and shape (linear / exponential)"},
+        {3, nullptr, "Wave", 142, 5, FPlain, {"Triangle", "Saw down", "Saw up", "Square", "Sine", "S&H"}, "The LFO's wave"},
+        {3, nullptr, "Speed", 137, 99, FPlain, {}, "The LFO's speed"},
+        {3, nullptr, "Delay", 138, 99, FPlain, {}, "How long after a note the LFO fades in"},
+        {3, nullptr, "Pitch depth", 139, 99, FPlain, {}, "Vibrato depth (also needs Pitch sens)"},
+        {3, nullptr, "AM depth", 140, 99, FPlain, {}, "Tremolo / wah depth, on the operators with Amp mod sens"},
+        {3, nullptr, "Pitch sens", 143, 7, FPlain, {}, "How strongly the LFO (and the mod wheel) bend the pitch"},
+        {3, nullptr, "Key sync", 141, 1, FPlain, onOff, "On: the LFO starts over with every note"},
+        {4, nullptr, "Rate 1", 126, 99, FPlain, {}, "Speed from Level 4 to Level 1 at the note's start"},
+        {4, nullptr, "Level 1", 130, 99, FSigned50, {}, "Pitch at the end of stage 1 (0 = the note)"},
+        {4, nullptr, "Rate 2", 127, 99, FPlain, {}, "Speed to Level 2"},
+        {4, nullptr, "Level 2", 131, 99, FSigned50, {}, "Pitch at the end of stage 2"},
+        {4, nullptr, "Rate 3", 128, 99, FPlain, {}, "Speed to Level 3"},
+        {4, nullptr, "Level 3", 132, 99, FSigned50, {}, "Pitch while the key is held (0 = the note)"},
+        {4, nullptr, "Rate 4", 129, 99, FPlain, {}, "Speed back to Level 4 after the key is let go"},
+        {4, nullptr, "Level 4", 133, 99, FSigned50, {}, "Where a note starts and the release ends"},
+    };
+    return f;
+}
+size_t dxByte(const DxField& f, int op) { return size_t(f.tab == 2 ? (5 - op) * 21 + f.off : f.off); }
+
+std::string dxText(const DxField& f, const std::array<uint8_t, 156>& v, int op)
+{
+    const int x = v[dxByte(f, op)];
+    if (!f.choices.empty()) return f.choices[size_t(std::clamp(x, 0, int(f.choices.size()) - 1))];
+    char b[32];
+    const int base = (5 - op) * 21;
+    switch (f.fmt) {
+    case FPlus1: std::snprintf(b, sizeof b, "%d", x + 1); break;
+    case FSigned7: std::snprintf(b, sizeof b, "%+d", x - 7); break;
+    case FSigned50: std::snprintf(b, sizeof b, "%+d", x - 50); break;
+    case FTranspose: std::snprintf(b, sizeof b, "%+d st", x - 24); break;
+    case FBreak: { const int m = std::clamp(x + 21, 0, 127); std::snprintf(b, sizeof b, "%s%d", kPitchNames[m % 12], m / 12 - 1); break; }
+    case FCoarse:
+        if (v[size_t(base + 17)]) std::snprintf(b, sizeof b, "%d Hz", int(std::pow(10, x & 3)));
+        else if (x == 0) std::snprintf(b, sizeof b, "x0.5");
+        else std::snprintf(b, sizeof b, "x%d", x);
+        break;
+    case FFine: {
+        const int c = v[size_t(base + 18)];
+        if (v[size_t(base + 17)]) {
+            const double hz = std::pow(10.0, (c & 3) + x / 100.0);
+            if (hz >= 1000) std::snprintf(b, sizeof b, "%.2f kHz", hz / 1000); else std::snprintf(b, sizeof b, "%.3g Hz", hz);
+        } else std::snprintf(b, sizeof b, "x%.2f", (c ? c : .5) * (1 + x / 100.0));
+        break;
+    }
+    default: std::snprintf(b, sizeof b, "%d", x);
+    }
+    return b;
+}
+
+std::string dxRow(size_t i)
+{
+    const DxField& f = dxFields()[i];
+    const std::string si = std::to_string(i);
+    std::string r;
+    if (f.head) r += "<div class=\"fmhead\">" + esc(f.head) + "</div>";
+    r += "<div class=\"fxp\" title=\"" + esc(f.tip) + "\"><span class=\"fxpn\" id=\"dxvn" + si + "\" dxvdef=\"" + si + "\">" + esc(f.name) + "</span>";
+    if (!f.choices.empty()) {
+        r += "<select class=\"fxsel\" id=\"dxvs" + si + "\" dxv=\"" + si + "\">";
+        for (size_t k = 0; k < f.choices.size(); ++k) r += "<option value=\"" + std::to_string(k) + "\">" + esc(f.choices[k]) + "</option>";
+        r += "</select><div class=\"grow\"/>";
+    } else
+        r += "<input type=\"range\" class=\"fxs\" id=\"dxvs" + si + "\" dxv=\"" + si + "\" min=\"0\" max=\"" + std::to_string(f.max) +
+             "\" step=\"1\" value=\"0\"/><div class=\"fxpv screen\" id=\"dxvv" + si + "\"/>";
+    return r + "</div>";
+}
+} // namespace
+
 void InstrumentPanel::Attach(Rml::ElementDocument* doc)
 {
     doc_ = doc;
@@ -139,6 +253,14 @@ void InstrumentPanel::Attach(Rml::ElementDocument* doc)
     for (size_t i = 0; i < DexedParams::Params().size(); ++i) dr += paramRow(DexedParams::Params()[i], "dxp", int(i));
     if (Rml::Element* box = doc->GetElementById("dexed-params")) box->SetInnerRML(dr);
     dexedShown_.assign(DexedParams::Params().size(), std::string("\x01"));
+    { // the voice editor's rows, by tab
+        std::string rows[5];
+        for (size_t i = 0; i < dxFields().size(); ++i) rows[dxFields()[i].tab] += dxRow(i);
+        const char* box[5] = {nullptr, "dx-rows-algo", "dx-rows-op", "dx-rows-lfo", "dx-rows-pitch"};
+        for (int k = 1; k < 5; ++k)
+            if (Rml::Element* e = doc->GetElementById(box[k])) e->SetInnerRML(rows[k]);
+        dxvShown_.assign(dxFields().size(), std::string("\x01"));
+    }
 
     // String: rows by section
     {
@@ -347,12 +469,65 @@ void InstrumentPanel::fillDexedVoices(int bank)
     dexedVoiceShown_ = "\x01";
 }
 
+void InstrumentPanel::showDexedTab()
+{
+    for (int k = 0; k < 5; ++k)
+        if (Rml::Element* e = doc_->GetElementById("dxt" + std::to_string(k))) e->SetProperty("display", k == dexedTab_ ? "block" : "none");
+    const char* named[5] = {"dxtb-voice", "dxtb-algo", nullptr, "dxtb-lfo", "dxtb-pitch"};
+    for (int k = 0; k < 5; ++k)
+        if (named[k])
+            if (Rml::Element* b = doc_->GetElementById(named[k])) b->SetClass("on", k == dexedTab_);
+    for (int o = 0; o < 6; ++o)
+        if (Rml::Element* b = doc_->GetElementById("dxtb-op" + std::to_string(o))) b->SetClass("on", dexedTab_ == 2 && DexedView::op == o);
+    dexedOpShown_ = DexedView::op;
+}
+
+// the FM voice editor's rows (the operator rows show DexedView::op), the name, the tabs
+void InstrumentPanel::refreshDexedVoice(bool sliders)
+{
+    const DexedParams& d = Audio().dexed[State().channel];
+    if (DexedView::clickedOp >= 0) { // an operator clicked in the algorithm picture: its tab
+        DexedView::clickedOp = -1;
+        dexedTab_ = 2;
+        showDexedTab();
+    }
+    if (dexedOpShown_ != DexedView::op) showDexedTab();
+    const int op = std::clamp(DexedView::op, 0, 5);
+    const auto& fs = dxFields();
+    for (size_t i = 0; i < fs.size(); ++i) {
+        const std::string text = dxText(fs[i], d.voice, op);
+        if (text == dxvShown_[i] && !sliders) continue;
+        dxvShown_[i] = text;
+        const std::string si = std::to_string(i), val = std::to_string(int(d.voice[dxByte(fs[i], op)]));
+        if (!fs[i].choices.empty()) {
+            if (auto* sel = dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("dxvs" + si))) sel->SetValue(val);
+        } else {
+            if (Rml::Element* e = doc_->GetElementById("dxvv" + si)) e->SetInnerRML(esc(text));
+            if (auto* in = dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById("dxvs" + si)))
+                if (in->GetValue() != val) in->SetValue(val);
+        }
+    }
+    if (Rml::Element* b = doc_->GetElementById("dx-opon")) {
+        const bool on = d.voice[155] & (1 << (5 - op));
+        b->SetClass("on", on);
+        const std::string label = std::string("Operator ") + char('1' + op) + (on ? " on" : " off");
+        if (b->GetInnerRML() != label) b->SetInnerRML(label);
+    }
+    if (d.name != dexedNameShown_)
+        if (auto* in = dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById("dexed-name"))) {
+            if (doc_->GetContext() && doc_->GetContext()->GetFocusElement() == in) return; // being typed
+            dexedNameShown_ = d.name;
+            in->SetValue(d.name);
+        }
+}
+
 void InstrumentPanel::refreshDexed(bool sliders)
 {
     const DexedParams& d = Audio().dexed[State().channel];
     syncing_ = true;
     const auto& ps = DexedParams::Params();
     for (size_t i = 0; i < ps.size(); ++i) syncRow(ps[i], "dxp", int(i), d.Get(int(i)), dexedShown_[i], sliders);
+    refreshDexedVoice(sliders);
     for (int op = 0; op < 6; ++op) // button k = operator k+1 = bit 5-k
         if (Rml::Element* b = doc_->GetElementById("dxop" + std::to_string(op))) b->SetClass("off", !(d.voice[155] & (1 << (5 - op))));
     char info[160];
@@ -1008,6 +1183,53 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
             st.touch();
             return;
         }
+    if (eng.IsDexed(ch)) { // the FM voice editor
+        DexedParams& d = eng.dexed[ch];
+        const int op = std::clamp(DexedView::op, 0, 5);
+        auto setByte = [&](size_t i, int v) {
+            const DxField& f = dxFields()[i];
+            d.voice[dxByte(f, op)] = uint8_t(std::clamp(v, 0, f.max));
+            eng.SendDexedVoice(ch);
+            st.touch();
+            refreshDexedVoice(false);
+        };
+        auto fieldOf = [&](const char* attr) -> Rml::Element* { Rml::Element* x = t; while (x && !x->HasAttribute(attr)) x = x->GetParentNode(); return x; };
+        if (e.GetId() == Rml::EventId::Change && t->HasAttribute("dxv")) {
+            if (syncing_) return;
+            const size_t i = size_t(t->GetAttribute<int>("dxv", -1));
+            if (i < dxFields().size()) setByte(i, std::atoi(e.GetParameter<Rml::String>("value", "0").c_str()));
+            return;
+        }
+        if (e.GetId() == Rml::EventId::Mousescroll)
+            if (Rml::Element* s = fieldOf("dxv")) {
+                const size_t i = size_t(s->GetAttribute<int>("dxv", -1));
+                if (i < dxFields().size()) setByte(i, d.voice[dxByte(dxFields()[i], op)] + (e.GetParameter<float>("wheel_delta_y", 0.f) < 0 ? 1 : -1));
+                refreshDexedVoice(true);
+                e.StopPropagation();
+                return;
+            }
+        if (e.GetId() == Rml::EventId::Dblclick)
+            if (Rml::Element* n = fieldOf("dxvdef")) { // the INIT VOICE's value
+                const size_t i = size_t(n->GetAttribute<int>("dxvdef", -1));
+                if (i < dxFields().size()) setByte(i, DexedParams::InitVoice()[dxByte(dxFields()[i], op)]);
+                refreshDexedVoice(true);
+                return;
+            }
+        if (e.GetId() == Rml::EventId::Change && t->GetId() == "dexed-name") { // the voice's name (10 characters)
+            std::string n = e.GetParameter<Rml::String>("value", "");
+            for (int k = 0; k < 10; ++k) {
+                char c = k < int(n.size()) ? n[size_t(k)] : ' ';
+                if (c < 32 || c > 126) c = ' ';
+                d.voice[size_t(145 + k)] = uint8_t(c);
+            }
+            n = n.substr(0, 10);
+            while (!n.empty() && n.back() == ' ') n.pop_back();
+            d.name = n.empty() ? "(no name)" : n;
+            dexedNameShown_ = d.name;
+            st.touch();
+            return;
+        }
+    }
     if (e.GetId() == Rml::EventId::Change && t->GetId() == "dexed-bank") {
         if (syncing_) return;
         fillDexedVoices(std::atoi(e.GetParameter<Rml::String>("value", "0").c_str()));
@@ -1798,6 +2020,43 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
         RandomizeInstrument(ch);
         dexedChannel_ = -1; // rows and the voice info from the new values
         dexedVoiceShown_ = "\x01";
+        return;
+    }
+    if (verb == "dxtab") { // the FM editor's tabs: voice, algo, op:N, lfo, pitch
+        if (rest.rfind("op:", 0) == 0) { DexedView::op = std::clamp(std::atoi(rest.c_str() + 3), 0, 5); dexedTab_ = 2; }
+        else dexedTab_ = rest == "algo" ? 1 : rest == "lfo" ? 3 : rest == "pitch" ? 4 : 0;
+        showDexedTab();
+        refreshDexedVoice(true);
+        return;
+    }
+    if (verb == "dxopon") { // the edited operator on / off
+        if (!eng.IsDexed(ch)) return;
+        eng.dexed[ch].voice[155] ^= uint8_t(1 << (5 - std::clamp(DexedView::op, 0, 5)));
+        eng.SendDexedVoice(ch);
+        st.touch();
+        return;
+    }
+    if (verb == "dxsave") { // the voice into Documents/citrux-files/dx7/My voices.syx
+        if (!eng.IsDexed(ch)) return;
+        MakeUserFilesDir();
+        std::array<uint8_t, 155> u{};
+        std::copy(eng.dexed[ch].voice.begin(), eng.dexed[ch].voice.begin() + 155, u.begin());
+        std::string path, err;
+        if (!Dx7SaveVoice(UserFilesDir() + "/dx7", u, path, err)) { st.notify(err); return; }
+        dx7Banks_ = Dx7Banks(State().root, UserFilesDir() + "/dx7");
+        if (auto* sel = dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("dexed-bank"))) {
+            syncing_ = true;
+            sel->RemoveAll();
+            int mine = 0;
+            for (size_t i = 0; i < dx7Banks_.size(); ++i) {
+                sel->Add(esc(dx7Banks_[i].name), std::to_string(i));
+                if (dx7Banks_[i].path == path) mine = int(i);
+            }
+            sel->SetValue(std::to_string(mine));
+            syncing_ = false;
+            fillDexedVoices(mine);
+        }
+        st.notify("VOICE SAVED IN DX7/MY VOICES.SYX");
         return;
     }
     if (verb == "dxop") { // operator on / off (bit 5 - k = operator k+1)

@@ -427,11 +427,43 @@
 					<div id="sf-params" class="hexbody"></div>
 				</div>
 				<div id="inst-dexed" class="instbody hexbody">
-					<div class="irow2"><span class="label">DX7</span><select id="dexed-bank"></select><select id="dexed-voice"></select>
-						<div class="btn" act="dxrandom" title="A random DX7 voice (usable ranges; your engine, volume and bend range stay)">Random</div></div>
-					<div class="screen dexedinfo" id="dexed-info"></div>
-					<div class="irow2" id="dexed-ops"></div>
-					<div id="dexed-params"></div>
+					<div class="vtool metal wrap dxtabs">
+						<div class="btn on" id="dxtb-voice" act="dxtab:voice" title="Choose a DX7 voice, its name, saving, how it plays">Voice</div>
+						<div class="btn" id="dxtb-algo" act="dxtab:algo" title="The algorithm: how the 6 operators connect; feedback, transpose">Algo</div>
+						<div class="btn dxop" id="dxtb-op0" act="dxtab:op:0" title="Operator 1: frequency, level, envelope, keyboard scaling">Op 1</div>
+						<div class="btn dxop" id="dxtb-op1" act="dxtab:op:1" title="Operator 2">Op 2</div>
+						<div class="btn dxop" id="dxtb-op2" act="dxtab:op:2" title="Operator 3">Op 3</div>
+						<div class="btn dxop" id="dxtb-op3" act="dxtab:op:3" title="Operator 4">Op 4</div>
+						<div class="btn dxop" id="dxtb-op4" act="dxtab:op:4" title="Operator 5">Op 5</div>
+						<div class="btn dxop" id="dxtb-op5" act="dxtab:op:5" title="Operator 6">Op 6</div>
+						<div class="btn" id="dxtb-lfo" act="dxtab:lfo" title="The LFO: vibrato and tremolo">LFO</div>
+						<div class="btn" id="dxtb-pitch" act="dxtab:pitch" title="The pitch envelope">Pitch</div>
+					</div>
+					<div id="dxt0">
+						<div class="irow2"><span class="label">DX7</span><select id="dexed-bank"></select><select id="dexed-voice"></select>
+							<div class="btn" act="dxrandom" title="A random DX7 voice (usable ranges; your engine, volume and bend range stay)">Random</div></div>
+						<div class="screen dexedinfo" id="dexed-info"></div>
+						<div class="irow2"><span class="label">Name</span><input type="text" id="dexed-name" class="dxname" maxlength="10" title="The voice's name (10 characters, as on the DX7)"/>
+							<div class="btn" act="dxsave" title="Keep this voice in Documents/citrux-files/dx7/My voices.syx (a voice with the same name there is replaced); it shows up as the bank My voices">Save voice</div></div>
+						<div class="irow2" id="dexed-ops"></div>
+						<div id="dexed-params"></div>
+					</div>
+					<div id="dxt1" style="display: none;">
+						<dexedview id="dx-algo" mode="algo" class="dxalgo" title="Click an operator to edit it. Green: carriers (heard), blue: modulators; the bar in a box is its output level"/>
+						<div id="dx-rows-algo"></div>
+					</div>
+					<div id="dxt2" style="display: none;">
+						<dexedview id="dx-env" mode="env" class="dxenv"/>
+						<div class="irow2"><div class="btn fxtog" id="dx-opon" act="dxopon" title="Hear this operator or not">Operator 1 on</div></div>
+						<div id="dx-rows-op"></div>
+					</div>
+					<div id="dxt3" style="display: none;">
+						<div id="dx-rows-lfo"></div>
+					</div>
+					<div id="dxt4" style="display: none;">
+						<dexedview id="dx-pitch" mode="pitch" class="dxenv"/>
+						<div id="dx-rows-pitch"></div>
+					</div>
 				</div>
 				<div id="inst-wt" class="instbody hexbody">
 					<div class="irow2"><span class="label">Osc A</span><select id="wt-table-a" class="wttable"></select><div class="btn" act="wt:load:0" title="Load a wavetable .wav (Serum / Vital / WaveEdit) for this oscillator">Load...</div></div>

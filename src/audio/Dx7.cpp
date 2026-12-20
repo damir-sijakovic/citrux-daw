@@ -103,6 +103,33 @@ bool Dx7ReadSyx(const std::string& path, Dx7Bank& out, std::string& error)
     return !out.voices.empty();
 }
 
+bool Dx7SaveVoice(const std::string& dir, const std::array<uint8_t, 155>& voice, std::string& path, std::string& error)
+{
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    fs::create_directories(dir, ec);
+    path = (fs::path(dir) / "My voices.syx").string();
+    Dx7Bank bank;
+    std::string ignore;
+    if (fs::exists(path, ec)) Dx7ReadSyx(path, bank, ignore);
+    const Dx7Voice v = makeVoice(voice);
+    bool replaced = false;
+    for (Dx7Voice& x : bank.voices)
+        if (x.name == v.name) { x = v; replaced = true; break; }
+    if (!replaced) bank.voices.push_back(v);
+    std::vector<uint8_t> out;
+    for (const Dx7Voice& x : bank.voices) { // F0 43 00 00 01 1B, the 155 bytes, checksum, F7
+        out.insert(out.end(), {0xF0, 0x43, 0x00, 0x00, 0x01, 0x1B});
+        int sum = 0;
+        for (uint8_t b : x.d) { out.push_back(b & 127); sum += b & 127; }
+        out.push_back(uint8_t((128 - (sum & 127)) & 127));
+        out.push_back(0xF7);
+    }
+    std::ofstream f(path, std::ios::binary | std::ios::trunc);
+    if (!f.write(reinterpret_cast<const char*>(out.data()), std::streamsize(out.size()))) { error = "can not write " + path; return false; }
+    return true;
+}
+
 std::vector<Dx7Bank> Dx7Banks(const std::string& root, const std::string& userDir)
 {
     namespace fs = std::filesystem;
