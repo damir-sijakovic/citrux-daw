@@ -466,18 +466,32 @@
 					</div>
 				</div>
 				<div id="inst-wt" class="instbody hexbody">
-					<div class="irow2"><span class="label">Osc A</span><select id="wt-table-a" class="wttable"></select><div class="btn" act="wt:load:0" title="Load a wavetable .wav (Serum / Vital / WaveEdit) for this oscillator">Load...</div></div>
-					<wavetableview id="wt-view-a" osc="0"/>
-					<div id="wt-osc-a"></div>
-					<div class="irow2"><span class="label">Osc B</span><select id="wt-table-b" class="wttable"></select><div class="btn" act="wt:load:1" title="Load a wavetable .wav (Serum / Vital / WaveEdit) for this oscillator">Load...</div></div>
-					<wavetableview id="wt-view-b" osc="1"/>
-					<div id="wt-osc-b"></div>
-					<div class="fmhead">Porta</div>
-					<div id="wt-porta"></div>
-					<div class="fmhead">Position envelope and LFO</div>
-					<div id="wt-mod"></div>
-					<div class="fmhead">Filter and amp</div>
-					<div id="wt-amp"></div>
+					<div class="vtool metal wrap dxtabs">
+						<div class="btn on" id="wt-tb0" act="itab:wt:0" title="Oscillator A: its wavetable, position, level, tuning, unison">Osc A</div>
+						<div class="btn" id="wt-tb1" act="itab:wt:1" title="Oscillator B">Osc B</div>
+						<div class="btn" id="wt-tb2" act="itab:wt:2" title="The position envelope and the LFO">Mod</div>
+						<div class="btn" id="wt-tb3" act="itab:wt:3" title="The filter and the amp envelope">Filter / Amp</div>
+						<div class="btn" id="wt-tb4" act="itab:wt:4" title="Poly / mono, legato, porta time">Porta</div>
+					</div>
+					<div id="wt-t0">
+						<div class="irow2"><span class="label">Osc A</span><select id="wt-table-a" class="wttable"></select><div class="btn" act="wt:load:0" title="Load a wavetable .wav (Serum / Vital / WaveEdit) for this oscillator">Load...</div></div>
+						<wavetableview id="wt-view-a" osc="0"/>
+						<div id="wt-osc-a"></div>
+					</div>
+					<div id="wt-t1" style="display: none;">
+						<div class="irow2"><span class="label">Osc B</span><select id="wt-table-b" class="wttable"></select><div class="btn" act="wt:load:1" title="Load a wavetable .wav (Serum / Vital / WaveEdit) for this oscillator">Load...</div></div>
+						<wavetableview id="wt-view-b" osc="1"/>
+						<div id="wt-osc-b"></div>
+					</div>
+					<div id="wt-t2" style="display: none;">
+						<div id="wt-mod"></div>
+					</div>
+					<div id="wt-t3" style="display: none;">
+						<div id="wt-amp"></div>
+					</div>
+					<div id="wt-t4" style="display: none;">
+						<div id="wt-porta"></div>
+					</div>
 				</div>
 				<div id="inst-slicer" class="instbody hexbody">
 					<div class="irow2"><span class="label">Loop</span><div class="screen ival" id="slc-name">-</div><div class="btn" act="inst:choose" title="Choose a WAV loop (or click one in the browser's Samples tab)">Choose...</div></div>
@@ -564,16 +578,28 @@
 					<div id="ngen-env"></div>
 				</div>
 				<div id="inst-oldtimer" class="instbody hexbody">
-					<div class="fmhead">Controllers</div>
-					<div id="old-ctrl"></div>
-					<div class="fmhead">Oscillator bank</div>
-					<div id="old-osc"></div>
-					<div class="fmhead">Mixer</div>
-					<div id="old-mixer"></div>
-					<div class="fmhead">Modifiers</div>
-					<div id="old-mod"></div>
-					<div class="fmhead">Output</div>
-					<div id="old-out"></div>
+					<div class="vtool metal wrap dxtabs">
+						<div class="btn on" id="old-tb0" act="itab:old:0" title="Tune, glide, modulation mix, wheel, key priority, bend">Controllers</div>
+						<div class="btn" id="old-tb1" act="itab:old:1" title="The three oscillators: range, wave, frequency">Oscillators</div>
+						<div class="btn" id="old-tb2" act="itab:old:2" title="The levels of the oscillators, feedback and noise">Mixer</div>
+						<div class="btn" id="old-tb3" act="itab:old:3" title="The filter and the loudness contour">Modifiers</div>
+						<div class="btn" id="old-tb4" act="itab:old:4" title="Volume, A440, drift">Output</div>
+					</div>
+					<div id="old-t0">
+						<div id="old-ctrl"></div>
+					</div>
+					<div id="old-t1" style="display: none;">
+						<div id="old-osc"></div>
+					</div>
+					<div id="old-t2" style="display: none;">
+						<div id="old-mixer"></div>
+					</div>
+					<div id="old-t3" style="display: none;">
+						<div id="old-mod"></div>
+					</div>
+					<div id="old-t4" style="display: none;">
+						<div id="old-out"></div>
+					</div>
 				</div>
 				<div id="inst-acid" class="instbody hexbody">
 					<div class="fmhead">Oscillator</div>
@@ -605,6 +631,16 @@
 				</div>
 				<div id="inst-hex" class="instbody hexbody">
 					<hexwaveview id="inst-hexwave"/>
+					<div class="vtool metal wrap dxtabs">
+						<div class="btn on" id="hex-tb0" act="itab:hex:0" title="Oscillator A: its wave and shape">Osc A</div>
+						<div class="btn" id="hex-tb1" act="itab:hex:1" title="Oscillator B: wave, level, octave, detune">Osc B</div>
+						<div class="btn" id="hex-tb2" act="itab:hex:2" title="The sub oscillator and the noise">Sub / Noise</div>
+						<div class="btn" id="hex-tb3" act="itab:hex:3" title="Unison, stereo width, poly / legato and porta">Voices</div>
+						<div class="btn" id="hex-tb4" act="itab:hex:4" title="Shape modulation: the wave changing over the note">Shape</div>
+						<div class="btn" id="hex-tb5" act="itab:hex:5" title="The LFO: pitch, cutoff and level wobble">LFO</div>
+						<div class="btn" id="hex-tb6" act="itab:hex:6" title="The filter and its envelope">Filter</div>
+						<div class="btn" id="hex-tb7" act="itab:hex:7" title="The amp envelope and volume">Amp</div>
+					</div>
 					<div id="hex-params"></div>
 				</div>
 				<div id="inst-smp" class="instbody">

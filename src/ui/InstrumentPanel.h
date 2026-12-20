@@ -26,6 +26,7 @@ private:
     void refreshDexed(bool sliders);
     void refreshDexedVoice(bool sliders); // the voice editor tabs (Algo, Op, LFO, Pitch)
     void showDexedTab();
+    void showTab(const std::string& group, int n); // a tab row: <group>-t<n> shown, its button <group>-tb<n> lit
     void refreshMono(bool sliders);
     void refreshString(bool sliders);
     void refreshAcid(bool sliders);

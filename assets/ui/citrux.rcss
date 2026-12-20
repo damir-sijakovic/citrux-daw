@@ -327,7 +327,7 @@ wavetableview { display: block; height: 120dp; flex-shrink: 0; border-width: 1dp
 dexedview { display: block; drag: drag; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; margin: 3dp 0; }
 dexedview.dxalgo { height: 190dp; cursor: pointer; }
 dexedview.dxenv { height: 110dp; }
-.dxtabs { margin-bottom: 3dp; column-gap: 4dp; }
+.dxtabs, .itabs { margin-bottom: 3dp; column-gap: 4dp; }
 .dxtabs .btn.on { color: #5cff3c; }
 .dxtabs .btn.dxop { padding: 0 5dp; }
 input.dxname { width: 110dp; }

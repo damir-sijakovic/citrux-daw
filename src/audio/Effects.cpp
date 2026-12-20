@@ -527,6 +527,7 @@ std::unique_ptr<Effect> MakeNoteGlide(); // NoteFx.cpp
 std::unique_ptr<Effect> MakeNoteRandom(); // NoteFx.cpp
 std::unique_ptr<Effect> MakeGraphicEq(); // GraphicEq.cpp
 std::unique_ptr<Effect> MakeSampleReducer(); // SampleReducer.cpp
+std::unique_ptr<Effect> MakeRadioFx(); // RadioFx.cpp
 std::unique_ptr<Effect> MakePreampWarmth(); // GuitarFx.cpp
 std::unique_ptr<Effect> MakeGreenOverdrive(); // GuitarFx.cpp
 std::unique_ptr<Effect> MakeGuitarPhaser(); // GuitarFx.cpp
@@ -633,6 +634,7 @@ const std::vector<EffectType>& EffectTypes()
         {"noterandom", "Note Random", "Note effect: a chance to move notes by random steps (add / sub / both)", &MakeNoteRandom},
         {"geq", "Graphic EQ", "10-band graphic equalizer, 31 Hz - 16 kHz, +-12 dB", &MakeGraphicEq},
         {"binaural", "Binaural Room", "Loudspeakers in a room over headphones (head model, reflections)", &MakeBinauralRoom},
+        {"radio", "Radio", "A weak AM / shortwave station: fading, multipath swirl, static, whistles, a murmuring neighbour, mistuning; the hiss rises as the signal fades", &MakeRadioFx},
         {"samplereducer", "Sample Reducer", "Lo-fi sample rate reducer (remake of TbT Sample Reducer): 7 modes", &MakeSampleReducer},
         {"preamp", "Preamp Warmth", "Soft tube-style saturation: drive, bias (even harmonics), tone", &MakePreampWarmth},
         {"overdrive", "Green Overdrive", "Mid-hump overdrive (classic green pedal): drive, tone, level", &MakeGreenOverdrive},

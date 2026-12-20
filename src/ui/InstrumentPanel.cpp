@@ -200,8 +200,15 @@ void InstrumentPanel::Attach(Rml::ElementDocument* doc)
     // HexWave rows (same look as effect parameters): built once, values refreshed per channel
     std::string rml;
     const auto& ps = HexParams::Params();
+    int hexTab = -1;
     for (const HexParams::Row& row : HexParams::Layout()) { // in sections: Osc A, Osc B, Shape mod, LFO, Filter, Amp
-        if (row.heading) { rml += "<div class=\"fmhead\">" + esc(row.heading) + "</div>"; continue; }
+        if (row.heading) { // a section: a new tab, except Porta (under Unison, in the Voices tab)
+            if (std::string(row.heading) == "Porta") { rml += "<div class=\"fmhead\">" + esc(row.heading) + "</div>"; continue; }
+            if (hexTab >= 0) rml += "</div>";
+            ++hexTab;
+            rml += "<div id=\"hex-t" + std::to_string(hexTab) + "\"" + (hexTab ? " style=\"display: none;\"" : "") + ">";
+            continue;
+        }
         const size_t i = size_t(row.param);
         const ParamInfo& p = ps[i];
         const std::string si = std::to_string(i);
@@ -219,6 +226,7 @@ void InstrumentPanel::Attach(Rml::ElementDocument* doc)
         }
         rml += "</div>";
     }
+    if (hexTab >= 0) rml += "</div>";
     if (Rml::Element* box = doc->GetElementById("hex-params")) box->SetInnerRML(rml);
     hexShown_.assign(ps.size(), std::string("\x01"));
 
@@ -467,6 +475,16 @@ void InstrumentPanel::fillDexedVoices(int bank)
     sel->SetValue("");
     syncing_ = false;
     dexedVoiceShown_ = "\x01";
+}
+
+void InstrumentPanel::showTab(const std::string& group, int n)
+{
+    for (int k = 0;; ++k) {
+        Rml::Element* body = doc_->GetElementById(group + "-t" + std::to_string(k));
+        if (!body) break;
+        body->SetProperty("display", k == n ? "block" : "none");
+        if (Rml::Element* b = doc_->GetElementById(group + "-tb" + std::to_string(k))) b->SetClass("on", k == n);
+    }
 }
 
 void InstrumentPanel::showDexedTab()
@@ -2020,6 +2038,11 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
         RandomizeInstrument(ch);
         dexedChannel_ = -1; // rows and the voice info from the new values
         dexedVoiceShown_ = "\x01";
+        return;
+    }
+    if (verb == "itab") { // an instrument's tabs: itab:<group>:<n> shows <group>-t<n>, lights <group>-tb<n>
+        const size_t c2 = rest.find(':');
+        if (c2 != std::string::npos) showTab(rest.substr(0, c2), std::atoi(rest.c_str() + c2 + 1));
         return;
     }
     if (verb == "dxtab") { // the FM editor's tabs: voice, algo, op:N, lfo, pitch
