@@ -281,6 +281,19 @@ void InstrumentPanel::Attach(Rml::ElementDocument* doc)
             if (Rml::Element* e = doc->GetElementById(sbox[k])) e->SetInnerRML(ss[k]);
         stringShown_.assign(size_t(StringParams::kCount), std::string("\x01"));
     }
+    // Guitar: rows by tab (Pick, String, Body + Volume, Play, Chord)
+    {
+        const auto& gps = GuitarParams::Params();
+        std::string gs[5];
+        for (int i = 0; i < GuitarParams::kCount; ++i) {
+            const int tab = i == GuitarParams::kVolume ? 2 : i < GuitarParams::kFirstString ? 0 : i < GuitarParams::kFirstBody ? 1
+                            : i < GuitarParams::kFirstPlay ? 2 : i < GuitarParams::kFirstChord ? 3 : 4;
+            gs[tab] += paramRow(gps[size_t(i)], "gtp", i);
+        }
+        for (int k = 0; k < 5; ++k)
+            if (Rml::Element* e = doc->GetElementById("gtr-r" + std::to_string(k))) e->SetInnerRML(gs[k]);
+        guitarShown_.assign(size_t(GuitarParams::kCount), std::string("\x01"));
+    }
     // Acid: rows by section
     {
         const auto& aps = AcidParams::Params();
@@ -644,6 +657,20 @@ void InstrumentPanel::refreshAcid(bool sliders)
     syncing_ = false;
 }
 
+void InstrumentPanel::refreshGuitar(bool sliders)
+{
+    const GuitarParams& m = Audio().guitar[State().channel];
+    syncing_ = true;
+    const auto& ps = GuitarParams::Params();
+    for (int i = 0; i < GuitarParams::kCount; ++i) {
+        syncRow(ps[size_t(i)], "gtp", i, m.Get(i), guitarShown_[size_t(i)], sliders);
+        if (ps[size_t(i)].disabledBy >= 0) // Chord: greyed while the keys choose the chords
+            if (Rml::Element* e = doc_->GetElementById("gtps" + std::to_string(i)))
+                if (Rml::Element* row = e->GetParentNode()) row->SetClass("dis", m.Get(ps[size_t(i)].disabledBy) != 0);
+    }
+    syncing_ = false;
+}
+
 void InstrumentPanel::refreshString(bool sliders)
 {
     const StringParams& m = Audio().strings[State().channel];
@@ -962,6 +989,9 @@ void InstrumentPanel::Update()
     const bool stOn = eng.IsString(ch);
     if (stOn) refreshString(ch != stringChannel_);
     stringChannel_ = stOn ? ch : -1;
+    const bool gtOn = eng.IsGuitar(ch);
+    if (gtOn) refreshGuitar(ch != guitarChannel_);
+    guitarChannel_ = gtOn ? ch : -1;
     const bool acOn = eng.IsAcid(ch);
     if (acOn) refreshAcid(ch != acidChannel_);
     acidChannel_ = acOn ? ch : -1;
@@ -978,9 +1008,9 @@ void InstrumentPanel::Update()
         std::string asig = std::to_string(ch) + "|" + std::to_string(st.songRevision) + "|" + std::to_string(eng.FxRevision());
         if (asig != autoSig_) {
             autoSig_ = asig;
-            static const std::pair<const char*, const char*> kRows[] = {{"mnp", "mono"}, {"wtp", "wt"}, {"hx", "hex"}, {"dxp", "fm"}, {"sfp", "sfenv"}, {"slp", "slicer"}, {"stp", "string"}, {"acp", "acid"}, {"olp", "oldtimer"}, {"ngp", "noise"}, {"chp", "chip"}, {"vcp", "vocal"}, {"grp", "granular"}, {"adp", "additive"}, {"spp", "spectral"}};
-            static const int kCounts[] = {MonoParams::kCount, WtParams::kCount, HexParams::kCount, DexedParams::kCount, SfParams::kCount, SlicerParams::kCount, StringParams::kCount, AcidParams::kCount, OldParams::kCount, NoiseGenParams::kCount, ChipParams::kCount, VocalParams::kCount, GranularParams::kCount, AdditiveParams::kCount, SpectralParams::kCount};
-            for (int r = 0; r < 15; ++r)
+            static const std::pair<const char*, const char*> kRows[] = {{"mnp", "mono"}, {"wtp", "wt"}, {"hx", "hex"}, {"dxp", "fm"}, {"sfp", "sfenv"}, {"slp", "slicer"}, {"stp", "string"}, {"acp", "acid"}, {"olp", "oldtimer"}, {"ngp", "noise"}, {"chp", "chip"}, {"vcp", "vocal"}, {"grp", "granular"}, {"adp", "additive"}, {"spp", "spectral"}, {"gtp", "guitar"}};
+            static const int kCounts[] = {MonoParams::kCount, WtParams::kCount, HexParams::kCount, DexedParams::kCount, SfParams::kCount, SlicerParams::kCount, StringParams::kCount, AcidParams::kCount, OldParams::kCount, NoiseGenParams::kCount, ChipParams::kCount, VocalParams::kCount, GranularParams::kCount, AdditiveParams::kCount, SpectralParams::kCount, GuitarParams::kCount};
+            for (int r = 0; r < 16; ++r)
                 for (int i = 0; i < kCounts[r]; ++i)
                     if (Rml::Element* n = doc_->GetElementById(std::string(kRows[r].first) + "n" + std::to_string(i))) {
                         const std::string target = std::string(kRows[r].second) + ":" + AutoChainToken(ch) + ":" + std::to_string(i);
@@ -1048,6 +1078,7 @@ void InstrumentPanel::Update()
         show("inst-hex", hx);
         show("inst-mono", mnOn);
         show("inst-string", eng.IsString(ch));
+        show("inst-guitar", eng.IsGuitar(ch));
         show("inst-acid", eng.IsAcid(ch));
         show("inst-oldtimer", eng.IsOldtimer(ch));
         show("inst-noise", eng.IsNoiseGen(ch));
@@ -1127,7 +1158,7 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
                 if (AddAutomationLane(target)) { st.openAutomation = true; st.notify("AUTOMATION: " + DescribeAutoTarget(target).label); }
                 return;
             }
-        static const std::pair<const char*, const char*> kRows[] = {{"mnpdef", "mono"}, {"wtpdef", "wt"}, {"hxdef", "hex"}, {"dxpdef", "fm"}, {"sfpdef", "sfenv"}, {"slpdef", "slicer"}, {"stpdef", "string"}, {"acpdef", "acid"}, {"olpdef", "oldtimer"}, {"ngpdef", "noise"}, {"chpdef", "chip"}, {"vcpdef", "vocal"}, {"grpdef", "granular"}, {"adpdef", "additive"}, {"sppdef", "spectral"}};
+        static const std::pair<const char*, const char*> kRows[] = {{"mnpdef", "mono"}, {"wtpdef", "wt"}, {"hxdef", "hex"}, {"dxpdef", "fm"}, {"sfpdef", "sfenv"}, {"slpdef", "slicer"}, {"stpdef", "string"}, {"acpdef", "acid"}, {"olpdef", "oldtimer"}, {"ngpdef", "noise"}, {"chpdef", "chip"}, {"vcpdef", "vocal"}, {"grpdef", "granular"}, {"adpdef", "additive"}, {"sppdef", "spectral"}, {"gtpdef", "guitar"}};
         for (Rml::Element* x = t; x; x = x->GetParentNode())
             for (const auto& [attr, token] : kRows)
                 if (x->HasAttribute(attr)) {
@@ -1510,6 +1541,50 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
                 const int i = g->GetAttribute<int>("stptog", -1);
                 if (i >= 0 && i < StringParams::kCount) eng.strings[ch].Set(i, eng.strings[ch].Get(i) >= .5f ? 0.f : 1.f);
                 refreshString(true);
+                return;
+            }
+    }
+    if (eng.IsGuitar(ch)) { // Guitar rows
+        if (e.GetId() == Rml::EventId::Change && t->HasAttribute("gtp")) {
+            if (syncing_) return;
+            const int i = t->GetAttribute<int>("gtp", -1);
+            if (i < 0 || i >= GuitarParams::kCount) return;
+            const ParamInfo& p = GuitarParams::Params()[size_t(i)];
+            const float raw = float(std::atof(e.GetParameter<Rml::String>("value", "0").c_str()));
+            eng.guitar[ch].Set(i, p.kind == ParamInfo::Kind::Choice ? raw : ParamFromNorm(p, raw));
+            refreshGuitar(false);
+            return;
+        }
+        if (e.GetId() == Rml::EventId::Dblclick) {
+            Rml::Element* d = t;
+            while (d && !d->HasAttribute("gtpdef")) d = d->GetParentNode();
+            if (d) {
+                const int i = d->GetAttribute<int>("gtpdef", -1);
+                if (i >= 0 && i < GuitarParams::kCount) eng.guitar[ch].Set(i, GuitarParams::Params()[size_t(i)].def);
+                refreshGuitar(true);
+                return;
+            }
+        }
+        if (e.GetId() == Rml::EventId::Mousescroll) {
+            Rml::Element* s = t;
+            while (s && !s->HasAttribute("gtp")) s = s->GetParentNode();
+            if (s) {
+                const int i = s->GetAttribute<int>("gtp", -1);
+                if (i < 0 || i >= GuitarParams::kCount) return;
+                const ParamInfo& p = GuitarParams::Params()[size_t(i)];
+                const int dir = e.GetParameter<float>("wheel_delta_y", 0.f) < 0 ? 1 : -1;
+                if (p.kind == ParamInfo::Kind::Choice) eng.guitar[ch].Set(i, eng.guitar[ch].Get(i) + float(dir));
+                else eng.guitar[ch].Set(i, ParamFromNorm(p, ParamToNorm(p, eng.guitar[ch].Get(i)) + dir * (e.GetParameter<int>("shift_key", 0) ? .002f : .01f)));
+                refreshGuitar(true);
+                e.StopPropagation();
+                return;
+            }
+        }
+        if (e.GetId() == Rml::EventId::Click)
+            if (Rml::Element* g = [&] { Rml::Element* x = t; while (x && !x->HasAttribute("gtptog")) x = x->GetParentNode(); return x; }()) {
+                const int i = g->GetAttribute<int>("gtptog", -1);
+                if (i >= 0 && i < GuitarParams::kCount) eng.guitar[ch].Set(i, eng.guitar[ch].Get(i) >= .5f ? 0.f : 1.f);
+                refreshGuitar(true);
                 return;
             }
     }

@@ -29,6 +29,7 @@ private:
     void showTab(const std::string& group, int n); // a tab row: <group>-t<n> shown, its button <group>-tb<n> lit
     void refreshMono(bool sliders);
     void refreshString(bool sliders);
+    void refreshGuitar(bool sliders);
     void refreshAcid(bool sliders);
     void refreshOld(bool sliders);
     void refreshNoise(bool sliders);
@@ -69,6 +70,8 @@ private:
     int slicerChannel_ = -1;
     std::string autoSig_; // automated-name marks: for this channel / song revision
     int monoChannel_ = -1;
+    std::vector<std::string> guitarShown_;
+    int guitarChannel_ = -1;
     std::vector<std::string> stringShown_, acidShown_, oldShown_, ngenShown_, chipShown_;
     int stringChannel_ = -1, acidChannel_ = -1, oldChannel_ = -1, ngenChannel_ = -1, chipChannel_ = -1;
     std::vector<std::string> drumShown_, dsampShown_;

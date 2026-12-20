@@ -18,6 +18,7 @@ resources/samples/*
 !resources/samples/drumloops/
 !resources/samples/drums/
 !resources/samples/c64/
+!resources/samples/free-drum-samples/
 resources/samples/drums/*
 !resources/samples/drums/LICENSE.txt
 !resources/samples/drums/BassDrum1.wav

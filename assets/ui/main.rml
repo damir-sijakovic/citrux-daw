@@ -97,6 +97,8 @@
 			<p><b>HS Magic Techno Drums</b> SoundFont: Thomas Hammer (programming), Martin Hanzén (samples).</p>
 			<p><b>Drum samples</b> (resources/samples/drums): recordings of a classic 1980s drum machine, released as public domain by whoever sampled them.</p>
 			<p><b>Breakbeat loops</b> (resources/samples/drumloops): public domain (CC0 1.0).</p>
+			<p><b>Revitar 2</b> guitar model by C. Lawrence Zitnick III, Hermann Seib, Asseca and Markus Kitsinger (github.com/SwooshyCueb/Revitar2): the Guitar instrument, Mozilla Public License 2.0.</p>
+			<p><b>Free Drum Samples</b> (github.com/Boochi44/free-drum-samples; resources/samples/free-drum-samples): CC0, some derived from the TR-808 recordings by Edward Loveall.</p>
 			<p><b>Propaganda</b> seamless tiles by Bowie J. Poag (the .JPG files in resources/backdrops; github.com/BenjaminHCCarr/PropagandaTiles): free to use, GNU GPL v2.</p>
 			<p><b>WaveEdit Online</b> wavetables (waveeditonline.com), shared by WaveEdit users: CC0 1.0 public domain.</p>
 			<p><b>MIDI Drumloop Pack</b> by donit (resources/presets/midi/donit, youtu.be/J8JGu28fgcs): free to use in your music; the MIDI files themselves may not be sold (see its credit.txt).</p>
@@ -231,6 +233,7 @@
 				<div class="mitem" act="rackrep:wavetable">Wavetable</div>
 				<div class="mitem" act="rackrep:fm">FM (Dexed)</div>
 				<div class="mitem" act="rackrep:mono">Mono (bass synth)</div>
+				<div class="mitem" act="rackrep:guitar">Guitar (modelled strings)</div>
 				<div class="mitem" act="rackrep:string">String (plucked)</div>
 				<div class="mitem" act="rackrep:acid">Acid (bass line)</div>
 				<div class="mitem" act="rackrep:oldtimer">Oldtimer (3-osc mono)</div>
@@ -255,6 +258,7 @@
 						<option value="wavetable">Wavetable</option>
 						<option value="mono">Mono (bass synth)</option>
 						<option value="string">String (plucked)</option>
+						<option value="guitar">Guitar (modelled strings)</option>
 						<option value="acid">Acid (bass line)</option>
 						<option value="oldtimer">Oldtimer (3-osc mono)</option>
 						<option value="noise">Noise Generator</option>
@@ -608,6 +612,20 @@
 					<div id="acid-filter"></div>
 					<div class="fmhead">Accent / slide</div>
 					<div id="acid-play"></div>
+				</div>
+				<div id="inst-guitar" class="instbody hexbody">
+					<div class="vtool metal wrap dxtabs">
+						<div class="btn on" id="gtr-tb0" act="itab:gtr:0" title="The pick: where and how the string is plucked">Pick</div>
+						<div class="btn" id="gtr-tb1" act="itab:gtr:1" title="The strings: type, damping, palm mute, fret slap, sustain, tuning">String</div>
+						<div class="btn" id="gtr-tb2" act="itab:gtr:2" title="The body, the pickup, the strings ringing together, the volume">Body</div>
+						<div class="btn" id="gtr-tb3" act="itab:gtr:3" title="Poly, Mono (slides, hammer-ons) or Chord; vibrato">Play</div>
+						<div class="btn" id="gtr-tb4" act="itab:gtr:4" title="Chord mode: the chord shapes and the strum">Chord</div>
+					</div>
+					<div id="gtr-t0"><div id="gtr-r0"></div></div>
+					<div id="gtr-t1" style="display: none;"><div id="gtr-r1"></div></div>
+					<div id="gtr-t2" style="display: none;"><div id="gtr-r2"></div></div>
+					<div id="gtr-t3" style="display: none;"><div id="gtr-r3"></div></div>
+					<div id="gtr-t4" style="display: none;"><div id="gtr-r4"></div></div>
 				</div>
 				<div id="inst-string" class="instbody hexbody">
 					<div class="fmhead">String</div>

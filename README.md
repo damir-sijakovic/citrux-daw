@@ -10,7 +10,7 @@ send buses, automation and audio clips, drawn with GLFW + RmlUi + nanovg.
 or PipeWire support yet).
 
 * **Instruments**: SoundFont (one `.sf2` per channel), Sampler, Drum Sampler, Slicer, Drum Synth,
-  HexWave, Wavetable, FM (Dexed, and an exact DX7), Mono, Acid, Oldtimer, Strings, Chip, Granular,
+  HexWave, Wavetable, FM (Dexed, and an exact DX7), Mono, Acid, Oldtimer, Strings, Guitar, Chip, Granular,
   Additive, Spectral (paint the sound), Noise and a singing voice (MBROLA).
 * **68 effects**: audio effects (dynamics, filters, delays, reverbs, convolution, distortion,
   spectral and guitar pedals), modulators, and note effects that sit before the instrument
@@ -258,6 +258,27 @@ songs, presets and recordings in `~/Documents/citrux-files`, settings in `~/.con
   - Presets in `presets/instrument/string` (nylon guitar, steel guitar, harp, koto, mandolin,
     pizzicato, classic pluck, piano wire, dark bass pluck, bright bell string); ☰ menu: load /
     save / randomize / reset.
+* **Guitar** (Add instrument… > Guitar): Revitar 2's physically modelled guitar (by C. Lawrence
+  Zitnick III; github.com/SwooshyCueb/Revitar2, MPL-2.0; its synthesis is in
+  `src/audio/GuitarSynth.*`). Six strings, each up to 120 masses joined by springs; a pick pulls a
+  string and lets go; frets the string slaps against; a pickup reads the strings; a body of 20
+  resonances, and the strings and the body ring into each other. Notes 12-96.
+  - **Pick**: **Pick position** (near the bridge: bright), **Pick width**, **Pick stiffness**,
+    **Pick speed**, **Pick noise** (the click of the pick, and a slower pluck), **Pick volume**.
+  - **String**: **String type** (how the pick catches), **String damping**, **Bridge damping**
+    (slightly out-of-tune overtones: a richer sound), **Palm mute** and **Palm position**, **Slap**
+    (against the frets), **Sustain** (off: the key up mutes the string), **Tuning** (±100 cents).
+  - **Body**: **Body** 1-6, **Body level**, **Sympathetic** (the strings ring along),
+    **Pickup position**, **Volume**.
+  - **Play**: **Mode** Poly (any free string), Mono (one string: notes slide into each other, or
+    hammer-ons when **Slide** is under 20%), Chord (a key strums a chord on six strings);
+    **Vibrato** and **Vibrato rate** (it grows in after the pick).
+  - **Chord**: **Chords** Shapes (24 shapes from the key played: Major, Minor, Power, 7th, 9th,
+    Aug, Dim, slash chords…) or Keys (each key a fixed chord: C, Dm, D, Em … from C3; power
+    chords from C4); **Chord**; **Strum speed** (follows the tempo); **Strum** Up, Down or
+    Alternate.
+  - 48 presets from Revitar's bank in `presets/instrument/guitar` (CLN- acoustic, ELCT- electric:
+    put a distortion / amp after them, FX-, BAS- bass). Remote: `guitar <ch> preset=elct-rawk-solo mode=mono`.
 * **Mono** (Add instrument… > Mono): a monophonic bass / lead synth, last-note priority, PolyBLEP
   oscillators (clean low notes).
   - **Oscillator**: Pitch, Wave (saw -> pulse), Width (pulse width), an oscillator LFO (synced
@@ -1097,6 +1118,11 @@ TimGM6mb (Tim Brechbill, David Bolton), is under the GNU GPL v2. DX7 voice banks
 included: put your own `.syx` files in `~/Documents/citrux-files/dx7/`. The `.JPG` backdrop tiles in `resources/backdrops`
 are from Propaganda by Bowie J. Poag
 ([PropagandaTiles](https://github.com/BenjaminHCCarr/PropagandaTiles)), free to use under the GNU GPL v2.
+The Guitar instrument (`src/audio/GuitarSynth.*`) is adapted from Revitar 2 (C. Lawrence Zitnick III,
+Hermann Seib, Asseca, Markus Kitsinger; [Revitar2](https://github.com/SwooshyCueb/Revitar2)), under the
+Mozilla Public License 2.0 (those files stay MPL-2.0). The drum kits in
+`resources/samples/free-drum-samples` are from [free-drum-samples](https://github.com/Boochi44/free-drum-samples)
+(CC0; some derived from the TR-808 recordings by Edward Loveall, CC0).
 
 The Vocal instrument links MBROLA (`vendor/MBROLA-master`), which is under the GNU Affero General
 Public License, version 3: the program built with it is distributed under the AGPL-3.0 as a whole

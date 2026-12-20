@@ -208,6 +208,11 @@ def t_instrument(a):
         return daw("oldtimer", ch, *["%s=%s" % (k, value(v)) for k, v in (a.get("oldtimer_params") or {}).items()])
     if a.get("acid") or a.get("acid_params"): # Acid: a mono bass-line synth (goes with the Pattern effect)
         return daw("acid", ch, *["%s=%s" % (k, value(v)) for k, v in (a.get("acid_params") or {}).items()])
+    if a.get("guitar") or a.get("guitar_params"): # Guitar: Revitar 2's modelled strings
+        gp = dict(a.get("guitar_params") or {})
+        words = []
+        if isinstance(a.get("guitar"), str): words.append("preset=%s" % a["guitar"])
+        return daw("guitar", ch, *(words + ["%s=%s" % (k, value(v)) for k, v in gp.items()]))
     if a.get("string") or a.get("string_params"): # String: a plucked string (waveguide)
         return daw("string", ch, *["%s=%s" % (k, value(v)) for k, v in (a.get("string_params") or {}).items()])
     if a.get("mono") or a.get("mono_params"): # Mono bass synth
@@ -447,6 +452,13 @@ TOOLS = [
          "position % (where it is plucked: low = near the bridge, bright), stiffness % (piano-wire overtones), tension % "
          "(hard plucks start sharp), norm on|off (every note rings Decay), gate on|off (release damps; release ms), velocity %, "
          "widen %, body none|guitar|harp|koto|mandolin, bodyamount %, volume dB. "
+         "Or the Guitar (guitar=true, or guitar='preset name' e.g. 'CLN-Acoustic Chrd', 'ELCT-Rawk Solo', 'BAS-Precision'; "
+         "guitar_params): six modelled strings (Revitar 2), notes 12-96; mode poly|mono|chord (mono: slides between "
+         "notes, hammer-ons when slide < 20; chord: each key strums a chord, chords shapes|keys, chord major|minor|powerf|"
+         "7th|..., strum up|alternate|down, strumspeed %), pickposition / pickwidth / pickstiffness / pickspeed / pickvolume %, "
+         "picknoise on|off, stringtype / stringdamping / bridgedamping / palmmute / palmposition / slap %, sustain on|off, "
+         "tuning cents, body 0-5 (body1..body6), bodylevel / sympathetic / pickupposition %, slide / vibrato / vibratorate %, "
+         "volume %. Presets: CLN- acoustic, ELCT- electric (use a distortion / amp effect), FX-, BAS- bass. "
          "Or the Mono bass synth (mono=true, mono_params): pitch st, wave % (saw -> pulse), width %, lfotopitch / lfotowave / "
          "lfotowidth %, osclfospeed Free|1/32|1/16|1/8 T|1/8|1/4 T|1/4|1/2|1 bar|2 bars|4 bars, osclforate Hz, subosc %, legato, "
          "portatime ms, gain dB, ampvelocity %, attack / decay / release ms, sustain %, cutoff Hz, resonance %, filterdrive %, "
@@ -487,6 +499,7 @@ TOOLS = [
           "wavetable": {"type": "boolean"}, "wavetable_params": {"type": "object"},
           "mono": {"type": "boolean"}, "mono_params": {"type": "object"},
           "string": {"type": "boolean"}, "string_params": {"type": "object"},
+          "guitar": {"type": ["boolean", "string"]}, "guitar_params": {"type": "object"},
           "acid": {"type": "boolean"}, "acid_params": {"type": "object"},
           "oldtimer": {"type": "boolean"}, "oldtimer_params": {"type": "object"},
           "noise": {"type": "boolean"}, "noise_params": {"type": "object"},
