@@ -250,7 +250,7 @@ void InstrumentPanel::Attach(Rml::ElementDocument* doc)
     // Dexed: DX7 bank / voice, operator switches, settings
     if (auto* sel = dynamic_cast<Rml::ElementFormControlSelect*>(doc->GetElementById("dexed-bank"))) {
         for (size_t i = 0; i < dx7Banks_.size(); ++i) sel->Add(esc(dx7Banks_[i].name), std::to_string(i));
-        if (dx7Banks_.empty()) sel->Add("(no banks: put .syx files in Documents/citrux-files/dx7)", "");
+        if (dx7Banks_.empty()) sel->Add("(no banks: put .syx files in resources/dx7 or Documents/citrux-files/dx7)", "");
     }
     fillDexedVoices(0);
     std::string dxOps = "<span class=\"label\">Operators</span>";

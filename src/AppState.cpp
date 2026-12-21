@@ -1565,7 +1565,7 @@ void MakeUserFilesDir()
     for (const auto& e : fs::directory_iterator(fs::path(State().root) / "resources", ec)) // resources/'s folders (not their contents)
         if (e.is_directory(ec)) fs::create_directories(user / e.path().filename(), ec);
     fs::create_directories(user / "voices", ec); // MBROLA voices for the Vocal instrument (not shipped: their licences)
-    fs::create_directories(user / "dx7", ec);    // DX7 .syx banks for the FM instrument (not shipped: their copyright)
+    fs::create_directories(user / "dx7", ec);    // the user's DX7 .syx banks for the FM instrument (resources/dx7 ships a public-domain collection)
 }
 
 std::string SongFilePath(const std::string& nameOrPath, bool forSave)

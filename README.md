@@ -149,9 +149,9 @@ songs, presets and recordings in `~/Documents/citrux-files`, settings in `~/.con
   holds sounds as on the DX7 (pitch envelope, all LFO shapes and delay, keyboard rate and level
   scaling, the DX7's level and envelope curves). 16 voices:
   - **DX7**: a bank and a voice; a line shows its algorithm, feedback, LFO and transpose.
-    **No voice banks are included** (the DX7 factory voices are not free to share): put DX7
-    `.syx` files (32-voice banks or single voices; many free banks are online) in
-    `~/Documents/citrux-files/dx7/` (any folder below it; also read: `resources/dx7/`), then
+    228 banks ship in `resources/dx7/` (a public-domain DX7 patch collection, see
+    `resources/dx7/credit.txt`). Your own `.syx` files (32-voice banks or single voices) go in
+    `~/Documents/citrux-files/dx7/` (any folder below it), then
     restart Citrux (the banks are read at start). Your own sounds: save them as presets (☰ › Save)
   - **Operators** 1-6 on / off (as on the DX7, to hear parts of a voice)
   - **Engine**: Mark I (Dexed's default, closest to the DX7), Modern (msfa), OPL (a Yamaha OPL
@@ -1114,8 +1114,9 @@ because it includes Dexed's GPL-3 engines. The libraries under `vendor/` keep th
 (all compatible with GPL-3): Dexed (GPL-3; its msfa engine Apache-2.0), QDelay (GPL-3; ported
 in `src/audio/GuitarDelay.cpp`, with ChowDSP's wow & flutter, GPL-3), RmlUi (MIT), nanovg
 (zlib), TinySoundFont and stb / stb_hexwave / stb_vorbis (MIT / public domain). The default SoundFont,
-TimGM6mb (Tim Brechbill, David Bolton), is under the GNU GPL v2. DX7 voice banks are not
-included: put your own `.syx` files in `~/Documents/citrux-files/dx7/`. The `.JPG` backdrop tiles in `resources/backdrops`
+TimGM6mb (Tim Brechbill, David Bolton), is under the GNU GPL v2. The DX7 voice banks in
+`resources/dx7` are from the public-domain DX7 patch collection at
+[homepages.abdn.ac.uk/d.j.benson](https://homepages.abdn.ac.uk/d.j.benson/pages/html/dx7.html). The `.JPG` backdrop tiles in `resources/backdrops`
 are from Propaganda by Bowie J. Poag
 ([PropagandaTiles](https://github.com/BenjaminHCCarr/PropagandaTiles)), free to use under the GNU GPL v2.
 The Guitar instrument (`src/audio/GuitarSynth.*`) is adapted from Revitar 2 (C. Lawrence Zitnick III,

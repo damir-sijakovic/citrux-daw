@@ -12,7 +12,6 @@ resources/soundfonts/*.sf2
 *.asd
 __pycache__/
 # Yamaha DX7 factory banks (unclear copyright): users add their own .syx banks here
-resources/dx7/
 # samples: only these ship (the rest stays on this computer)
 resources/samples/*
 !resources/samples/drumloops/
