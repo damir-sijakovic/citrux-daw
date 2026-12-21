@@ -1,6 +1,7 @@
 #include "ui/InstrumentPanel.h"
 #include "ui/SpectralCanvas.h"
 #include "ui/DexedView.h"
+#include "ui/HarmonicsView.h"
 #include "audio/Dx7.h"
 #include "NoteNames.h"
 #include "AppState.h"
@@ -387,7 +388,8 @@ void InstrumentPanel::Attach(Rml::ElementDocument* doc)
     {
         std::string ar;
         const auto& aps = AdditiveParams::Params();
-        for (int i = AdditiveParams::kFirstRow; i < AdditiveParams::kCount; ++i) ar += paramRow(aps[size_t(i)], "adp", i);
+        for (int i = AdditiveParams::kMorph; i < AdditiveParams::kB1; ++i) ar += paramRow(aps[size_t(i)], "adp", i); // Morph first: under the bars
+        for (int i = AdditiveParams::kFirstRow; i < AdditiveParams::kMorph; ++i) ar += paramRow(aps[size_t(i)], "adp", i);
         if (Rml::Element* e = doc->GetElementById("add-params")) e->SetInnerRML(ar);
         addShown_.assign(size_t(AdditiveParams::kCount), std::string("\x01"));
     }
@@ -395,7 +397,8 @@ void InstrumentPanel::Attach(Rml::ElementDocument* doc)
     {
         std::string pr;
         const auto& pps = PadParams::Params();
-        for (int i = PadParams::kFirstRow; i < PadParams::kCount; ++i) pr += paramRow(pps[size_t(i)], "pdp", i);
+        for (int i = PadParams::kMorph; i < PadParams::kB1; ++i) pr += paramRow(pps[size_t(i)], "pdp", i); // Morph first: under the bars
+        for (int i = PadParams::kFirstRow; i < PadParams::kMorph; ++i) pr += paramRow(pps[size_t(i)], "pdp", i);
         if (Rml::Element* e = doc->GetElementById("pad-params")) e->SetInnerRML(pr);
         padShown_.assign(size_t(PadParams::kCount), std::string("\x01"));
     }
@@ -672,7 +675,9 @@ void InstrumentPanel::refreshPad(bool sliders)
     const PadParams& m = Audio().pad[State().channel];
     syncing_ = true;
     const auto& ps = PadParams::Params();
-    for (int i = PadParams::kFirstRow; i < PadParams::kCount; ++i) syncRow(ps[size_t(i)], "pdp", i, m.Get(i), padShown_[size_t(i)], sliders);
+    for (int i = PadParams::kFirstRow; i < PadParams::kB1; ++i) syncRow(ps[size_t(i)], "pdp", i, m.Get(i), padShown_[size_t(i)], sliders);
+    for (int k = 0; k < 2; ++k) // the A / B buttons
+        if (Rml::Element* e = doc_->GetElementById(k ? "pad-setb" : "pad-seta")) e->SetClass("on", HarmonicsView::EditB() == (k == 1));
     syncing_ = false;
 }
 
@@ -800,7 +805,9 @@ void InstrumentPanel::refreshAdditive(bool sliders)
     const int ch = State().channel;
     syncing_ = true;
     const auto& ps = AdditiveParams::Params();
-    for (int i = AdditiveParams::kFirstRow; i < AdditiveParams::kCount; ++i) syncRow(ps[size_t(i)], "adp", i, eng.additive[ch].Get(i), addShown_[size_t(i)], sliders);
+    for (int i = AdditiveParams::kFirstRow; i < AdditiveParams::kB1; ++i) syncRow(ps[size_t(i)], "adp", i, eng.additive[ch].Get(i), addShown_[size_t(i)], sliders);
+    for (int k = 0; k < 2; ++k) // the A / B buttons
+        if (Rml::Element* e = doc_->GetElementById(k ? "add-setb" : "add-seta")) e->SetClass("on", HarmonicsView::EditB() == (k == 1));
     syncing_ = false;
 }
 
@@ -2255,13 +2262,28 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
     }
     if (verb == "padshape") { // Pad: the partials from a shape
         if (!eng.IsPad(ch)) return;
-        eng.pad[ch].SetShape(rest.c_str());
+        eng.pad[ch].SetShape(rest.c_str(), HarmonicsView::EditB());
         st.touch();
         return;
     }
     if (verb == "addshape") { // Additive: the partials from a shape
         if (!eng.IsAdditive(ch)) return;
-        eng.additive[ch].SetShape(rest.c_str());
+        eng.additive[ch].SetShape(rest.c_str(), HarmonicsView::EditB());
+        st.touch();
+        return;
+    }
+    if (verb == "addset") { // Additive, Pad: the bars edit set A or B
+        HarmonicsView::EditB() = rest == "b";
+        if (eng.IsAdditive(ch)) refreshAdditive(false);
+        if (eng.IsPad(ch)) refreshPad(false);
+        return;
+    }
+    if (verb == "addcopy") { // Additive, Pad: the set edited copied into the other one
+        const bool b = HarmonicsView::EditB();
+        for (int i = 0; i < AdditiveParams::kPartials; ++i) {
+            if (eng.IsAdditive(ch)) eng.additive[ch].Set((b ? AdditiveParams::kH1 : AdditiveParams::kB1) + i, eng.additive[ch].Get((b ? AdditiveParams::kB1 : AdditiveParams::kH1) + i));
+            if (eng.IsPad(ch)) eng.pad[ch].Set((b ? PadParams::kH1 : PadParams::kB1) + i, eng.pad[ch].Get((b ? PadParams::kB1 : PadParams::kH1) + i));
+        }
         st.touch();
         return;
     }

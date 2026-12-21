@@ -268,10 +268,14 @@ songs, presets and recordings in `~/Documents/citrux-files`, settings in `~/.con
     up the series; less: cleaner highs, more: airier), **Profile** (Gauss smooth, Flat even, Twin:
     two close peaks, a slow beating), **Stretch**, **Brightness**, **Odd / even**, **Stereo** (left and
     right from different phases: wide), **Length** of the loop (Short / Medium / Long).
+  - Two sets of bars, **A** and **B** (as in Additive): **Morph** blends them, **Morph env** / **Morph
+    time** move it during each note. B's loops share A's random phases, so the blend moves every
+    frequency's level (one sound turning into the other, not a crossfade); they are built only while
+    Morph or Morph env is in use.
   - **Attack**, **Decay**, **Sustain**, **Release**, **Velocity**, **Volume**: these act at once; a sound
     change rebuilds the loops in the background (a fraction of a second; an export waits for them).
   - 16 voices, each starting at a random point of the loop; pitch bend. Presets in
-    `presets/instrument/pad`. Remote: `pad <ch> shape=choir width=60 attack=900`.
+    `presets/instrument/pad`. Remote: `pad <ch> shape=choir shape_b=glass morphenv=100 width=60 attack=900`.
 * **Guitar** (Add instrument… > Guitar): Revitar 2's physically modelled guitar (by C. Lawrence
   Zitnick III; github.com/SwooshyCueb/Revitar2, MPL-2.0; its synthesis is in
   `src/audio/GuitarSynth.*`). Six strings, each up to 120 masses joined by springs; a pick pulls a
@@ -319,10 +323,14 @@ songs, presets and recordings in `~/Documents/citrux-files`, settings in `~/.con
   **Saw**, **Square**, **Triangle**, **Organ** (octaves and fifths), **Bell**, **Clear**. Then
   **Stretch** (the partials off the harmonic series: bells, metal), **Brightness** (tilts the levels
   up / down the series), **Odd / even** (- = odd partials only, hollow; + = even only), **Damping**
-  (the higher partials die away sooner: plucks, mallets), ADSR, **Velocity**, **Volume**. 8 voices;
+  (the higher partials die away sooner: plucks, mallets), ADSR, **Velocity**, **Volume**. Two sets
+  of bars, **A** and **B** (the one you draw is filled, the other outlined; shapes go to the one you
+  draw, **Copy to other** copies it): **Morph** blends them partial by partial (0 % A, 100 % B) and
+  the Morph envelope moves it during each note (**Morph env** how far, ±; **Morph time** how long),
+  so a note can turn from one sound into the other. 8 voices;
   partials above the audible range are left out (no aliasing). Every setting, each partial too,
   can be automated and modulated; ☰ presets, Randomize, Reset. Remote:
-  `additive <ch> shape=saw partials=100,50,33 stretch=20 ...`.
+  `additive <ch> shape=saw partials=100,50,33 shape_b=organ morph=0 morphenv=100 morphtime=2000 ...`.
 * **Spectral** (Add instrument… > Spectral): a sound you paint, like in a paint program. The
   picture (256 x 256) is the sound: left to right is time, bottom to top pitch (the bottom row is
   the note you play, the top **Range** octaves above, with octave lines), brightness is loudness

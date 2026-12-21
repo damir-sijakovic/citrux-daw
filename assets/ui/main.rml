@@ -525,6 +525,9 @@
 				</div>
 				<div id="inst-pad" class="instbody hexbody">
 					<div class="vtool metal wrap"><span class="label">Partials</span>
+						<div class="btn" id="pad-seta" act="addset:a" title="Draw set A (Morph 0 %); the other set shows as outlines">A</div>
+						<div class="btn" id="pad-setb" act="addset:b" title="Draw set B (Morph 100 %); the other set shows as outlines">B</div>
+						<div class="btn" act="addcopy" title="Copy the set you are drawing into the other one">Copy to other</div>
 						<div class="btn" act="padshape:sine" title="Only the first partial: one band (with Width: a soft choir of one note)">Sine</div>
 						<div class="btn" act="padshape:saw" title="Every partial at 1/n: strings">Saw</div>
 						<div class="btn" act="padshape:square" title="The odd partials at 1/n: hollow, reedy">Square</div>
@@ -537,6 +540,9 @@
 				</div>
 				<div id="inst-additive" class="instbody hexbody">
 					<div class="vtool metal wrap"><span class="label">Partials</span>
+						<div class="btn" id="add-seta" act="addset:a" title="Draw set A (Morph 0 %); the other set shows as outlines">A</div>
+						<div class="btn" id="add-setb" act="addset:b" title="Draw set B (Morph 100 %); the other set shows as outlines">B</div>
+						<div class="btn" act="addcopy" title="Copy the set you are drawing into the other one">Copy to other</div>
 						<div class="btn" act="addshape:sine" title="Only the first partial: a pure sine">Sine</div>
 						<div class="btn" act="addshape:saw" title="Every partial at 1/n: bright, buzzy">Saw</div>
 						<div class="btn" act="addshape:square" title="The odd partials at 1/n: hollow">Square</div>
@@ -544,7 +550,7 @@
 						<div class="btn" act="addshape:organ" title="Octaves and fifths, like drawbars">Organ</div>
 						<div class="btn" act="addshape:bell" title="A few partials falling off (add Stretch and Damping for a bell)">Bell</div>
 						<div class="btn" act="addshape:clear" title="All partials off">Clear</div></div>
-					<harmonics id="add-bars" title="Drag up / down across the bars to draw the partials' levels (1 = the note, 2 = an octave up, 3 = an octave and a fifth ...); right-click a bar: off"/>
+					<harmonics id="add-bars" title="Drag up / down across the bars to draw the partials' levels (1 = the note, 2 = an octave up, 3 = an octave and a fifth ...); right-click a bar: off. A or B: the set you draw (the other one: outlines); Morph blends them."/>
 					<div id="add-params"></div>
 				</div>
 				<div id="inst-spectral" class="instbody hexbody">

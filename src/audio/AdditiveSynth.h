@@ -3,7 +3,8 @@
 // Instrument window's bars). Stretch moves the partials off the harmonic series (bells, metal);
 // Brightness tilts the levels up / down the series; Odd / even fades the even or the odd ones
 // (hollow, square-like / ...); Damping makes the higher partials die away sooner (plucks, mallets).
-// Then an ADSR, Velocity and Volume. 8 voices; a partial above the Nyquist limit is left out.
+// Two sets of bars, A and B: Morph blends their levels partial by partial (0 % A, 100 % B), and the
+// Morph envelope moves it during each note (Env amount, over Morph time). Then an ADSR, Velocity and Volume. 8 voices; a partial above the Nyquist limit is left out.
 // Built to grow: new parameters go at the end of the list (old songs keep theirs).
 #include "audio/Effects.h" // ParamInfo
 #include <atomic>
@@ -17,17 +18,20 @@ struct AdditiveParams {
     enum {
         kH1, kH16 = kH1 + kPartials - 1, // the partials' levels (0..100 %)
         kStretch, kBright, kOddEven, kDamping,
-        kAttack, kDecay, kSustain, kRelease, kVelocity, kVolume, kCount
+        kAttack, kDecay, kSustain, kRelease, kVelocity, kVolume,
+        kMorph, kMorphEnv, kMorphTime,       // A -> B
+        kB1, kB16 = kB1 + kPartials - 1,     // set B's levels
+        kCount
     };
-    static constexpr int kFirstRow = kStretch; // the window: the partials are the bars, the rest rows
+    static constexpr int kFirstRow = kStretch; // the window: the partials are the bars, the rest rows (up to kB1)
 
     AdditiveParams() { Reset(); }
     static const std::vector<ParamInfo>& Params();
     float Get(int i) const { return p_[i].load(std::memory_order_relaxed); }
     void Set(int i, float v); // clamped
     void Reset();
-    // the partials' levels from a shape: sine, saw, square, triangle, organ, bell, clear (all off)
-    void SetShape(const char* name);
+    // the partials' levels from a shape: sine, saw, square, triangle, organ, bell, clear (all off); set A or B
+    void SetShape(const char* name, bool b = false);
 
 private:
     std::atomic<float> p_[kCount];
@@ -54,6 +58,7 @@ private:
         uint32_t age = 0;
         double phase[AdditiveParams::kPartials] = {}; // 0..1
         float damp[AdditiveParams::kPartials] = {};   // Damping: each partial's own fade (1 at the start)
+        float morphT = 0;                             // the Morph envelope: 0 at the note's start .. 1 after Morph time
     };
     const AdditiveParams* params_ = nullptr;
     Voice voices_[kVoices];

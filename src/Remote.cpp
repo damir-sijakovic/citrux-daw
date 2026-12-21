@@ -41,10 +41,10 @@
 //   oldtimer <ch> [param=value ...]        make the channel an Oldtimer (three-oscillator mono synth) and set it
 //   noise <ch> [param=value ...]           make the channel a Noise Generator and set it
 //   chip <ch> [param=value ...]            make the channel a Chip (4-bit sound chip) and set it
-//   additive <ch> [shape=saw] [partials=100,50,33] [param=value ...]   make the channel Additive (16 sine partials) and set it
+//   additive <ch> [shape=saw] [partials=100,50,33] [shape_b= partials_b=] [morph= morphenv= morphtime=] [param=value ...]   make the channel Additive (16 sine partials) and set it
 //   spectral <ch> [shape=organ] [param=value ...]   make the channel Spectral (a painted picture of the sound) and set it
 //   guitar <ch> [preset=name] [param=value ...]     make the channel a Guitar (Revitar 2's modelled strings) and set it
-//   pad <ch> [shape=choir] [preset=name] [param=value ...]   make the channel a Pad (FFT-built wide partials) and set it
+//   pad <ch> [shape=choir] [shape_b=glass] [morph= morphenv= morphtime=] [preset=name] [param=value ...]   make the channel a Pad (FFT-built wide partials) and set it
 //   drums <ch> [reset]                     make the channel a Drum Synth (the default kit: every GM drum, pads 1-47)
 //   drum_pad <ch> <1-48> [model=] [key=36|none|clap] [level=] [pan=] [tune=] [decay=] [tone=] [snap=] [drive=] [velocity=] [choke=]
 //   hexwave <ch> [param=value ...]         make the channel a HexWave synth and set its parameters
@@ -1168,7 +1168,7 @@ std::string RemoteServer::handle(const std::string& line)
             st.touch();
             return "{\"ok\":true," + channelJson(c).substr(1) + "}";
         }
-        if (cmd == "pad") { // pad <ch> [shape=choir] [preset=name] [param=value ...]: the Pad synth
+        if (cmd == "pad") { // pad <ch> [shape=choir] [shape_b=glass] [preset=name] [param=value ...]: the Pad synth
             const int c = channelArg(arg(t, 1, "channel"), false);
             if (!eng.IsPad(c)) ReplaceInstrument(c, Instrument::Pad);
             const auto& ps = PadParams::Params();
@@ -1184,13 +1184,16 @@ std::string RemoteServer::handle(const std::string& line)
                 if (path.empty()) fail("no Pad preset '" + pr->second + "' (has: " + names + ")");
                 if (!LoadInstrumentPreset(c, path, err)) fail(err);
             }
-            if (auto sh = opts.find("shape"); sh != opts.end()) {
-                const uint32_t before = eng.pad[c].Revision();
-                eng.pad[c].SetShape(squash(sh->second).c_str());
-                if (eng.pad[c].Revision() == before && squash(sh->second) != "saw") fail("shape is sine, saw, square, organ, choir, glass or clear");
-            }
+            for (const char* sk : {"shape", "shapeb"}) // set A, set B
+                if (auto sh = opts.find(sk); sh != opts.end()) {
+                    static const char* known[] = {"sine", "saw", "square", "organ", "choir", "glass", "clear"};
+                    const std::string v = squash(sh->second);
+                    if (std::find_if(std::begin(known), std::end(known), [&](const char* k) { return v == k; }) == std::end(known))
+                        fail(std::string(sk[5] ? "shape_b" : "shape") + " is sine, saw, square, organ, choir, glass or clear");
+                    eng.pad[c].SetShape(v.c_str(), sk[5] != 0);
+                }
             for (const auto& [key, val] : opts) {
-                if (key == "preset" || key == "shape") continue;
+                if (key == "preset" || key == "shape" || key == "shapeb") continue;
                 int idx = -1;
                 for (size_t k = 0; k < ps.size(); ++k)
                     if (squash(ps[k].name) == key) idx = int(k);
@@ -1481,30 +1484,31 @@ std::string RemoteServer::handle(const std::string& line)
             st.touch();
             return "{\"ok\":true," + channelJson(c).substr(1) + "}";
         }
-        if (cmd == "additive") { // additive <ch> [shape=sine|saw|square|triangle|organ|bell] [partials=100,50,...] [param=value ...]
+        if (cmd == "additive") { // additive <ch> [shape=sine|saw|square|triangle|organ|bell] [partials=100,50,...] [shape_b= partials_b= (set B)] [param=value ...]
             const int c = channelArg(arg(t, 1, "channel"), false);
             if (!eng.IsAdditive(c)) ReplaceInstrument(c, Instrument::Additive);
             AdditiveParams& ap = eng.additive[c];
             const auto& ps = AdditiveParams::Params();
             for (const auto& [key, val] : options(t, 2)) {
-                if (key == "shape") {
+                if (key == "shape" || key == "shapeb" || key == "shape_b") { // set A, or B
                     const std::string sh = lower(val);
-                    if (sh != "sine" && sh != "saw" && sh != "square" && sh != "triangle" && sh != "organ" && sh != "bell") fail("shape is sine, saw, square, triangle, organ or bell");
-                    ap.SetShape(sh.c_str());
+                    if (sh != "sine" && sh != "saw" && sh != "square" && sh != "triangle" && sh != "organ" && sh != "bell") fail(std::string(key == "shape" ? "shape" : "shape_b") + " is sine, saw, square, triangle, organ or bell");
+                    ap.SetShape(sh.c_str(), key != "shape");
                     continue;
                 }
-                if (key == "partials") { // the levels, 1st partial first (percent); the rest 0
+                if (key == "partials" || key == "partialsb" || key == "partials_b") { // the levels, 1st partial first (percent); the rest 0
+                    const int first = key == "partials" ? AdditiveParams::kH1 : AdditiveParams::kB1;
                     std::stringstream ss(val);
                     int k = 0;
-                    for (int i = 0; i < AdditiveParams::kPartials; ++i) ap.Set(AdditiveParams::kH1 + i, 0);
-                    for (std::string pv; std::getline(ss, pv, ',') && k < AdditiveParams::kPartials; ++k) ap.Set(AdditiveParams::kH1 + k, float(toNum(pv, "partials")));
+                    for (int i = 0; i < AdditiveParams::kPartials; ++i) ap.Set(first + i, 0);
+                    for (std::string pv; std::getline(ss, pv, ',') && k < AdditiveParams::kPartials; ++k) ap.Set(first + k, float(toNum(pv, key.c_str())));
                     continue;
                 }
                 int idx = -1;
                 for (size_t k = 0; k < ps.size(); ++k)
                     if (squash(ps[k].name) == key) idx = int(k);
                 if (idx < 0) {
-                    std::string names = "shape, partials";
+                    std::string names = "shape, partials, shape_b, partials_b";
                     for (const auto& p : ps) names += ", " + squash(p.name);
                     fail("Additive has no parameter '" + key + "' (has: " + names + ")");
                 }

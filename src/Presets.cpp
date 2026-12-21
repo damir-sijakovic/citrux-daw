@@ -377,9 +377,12 @@ void RandomizeInstrument(int ch)
         const auto& ps = AdditiveParams::Params();
         for (int i = 0; i < AdditiveParams::kCount; ++i)
             if (i != AdditiveParams::kVolume) ap.Set(i, randomValue(ps[size_t(i)]));
-        for (int i = 0; i < AdditiveParams::kPartials; ++i) // sparser, falling towards the top: musical more often
-            ap.Set(AdditiveParams::kH1 + i, rnd() < .35f ? 0.f : rnd(0, 100) / (1.f + float(i) * rnd(0, .5f)));
-        ap.Set(AdditiveParams::kH1, rnd(50, 100));
+        for (const int first : {int(AdditiveParams::kH1), int(AdditiveParams::kB1)}) { // sparser, falling towards the top: musical more often
+            for (int i = 0; i < AdditiveParams::kPartials; ++i)
+                ap.Set(first + i, rnd() < .35f ? 0.f : rnd(0, 100) / (1.f + float(i) * rnd(0, .5f)));
+            ap.Set(first, rnd(50, 100));
+        }
+        ap.Set(AdditiveParams::kMorph, rnd() < .5f ? 0.f : rnd(0, 100));
         ap.Set(AdditiveParams::kStretch, rnd() < .7f ? 0.f : rnd(-40, 60));
         ap.Set(AdditiveParams::kAttack, ParamFromNorm(ps[AdditiveParams::kAttack], rnd(0, .6f)));
         ap.Set(AdditiveParams::kSustain, rnd(20, 100));
@@ -445,8 +448,11 @@ void RandomizeInstrument(int ch)
         PadParams& pp = eng.pad[ch];
         const auto& ps = PadParams::Params();
         for (int i = 0; i < PadParams::kFirstPlay; ++i) pp.Set(i, randomValue(ps[size_t(i)]));
-        for (int i = PadParams::kH1; i <= PadParams::kH16; ++i) if (rnd() < .45f) pp.Set(i, 0);
-        pp.Set(PadParams::kH1, rnd(60, 100));
+        for (const int first : {int(PadParams::kH1), int(PadParams::kB1)}) {
+            for (int i = 0; i < PadParams::kPartials; ++i) pp.Set(first + i, rnd() < .45f ? 0.f : rnd(0, 100));
+            pp.Set(first, rnd(60, 100));
+        }
+        pp.Set(PadParams::kMorph, rnd() < .5f ? 0.f : rnd(0, 100));
         pp.Set(PadParams::kWidth, ParamFromNorm(ps[PadParams::kWidth], rnd(.35f, .85f)));
         pp.Set(PadParams::kStretch, rnd() < .7f ? 0.f : rnd(-30, 30));
         pp.Set(PadParams::kAttack, ParamFromNorm(ps[PadParams::kAttack], rnd(.4f, .8f)));

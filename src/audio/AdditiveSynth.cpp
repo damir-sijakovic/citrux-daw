@@ -30,10 +30,10 @@ inline float sine(const float* t, double phase) // phase 0..1
     return t[i] + (t[i + 1] - t[i]) * fr;
 }
 
-std::vector<std::string> partialNames()
+std::vector<std::string> partialNames(const char* prefix)
 {
     std::vector<std::string> v;
-    for (int i = 1; i <= AdditiveParams::kPartials; ++i) v.push_back("Partial " + std::to_string(i));
+    for (int i = 1; i <= AdditiveParams::kPartials; ++i) v.push_back(prefix + std::to_string(i));
     return v;
 }
 
@@ -42,7 +42,7 @@ std::vector<std::string> partialNames()
 const std::vector<ParamInfo>& AdditiveParams::Params()
 {
     using K = ParamInfo::Kind;
-    static const std::vector<std::string> names = partialNames();
+    static const std::vector<std::string> names = partialNames("Partial "), namesB = partialNames("B partial ");
     static const std::vector<ParamInfo> ps = [] {
         std::vector<ParamInfo> v;
         for (int i = 0; i < kPartials; ++i) v.push_back({names[size_t(i)].c_str(), K::Linear, 0, 100, 100.f / float(i + 1), "%"}); // a saw
@@ -56,6 +56,10 @@ const std::vector<ParamInfo>& AdditiveParams::Params()
         v.push_back({"Release", K::Log, 5, 10000, 300, "ms"});
         v.push_back({"Velocity", K::Linear, 0, 100, 60, "%"});
         v.push_back({"Volume", K::Linear, -24, 6, -6, "dB"});
+        v.push_back({"Morph", K::Linear, 0, 100, 0, "%"});
+        v.push_back({"Morph env", K::Linear, -100, 100, 0, "%"});
+        v.push_back({"Morph time", K::Log, 5, 20000, 1500, "ms"});
+        for (int i = 0; i < kPartials; ++i) v.push_back({namesB[size_t(i)].c_str(), K::Linear, 0, 100, i % 2 ? 0.f : 100.f / float(i + 1), "%"}); // a square
         return v;
     }();
     return ps;
@@ -74,8 +78,9 @@ void AdditiveParams::Reset()
     for (int i = 0; i < kCount; ++i) p_[i].store(ps[size_t(i)].def, std::memory_order_relaxed);
 }
 
-void AdditiveParams::SetShape(const char* name)
+void AdditiveParams::SetShape(const char* name, bool b)
 {
+    const int first = b ? kB1 : kH1;
     const std::string s = name;
     for (int i = 0; i < kPartials; ++i) {
         const int n = i + 1;
@@ -88,7 +93,7 @@ void AdditiveParams::SetShape(const char* name)
         else if (s == "clear") v = 0;
         else if (s == "bell") v = (n == 1 ? 100.f : n == 2 ? 60.f : n == 3 ? 45.f : n == 5 ? 35.f : n == 7 ? 25.f : n == 10 ? 15.f : 0.f);
         else return;
-        Set(kH1 + i, v);
+        Set(first + i, v);
     }
 }
 
@@ -111,6 +116,7 @@ void AdditiveSynth::NoteOn(int key, float velocity)
         v->env = 0;
     }
     for (float& d : v->damp) d = 1;
+    v->morphT = 0;
     v->key = key;
     v->vel = std::clamp(velocity, 0.f, 1.f);
     v->held = true;
@@ -154,20 +160,32 @@ void AdditiveSynth::Render(float* out, int frames, int rate)
     const float bright = p.Get(AdditiveParams::kBright) / 100.f;
     const float oddEven = p.Get(AdditiveParams::kOddEven) / 100.f;
     const float damping = p.Get(AdditiveParams::kDamping) / 100.f;
-    float level[N], ratio[N], dampK[N];
-    float power = 0;
+    float levelA[N], levelB[N], ratio[N], dampK[N];
     for (int i = 0; i < N; ++i) {
         const float n = float(i + 1);
-        float a = p.Get(AdditiveParams::kH1 + i) / 100.f;
-        a *= std::pow(n, bright);                                                   // tilt
-        if (i > 0) a *= (i + 1) % 2 == 0 ? 1.f - std::max(0.f, -oddEven) : 1.f - std::max(0.f, oddEven); // -: odd only, +: even (and the first)
-        level[i] = a;
-        power += a * a;
+        float t = std::pow(n, bright);                                              // tilt
+        if (i > 0) t *= (i + 1) % 2 == 0 ? 1.f - std::max(0.f, -oddEven) : 1.f - std::max(0.f, oddEven); // -: odd only, +: even (and the first)
+        levelA[i] = p.Get(AdditiveParams::kH1 + i) / 100.f * t;
+        levelB[i] = p.Get(AdditiveParams::kB1 + i) / 100.f * t;
         ratio[i] = std::pow(n, 1.f + .12f * stretch);                               // n x (a little more / less, higher up)
         dampK[i] = std::exp(-damping * 1.2f * float(i) / sr);                       // per sample: at 100 % partial 16 fades in ~1/18 s, partial 2 in ~1 s
     }
-    // overall: one partial at 100 % (or a fuller sound's sum) about the same loudness
-    const float norm = .6f / std::max(.6f, std::sqrt(power)) * std::pow(10.f, p.Get(AdditiveParams::kVolume) / 20.f);
+    const float vol = std::pow(10.f, p.Get(AdditiveParams::kVolume) / 20.f);
+    const float morph = p.Get(AdditiveParams::kMorph) / 100.f;
+    const float morphEnv = p.Get(AdditiveParams::kMorphEnv) / 100.f;
+    const float morphStep = float(frames) / std::max(1.f, p.Get(AdditiveParams::kMorphTime) / 1000.f * sr); // the envelope's move this block
+    // the levels at Morph position m (A..B, partial by partial), with the Nyquist fade; overall: one
+    // partial at 100 % (or a fuller sound's sum) about the same loudness
+    const auto levels = [&](float m, const float* fade, float* g) {
+        float power = 0;
+        for (int i = 0; i < N; ++i) {
+            const float a = levelA[i] + (levelB[i] - levelA[i]) * m;
+            power += a * a;
+            g[i] = a * fade[i];
+        }
+        const float norm = .6f / std::max(.6f, std::sqrt(power)) * vol;
+        for (int i = 0; i < N; ++i) g[i] *= norm;
+    };
     const float att = 1.f / std::max(1.f, p.Get(AdditiveParams::kAttack) / 1000.f * sr);
     const float dec = 1.f - std::exp(-1.f / std::max(1.f, p.Get(AdditiveParams::kDecay) / 1000.f * sr / 4.f));
     const float sus = p.Get(AdditiveParams::kSustain) / 100.f;
@@ -177,14 +195,19 @@ void AdditiveSynth::Render(float* out, int frames, int rate)
         if (!v.stage) continue;
         const float hz = 440.f * std::exp2((float(v.key) - 69 + bend_) / 12.f);
         double inc[N];
-        float gain[N];
+        float fade[N], gain[N], gainEnd[N], dGain[N];
         for (int i = 0; i < N; ++i) {
             const float f = hz * ratio[i];
             inc[i] = double(f) / sr;
-            // near / above Nyquist: faded out (no aliasing)
-            gain[i] = level[i] * std::clamp((.45f * sr - f) / (.05f * sr), 0.f, 1.f);
+            fade[i] = std::clamp((.45f * sr - f) / (.05f * sr), 0.f, 1.f); // near / above Nyquist: faded out (no aliasing)
         }
-        const float g0 = (1 - velS + velS * v.vel) * norm;
+        // Morph: where this voice is at the block's start and end (glided in between: no steps)
+        const float t1 = std::min(1.f, v.morphT + morphStep);
+        levels(std::clamp(morph + morphEnv * v.morphT, 0.f, 1.f), fade, gain);
+        levels(std::clamp(morph + morphEnv * t1, 0.f, 1.f), fade, gainEnd);
+        v.morphT = t1;
+        for (int i = 0; i < N; ++i) dGain[i] = (gainEnd[i] - gain[i]) / float(std::max(1, frames));
+        const float g0 = 1 - velS + velS * v.vel;
         for (int s = 0; s < frames; ++s) {
             switch (v.stage) {
             case 1: v.env += att; if (v.env >= 1) { v.env = 1; v.stage = 2; } break;
@@ -193,8 +216,9 @@ void AdditiveSynth::Render(float* out, int frames, int rate)
             }
             float x = 0;
             for (int i = 0; i < N; ++i) {
-                if (gain[i] <= 0) continue;
+                if (fade[i] <= 0) continue;
                 x += sine(tab, v.phase[i]) * gain[i] * v.damp[i];
+                gain[i] += dGain[i];
                 v.phase[i] += inc[i];
                 v.phase[i] -= std::floor(v.phase[i]);
                 v.damp[i] *= dampK[i];

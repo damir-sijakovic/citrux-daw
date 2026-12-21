@@ -11,10 +11,10 @@ namespace daw {
 
 namespace {
 
-std::vector<std::string> partialNames()
+std::vector<std::string> partialNames(const char* prefix)
 {
     std::vector<std::string> v;
-    for (int i = 1; i <= PadParams::kPartials; ++i) v.push_back("Partial " + std::to_string(i));
+    for (int i = 1; i <= PadParams::kPartials; ++i) v.push_back(prefix + std::to_string(i));
     return v;
 }
 
@@ -25,7 +25,7 @@ constexpr int kFirstKey = 12; // the loops' notes: C0, C1 .. C8 (MIDI 12, 24 .. 
 const std::vector<ParamInfo>& PadParams::Params()
 {
     using K = ParamInfo::Kind;
-    static const std::vector<std::string> names = partialNames();
+    static const std::vector<std::string> names = partialNames("Partial "), namesB = partialNames("B partial ");
     static const std::vector<ParamInfo> ps = [] {
         std::vector<ParamInfo> v;
         for (int i = 0; i < kPartials; ++i) v.push_back({names[size_t(i)].c_str(), K::Linear, 0, 100, 100.f / float(i + 1), "%"}); // a saw
@@ -43,6 +43,10 @@ const std::vector<ParamInfo>& PadParams::Params()
         v.push_back({"Release", K::Log, 5, 10000, 1200, "ms"});
         v.push_back({"Velocity", K::Linear, 0, 100, 40, "%"});
         v.push_back({"Volume", K::Linear, -24, 6, -6, "dB"});
+        v.push_back({"Morph", K::Linear, 0, 100, 0, "%"});
+        v.push_back({"Morph env", K::Linear, -100, 100, 0, "%"});
+        v.push_back({"Morph time", K::Log, 5, 20000, 3000, "ms"});
+        for (int i = 0; i < kPartials; ++i) v.push_back({namesB[size_t(i)].c_str(), K::Linear, 0, 100, i % 2 ? 0.f : 100.f / float(i + 1), "%"}); // a square
         return v;
     }();
     return ps;
@@ -54,7 +58,8 @@ void PadParams::Set(int i, float v)
     const ParamInfo& p = Params()[size_t(i)];
     v = std::clamp(v, p.min, p.max);
     if (p.kind == ParamInfo::Kind::Choice) v = std::round(v);
-    if (p_[i].exchange(v, std::memory_order_relaxed) != v && i < kFirstPlay) rev_.fetch_add(1, std::memory_order_relaxed);
+    const bool usedB = UsesB();
+    if (p_[i].exchange(v, std::memory_order_relaxed) != v && (IsSound(i) || UsesB() != usedB)) rev_.fetch_add(1, std::memory_order_relaxed);
 }
 
 void PadParams::Reset()
@@ -64,8 +69,9 @@ void PadParams::Reset()
     rev_.fetch_add(1, std::memory_order_relaxed);
 }
 
-void PadParams::SetShape(const char* name)
+void PadParams::SetShape(const char* name, bool b)
 {
+    const int first = b ? kB1 : kH1;
     const std::string s = name;
     for (int i = 0; i < kPartials; ++i) {
         const int n = i + 1;
@@ -80,7 +86,7 @@ void PadParams::SetShape(const char* name)
         } else if (s == "glass") v = (n == 1 ? 100.f : n == 3 ? 55.f : n == 5 ? 40.f : n == 8 ? 30.f : n == 12 ? 20.f : n == 16 ? 12.f : 0.f);
         else if (s == "clear") v = 0;
         else return;
-        Set(kH1 + i, std::round(v));
+        Set(first + i, std::round(v));
     }
 }
 
@@ -135,11 +141,13 @@ PadSynth::Tables* PadSynth::build(const PadParams& p, int rate, uint32_t rev) co
     constexpr int N = PadParams::kPartials;
     const int len = int(p.Get(PadParams::kLength));
     const int n = rate <= 50000 ? (1 << (16 + len)) : (1 << (17 + len)); // ~1.4 / 2.7 / 5.5 s
+    const int sets = p.UsesB() ? 2 : 1;
     auto* t = new Tables;
     t->rate = rate;
     t->n = n;
+    t->sets = sets;
     t->rev = rev;
-    t->data.assign(size_t(PadSynth::kTables) * 2 * size_t(n), 0.f);
+    t->data.assign(size_t(sets) * PadSynth::kTables * 2 * size_t(n), 0.f);
 
     // the partials: levels (Brightness, Odd / even) and frequency ratios (Stretch), as in Additive
     const float stretch = p.Get(PadParams::kStretch) / 100.f, bright = p.Get(PadParams::kBright) / 100.f;
@@ -147,31 +155,35 @@ PadSynth::Tables* PadSynth::build(const PadParams& p, int rate, uint32_t rev) co
     const float widthCt = p.Get(PadParams::kWidth), scale = p.Get(PadParams::kWidthScale) / 100.f;
     const int profile = int(p.Get(PadParams::kProfile));
     const float stereo = p.Get(PadParams::kStereo) / 100.f;
-    float level[N], ratio[N];
+    float level[2][N], ratio[N];
     for (int i = 0; i < N; ++i) {
         const float h = float(i + 1);
-        float a = p.Get(PadParams::kH1 + i) / 100.f * std::pow(h, bright);
+        float a = std::pow(h, bright);
         if (i > 0) a *= (i + 1) % 2 == 0 ? 1.f - std::max(0.f, -oddEven) : 1.f - std::max(0.f, oddEven);
-        level[i] = a;
+        level[0][i] = p.Get(PadParams::kH1 + i) / 100.f * a;
+        level[1][i] = p.Get(PadParams::kB1 + i) / 100.f * a;
         ratio[i] = std::pow(h, 1.f + .12f * stretch);
     }
 
     SpectralFft fft;
     fft.Init(n);
-    std::vector<float> amp(size_t(n / 2)), shape;
+    std::vector<float> amps[2] = {std::vector<float>(size_t(n / 2)), std::vector<float>(size_t(n / 2))}, shape;
     std::vector<std::complex<float>> buf(static_cast<size_t>(n));
     std::mt19937 rng(1234567u);
     std::uniform_real_distribution<float> uni(0.f, 1.f);
     const float binHz = float(rate) / float(n);
-    float norm = 0;
+    float norm[2] = {0, 0};
+    double cross = 0, powA = 0, powB = 0; // A and B alike: from C3's spectra
     for (int tb = 0; tb < PadSynth::kTables; ++tb) {
         // the loop's note; its partials kept below the Nyquist limit when played half an octave up
         const float f0 = 440.f * std::exp2((float(kFirstKey + 12 * tb) - 69.f) / 12.f);
         const float top = .45f * float(rate) / 1.4142f;
+        for (int set = 0; set < sets; ++set) {
+        std::vector<float>& amp = amps[set];
         std::fill(amp.begin(), amp.end(), 0.f);
         for (int i = 0; i < N; ++i) {
             const float f = f0 * ratio[i];
-            if (level[i] <= 0 || f >= top) continue;
+            if (level[set][i] <= 0 || f >= top) continue;
             // the band: Width cents at the first partial, times (partial number)^(scale - 1) in cents
             const float bwCt = widthCt * std::pow(float(i + 1), scale - 1.f);
             const float bw = std::max(binHz * .5f, (std::exp2(bwCt / 1200.f) - 1.f) * f);
@@ -192,33 +204,49 @@ PadSynth::Tables* PadSynth::build(const PadParams& p, int rate, uint32_t rev) co
                 pw += g * g;
             }
             if (pw <= 0) continue;
-            const float sc = level[i] * fade / std::sqrt(pw);
+            const float sc = level[set][i] * fade / std::sqrt(pw);
             for (int k = k0; k <= k1; ++k) amp[size_t(k)] += sc * shape[size_t(k - k0)];
         }
-        // random phases (left; right: Stereo of the way to other random phases), one inverse FFT each
+        }
+        // random phases (left; right: Stereo of the way to other random phases; A and B the same ones),
+        // one inverse FFT each
         std::vector<float> phL(size_t(n / 2)), phR(size_t(n / 2));
         for (int k = 0; k < n / 2; ++k) {
             phL[size_t(k)] = uni(rng) * 6.2831853f;
             phR[size_t(k)] = phL[size_t(k)] + stereo * uni(rng) * 6.2831853f;
         }
-        for (int c = 0; c < 2; ++c) {
-            std::fill(buf.begin(), buf.end(), std::complex<float>(0, 0));
-            const auto& ph = c ? phR : phL;
-            for (int k = 1; k < n / 2; ++k)
-                if (amp[size_t(k)] > 0) buf[size_t(k)] = std::polar(amp[size_t(k)], ph[size_t(k)]);
-            fft.Run(buf.data(), true);
-            float* d = t->data.data() + (size_t(tb) * 2 + size_t(c)) * size_t(n);
-            for (int s = 0; s < n; ++s) d[s] = buf[size_t(s)].real();
-        }
-        if (tb == 3) { // the loudness from C3's loop (all partials in): every loop scaled by it
-            double sum = 0;
-            const float* d = t->Get(tb, 0);
-            for (int s = 0; s < n; ++s) sum += double(d[s]) * d[s];
-            norm = float(std::sqrt(sum / n));
+        for (int set = 0; set < sets; ++set)
+            for (int c = 0; c < 2; ++c) {
+                const std::vector<float>& amp = amps[set];
+                std::fill(buf.begin(), buf.end(), std::complex<float>(0, 0));
+                const auto& ph = c ? phR : phL;
+                for (int k = 1; k < n / 2; ++k)
+                    if (amp[size_t(k)] > 0) buf[size_t(k)] = std::polar(amp[size_t(k)], ph[size_t(k)]);
+                fft.Run(buf.data(), true);
+                float* d = const_cast<float*>(t->Get(set, tb, c));
+                for (int s = 0; s < n; ++s) d[s] = buf[size_t(s)].real();
+            }
+        if (tb == 3) { // the loudness from C3's loop (all partials in): every loop of the set scaled by it
+            for (int set = 0; set < sets; ++set) {
+                double sum = 0;
+                const float* d = t->Get(set, tb, 0);
+                for (int s = 0; s < n; ++s) sum += double(d[s]) * d[s];
+                norm[set] = float(std::sqrt(sum / n));
+            }
+            if (sets == 2)
+                for (int k = 1; k < n / 2; ++k) {
+                    cross += double(amps[0][size_t(k)]) * amps[1][size_t(k)];
+                    powA += double(amps[0][size_t(k)]) * amps[0][size_t(k)];
+                    powB += double(amps[1][size_t(k)]) * amps[1][size_t(k)];
+                }
         }
     }
-    const float g = norm > 0 ? .25f / norm : 0.f;
-    for (float& x : t->data) x *= g;
+    for (int set = 0; set < sets; ++set) {
+        const float g = norm[set] > 0 ? .25f / norm[set] : 0.f;
+        float* d = const_cast<float*>(t->Get(set, 0, 0));
+        for (size_t k = 0; k < size_t(PadSynth::kTables) * 2 * size_t(n); ++k) d[k] *= g;
+    }
+    t->corr = powA > 0 && powB > 0 ? float(cross / std::sqrt(powA * powB)) : 0.f;
     return t;
 }
 
@@ -241,6 +269,7 @@ void PadSynth::NoteOn(int key, float velocity)
         v->pos = double(seed_ >> 8) / double(1u << 24) * double(cur_ ? cur_->n : 65536);
         v->env = 0;
     }
+    v->morphT = 0;
     v->key = key;
     v->vel = std::clamp(velocity, 0.f, 1.f);
     v->held = true;
@@ -297,6 +326,17 @@ void PadSynth::Render(float* out, int frames, int rate, bool offline)
     const float sus = p.Get(PadParams::kSustain) / 100.f;
     const float rel = 1.f - std::exp(-1.f / std::max(1.f, p.Get(PadParams::kRelease) / 1000.f * sr / 4.f));
     const float velS = p.Get(PadParams::kVelocity) / 100.f;
+    const float morph = p.Get(PadParams::kMorph) / 100.f, morphEnv = p.Get(PadParams::kMorphEnv) / 100.f;
+    const float morphStep = float(frames) / std::max(1.f, p.Get(PadParams::kMorphTime) / 1000.f * sr);
+    const float corr = T->corr;
+    // A's and B's weights at Morph position m: the blend kept as loud as A or B alone
+    const auto weights = [&](float m, float& wa, float& wb) {
+        if (T->sets < 2) m = 0;
+        const float pw = (1 - m) * (1 - m) + m * m + 2 * m * (1 - m) * corr;
+        const float k = 1.f / std::sqrt(std::max(.25f, pw));
+        wa = (1 - m) * k;
+        wb = m * k;
+    };
     const double n = double(T->n);
     const int mask = T->n - 1;
     for (Voice& v : voices_) {
@@ -304,9 +344,19 @@ void PadSynth::Render(float* out, int frames, int rate, bool offline)
         const float key = float(v.key) + bend_;
         const int tb = std::clamp(int(std::floor((key - float(kFirstKey) + 6.f) / 12.f)), 0, kTables - 1);
         const double step = std::exp2(double(key - float(kFirstKey + 12 * tb)) / 12.0) * double(T->rate) / double(rate);
-        const float* L = T->Get(tb, 0);
-        const float* R = T->Get(tb, 1);
+        const float* L = T->Get(0, tb, 0);
+        const float* R = T->Get(0, tb, 1);
+        const float* LB = T->sets > 1 ? T->Get(1, tb, 0) : L;
+        const float* RB = T->sets > 1 ? T->Get(1, tb, 1) : R;
         const float g0 = (1 - velS + velS * v.vel) * norm;
+        // Morph: where this voice is at the block's start and end (glided in between)
+        const float t1 = std::min(1.f, v.morphT + morphStep);
+        float wa, wb, wa1, wb1;
+        weights(std::clamp(morph + morphEnv * v.morphT, 0.f, 1.f), wa, wb);
+        weights(std::clamp(morph + morphEnv * t1, 0.f, 1.f), wa1, wb1);
+        v.morphT = t1;
+        const bool useB = wb > 0 || wb1 > 0;
+        const float dwa = (wa1 - wa) / float(std::max(1, frames)), dwb = (wb1 - wb) / float(std::max(1, frames));
         if (v.pos >= n) v.pos = std::fmod(v.pos, n);
         for (int s = 0; s < frames; ++s) {
             switch (v.stage) {
@@ -322,8 +372,15 @@ void PadSynth::Render(float* out, int frames, int rate, bool offline)
                 return b + .5f * fr * (c - a + fr * (2 * a - 5 * b + 4 * c - d + fr * (3 * (b - c) + d - a)));
             };
             const float gl = v.env * g0;
-            out[2 * s] += cub(L[i0], L[i1], L[i2], L[i3]) * gl;
-            out[2 * s + 1] += cub(R[i0], R[i1], R[i2], R[i3]) * gl;
+            float l = cub(L[i0], L[i1], L[i2], L[i3]) * wa, r = cub(R[i0], R[i1], R[i2], R[i3]) * wa;
+            if (useB) {
+                l += cub(LB[i0], LB[i1], LB[i2], LB[i3]) * wb;
+                r += cub(RB[i0], RB[i1], RB[i2], RB[i3]) * wb;
+            }
+            wa += dwa;
+            wb += dwb;
+            out[2 * s] += l * gl;
+            out[2 * s + 1] += r * gl;
             v.pos += step;
             if (v.pos >= n) v.pos -= n;
             if (!v.stage) break;
