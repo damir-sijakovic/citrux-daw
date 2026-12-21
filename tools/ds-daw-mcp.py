@@ -208,6 +208,9 @@ def t_instrument(a):
         return daw("oldtimer", ch, *["%s=%s" % (k, value(v)) for k, v in (a.get("oldtimer_params") or {}).items()])
     if a.get("acid") or a.get("acid_params"): # Acid: a mono bass-line synth (goes with the Pattern effect)
         return daw("acid", ch, *["%s=%s" % (k, value(v)) for k, v in (a.get("acid_params") or {}).items()])
+    if a.get("pad") or a.get("pad_params"): # Pad: FFT-built wide partials
+        words = ["preset=%s" % a["pad"]] if isinstance(a.get("pad"), str) else []
+        return daw("pad", ch, *(words + ["%s=%s" % (k, value(v)) for k, v in (a.get("pad_params") or {}).items()]))
     if a.get("guitar") or a.get("guitar_params"): # Guitar: Revitar 2's modelled strings
         gp = dict(a.get("guitar_params") or {})
         words = []
@@ -452,6 +455,12 @@ TOOLS = [
          "position % (where it is plucked: low = near the bridge, bright), stiffness % (piano-wire overtones), tension % "
          "(hard plucks start sharp), norm on|off (every note rings Decay), gate on|off (release damps; release ms), velocity %, "
          "widen %, body none|guitar|harp|koto|mandolin, bodyamount %, volume dB. "
+         "Or the Pad (pad=true, or pad='preset name' e.g. 'Warm Strings', 'Choir', 'Glass', 'Dark Drone'; pad_params): "
+         "an FFT additive synth (PADsynth idea): 16 partials, each a band of frequencies (lush, chorused: pads, choirs, "
+         "strings); shape sine|saw|square|organ|choir|glass|clear sets the partials, partial1..partial16 %, width cents "
+         "(1-400: 5 clean, 40 lush, 150 noisy), widthscale % (100: the same width in cents up the series), profile "
+         "gauss|flat|twin, stretch / brightness / oddeven -100..100, stereo %, length short|medium|long, attack / decay / "
+         "release ms, sustain %, velocity %, volume dB. "
          "Or the Guitar (guitar=true, or guitar='preset name' e.g. 'CLN-Acoustic Chrd', 'ELCT-Rawk Solo', 'BAS-Precision'; "
          "guitar_params): six modelled strings (Revitar 2), notes 12-96; mode poly|mono|chord (mono: slides between "
          "notes, hammer-ons when slide < 20; chord: each key strums a chord, chords shapes|keys, chord major|minor|powerf|"
@@ -500,6 +509,7 @@ TOOLS = [
           "mono": {"type": "boolean"}, "mono_params": {"type": "object"},
           "string": {"type": "boolean"}, "string_params": {"type": "object"},
           "guitar": {"type": ["boolean", "string"]}, "guitar_params": {"type": "object"},
+          "pad": {"type": ["boolean", "string"]}, "pad_params": {"type": "object"},
           "acid": {"type": "boolean"}, "acid_params": {"type": "object"},
           "oldtimer": {"type": "boolean"}, "oldtimer_params": {"type": "object"},
           "noise": {"type": "boolean"}, "noise_params": {"type": "object"},

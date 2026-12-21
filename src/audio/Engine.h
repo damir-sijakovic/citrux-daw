@@ -14,6 +14,7 @@
 #include "audio/DrumSynth.h"
 #include "audio/StringSynth.h"
 #include "audio/GuitarSynth.h"
+#include "audio/PadSynth.h"
 #include "audio/AcidSynth.h"
 #include "audio/OldtimerSynth.h"
 #include "audio/NoiseGen.h"
@@ -89,7 +90,7 @@ struct SeqNote {
 };
 // An automation lane, resolved for the audio thread (see Automation.h).
 struct SeqLane {
-    enum Kind : uint8_t { Volume, Pan, Send, Fx, Mono, Wavetable, Hex, Fm, SfEnv, Slicer, Drums, String, Acid, Oldtimer, NoiseGen, Chip, Vocal, Granular, Additive, Spectral, Guitar } kind = Volume;
+    enum Kind : uint8_t { Volume, Pan, Send, Fx, Mono, Wavetable, Hex, Fm, SfEnv, Slicer, Drums, String, Acid, Oldtimer, NoiseGen, Chip, Vocal, Granular, Additive, Spectral, Guitar, Pad } kind = Volume;
     int ch = 0;          // channel (Volume / Pan: -1 master, kBusFx + b a bus); Fx: the chain
     int index = 0;       // Fx: effect index in the chain; Send: the bus
     int param = 0;
@@ -187,6 +188,10 @@ public:
     void SetGuitar(int ch);
     bool IsGuitar(int ch) const { return ch >= 0 && ch < kChannels && guitarMode_[ch].load(std::memory_order_relaxed); }
     GuitarParams guitar[kChannels];
+    // Pad (FFT-built loops of wide partials) channel, settings in pad[ch]
+    void SetPad(int ch);
+    bool IsPad(int ch) const { return ch >= 0 && ch < kChannels && padMode_[ch].load(std::memory_order_relaxed); }
+    PadParams pad[kChannels];
     // Acid (bass-line synth) channel, settings in acid[ch]
     void SetAcidSynth(int ch);
     bool IsAcid(int ch) const { return ch >= 0 && ch < kChannels && acidMode_[ch].load(std::memory_order_relaxed); }
@@ -249,7 +254,7 @@ public:
     SlicerParams slicer[kChannels];
     void SetSlices(int ch, std::shared_ptr<const SliceSet> set); // UI thread; the audio side gets it under the lock
     std::shared_ptr<const SliceSet> Slices(int ch) const { return ch >= 0 && ch < kChannels ? uiSlices_[ch] : nullptr; }
-    bool IsSynth(int ch) const { return IsHexSynth(ch) || IsWavetable(ch) || IsDexed(ch) || IsMono(ch) || IsSlicer(ch) || IsDrumSynth(ch) || IsString(ch) || IsAcid(ch) || IsOldtimer(ch) || IsNoiseGen(ch) || IsChip(ch) || IsDrumSampler(ch) || IsVocal(ch) || IsGranular(ch) || IsAdditive(ch) || IsSpectral(ch) || IsGuitar(ch); }
+    bool IsSynth(int ch) const { return IsHexSynth(ch) || IsWavetable(ch) || IsDexed(ch) || IsMono(ch) || IsSlicer(ch) || IsDrumSynth(ch) || IsString(ch) || IsAcid(ch) || IsOldtimer(ch) || IsNoiseGen(ch) || IsChip(ch) || IsDrumSampler(ch) || IsVocal(ch) || IsGranular(ch) || IsAdditive(ch) || IsSpectral(ch) || IsGuitar(ch) || IsPad(ch); }
     // Wavetable synth channel (settings in wt[ch]); the tables are loaded by the caller (WavetableGet).
     void SetWavetableSynth(int ch);
     void SetWavetable(int ch, int osc, std::shared_ptr<const Wavetable> t); // osc 0 = A, 1 = B
@@ -409,6 +414,8 @@ private:
     StringSynth stringSynths_[kChannels];
     std::atomic<bool> guitarMode_[kChannels] = {};              // Guitar channel
     GuitarSynth guitarSynths_[kChannels];
+    std::atomic<bool> padMode_[kChannels] = {};                 // Pad channel
+    PadSynth padSynths_[kChannels];
     std::atomic<bool> acidMode_[kChannels] = {};                // Acid channel
     AcidSynth acidSynths_[kChannels];
     std::atomic<bool> oldMode_[kChannels] = {};                 // Oldtimer channel

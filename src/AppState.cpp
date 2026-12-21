@@ -350,6 +350,10 @@ size_t StateHash()
             o << "guitar";
             for (int k = 0; k < GuitarParams::kCount; ++k) o << ',' << eng.guitar[c].Get(k);
         }
+        if (eng.IsPad(c)) {
+            o << "pad";
+            for (int k = 0; k < PadParams::kCount; ++k) o << ',' << eng.pad[c].Get(k);
+        }
         if (eng.IsAcid(c)) {
             o << "acid";
             for (int k = 0; k < AcidParams::kCount; ++k) o << ',' << eng.acid[c].Get(k);
@@ -478,6 +482,7 @@ static void setInstrument(int ch, Instrument kind)
     else if (kind == Instrument::Mono) { eng.mono[ch].Reset(); eng.SetMonoSynth(ch); }
     else if (kind == Instrument::String) { eng.strings[ch].Reset(); eng.SetStringSynth(ch); }
     else if (kind == Instrument::Guitar) { eng.guitar[ch].Reset(); eng.SetGuitar(ch); }
+    else if (kind == Instrument::Pad) { eng.pad[ch].Reset(); eng.SetPad(ch); }
     else if (kind == Instrument::Acid) { eng.acid[ch].Reset(); eng.SetAcidSynth(ch); }
     else if (kind == Instrument::Oldtimer) { eng.old[ch].Reset(); eng.SetOldtimer(ch); }
     else if (kind == Instrument::NoiseGen) { eng.ngen[ch].Reset(); eng.SetNoiseGen(ch); }
@@ -929,6 +934,13 @@ void applyInstrument(const Values& v, int c, const std::string& n)
         for (std::string pv; std::getline(ps, pv, ',') && k < GuitarParams::kCount; ++k) eng.guitar[c].Set(k, float(std::atof(pv.c_str())));
         eng.SetGuitar(c);
     }
+    if (auto pv = v.find("padsynth" + n); pv != v.end()) { // padsynthN=parameters (after the program line)
+        eng.pad[c].Reset();
+        std::stringstream ps(pv->second);
+        int k = 0;
+        for (std::string x; std::getline(ps, x, ',') && k < PadParams::kCount; ++k) eng.pad[c].Set(k, float(std::atof(x.c_str())));
+        eng.SetPad(c);
+    }
     if (auto av = v.find("acid" + n); av != v.end()) { // acidN=parameters (after the program line)
         eng.acid[c].Reset();
         std::stringstream ps(av->second);
@@ -1264,6 +1276,11 @@ void writeInstrument(std::ostream& out, int c, const std::string& n, bool withSo
     if (eng.IsGuitar(c)) { // guitarN=all synth parameters
         out << "guitar" << n << "=";
         for (int k = 0; k < GuitarParams::kCount; ++k) out << (k ? "," : "") << eng.guitar[c].Get(k);
+        out << "\n";
+    }
+    if (eng.IsPad(c)) { // padsynthN=all synth parameters
+        out << "padsynth" << n << "=";
+        for (int k = 0; k < PadParams::kCount; ++k) out << (k ? "," : "") << eng.pad[c].Get(k);
         out << "\n";
     }
     if (eng.IsAcid(c)) { // acidN=all synth parameters

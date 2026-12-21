@@ -53,6 +53,7 @@ Engine::Engine()
         monoSynths_[c].SetParams(&mono[c]);
         stringSynths_[c].SetParams(&strings[c]);
         guitarSynths_[c].SetParams(&guitar[c]);
+        padSynths_[c].SetParams(&pad[c]);
         acidSynths_[c].SetParams(&acid[c]);
         oldSynths_[c].SetParams(&old[c]);
         ngenSynths_[c].SetParams(&ngen[c]);
@@ -245,6 +246,8 @@ bool Engine::LoadSample(int ch, const std::string& path, std::string& error)
         stringMode_[ch] = false;
         guitarSynths_[ch].Kill();
         guitarMode_[ch] = false;
+        padSynths_[ch].Kill();
+        padMode_[ch] = false;
         acidSynths_[ch].Kill();
         acidMode_[ch] = false;
         oldSynths_[ch].Kill();
@@ -307,6 +310,8 @@ void Engine::SetEmptySampler(int ch)
         stringMode_[ch] = false;
         guitarSynths_[ch].Kill();
         guitarMode_[ch] = false;
+        padSynths_[ch].Kill();
+        padMode_[ch] = false;
         acidSynths_[ch].Kill();
         acidMode_[ch] = false;
         oldSynths_[ch].Kill();
@@ -362,6 +367,8 @@ void Engine::SetDexed(int ch)
     stringMode_[ch] = false;
     guitarSynths_[ch].Kill();
     guitarMode_[ch] = false;
+    padSynths_[ch].Kill();
+    padMode_[ch] = false;
     acidSynths_[ch].Kill();
     acidMode_[ch] = false;
     oldSynths_[ch].Kill();
@@ -415,6 +422,8 @@ void Engine::SetWavetableSynth(int ch)
     stringMode_[ch] = false;
     guitarSynths_[ch].Kill();
     guitarMode_[ch] = false;
+    padSynths_[ch].Kill();
+    padMode_[ch] = false;
     acidSynths_[ch].Kill();
     acidMode_[ch] = false;
     oldSynths_[ch].Kill();
@@ -477,6 +486,8 @@ void Engine::SetSlicer(int ch)
         stringMode_[ch] = false;
         guitarSynths_[ch].Kill();
         guitarMode_[ch] = false;
+        padSynths_[ch].Kill();
+        padMode_[ch] = false;
         acidSynths_[ch].Kill();
         acidMode_[ch] = false;
         oldSynths_[ch].Kill();
@@ -540,6 +551,8 @@ void Engine::SetMonoSynth(int ch)
         stringMode_[ch] = false;
         guitarSynths_[ch].Kill();
         guitarMode_[ch] = false;
+        padSynths_[ch].Kill();
+        padMode_[ch] = false;
         acidSynths_[ch].Kill();
         acidMode_[ch] = false;
         oldSynths_[ch].Kill();
@@ -658,6 +671,56 @@ void Engine::SetGuitar(int ch)
     uiSample_[ch].reset();
 }
 
+void Engine::SetPad(int ch)
+{
+    if (!validCh(ch)) return;
+    padSynths_[ch].Start(sampleRate_); // its builder thread and first loops (before the lock)
+    {
+        std::lock_guard<std::mutex> lock(synthMutex_);
+        if (synth_[ch]) tsf_channel_sounds_off_all(synth_[ch], ch);
+        samplers_[ch].SetSample(nullptr);
+        samplerMode_[ch] = false;
+        hexSynths_[ch].Kill();
+        hexMode_[ch] = false;
+        wtSynths_[ch].Kill();
+        wtMode_[ch] = false;
+        if (dexedSynths_[ch]) dexedSynths_[ch]->Kill();
+        dexedMode_[ch] = false;
+        slicerSynths_[ch].Kill();
+        slicerMode_[ch] = false;
+        monoSynths_[ch].Kill();
+        monoMode_[ch] = false;
+        if (drumSynths_[ch]) drumSynths_[ch]->Kill();
+        drumMode_[ch] = false;
+        acidSynths_[ch].Kill();
+        acidMode_[ch] = false;
+        oldSynths_[ch].Kill();
+        oldMode_[ch] = false;
+        ngenSynths_[ch].Kill();
+        ngenMode_[ch] = false;
+        chipSynths_[ch].Kill();
+        chipMode_[ch] = false;
+        dsampSynths_[ch].Kill();
+        dsampMode_[ch] = false;
+        if (vocalSynths_[ch]) vocalSynths_[ch]->Kill();
+        vocalMode_[ch] = false;
+        granSynths_[ch].Kill();
+        granMode_[ch] = false;
+        addSynths_[ch].Kill();
+        addMode_[ch] = false;
+        spcSynths_[ch].Kill();
+        spcMode_[ch] = false;
+        emptyMode_[ch] = false;
+        stringSynths_[ch].Kill();
+        stringMode_[ch] = false;
+        guitarSynths_[ch].Kill();
+        guitarMode_[ch] = false;
+        padMode_[ch] = true;
+        std::fill(std::begin(keys_[ch]), std::end(keys_[ch]), 0);
+    }
+    uiSample_[ch].reset();
+}
+
 void Engine::SetAcidSynth(int ch)
 {
     if (!validCh(ch)) return;
@@ -682,6 +745,8 @@ void Engine::SetAcidSynth(int ch)
         stringMode_[ch] = false;
         guitarSynths_[ch].Kill();
         guitarMode_[ch] = false;
+        padSynths_[ch].Kill();
+        padMode_[ch] = false;
         oldSynths_[ch].Kill();
         oldMode_[ch] = false;
         ngenSynths_[ch].Kill();
@@ -730,6 +795,8 @@ void Engine::SetOldtimer(int ch)
         stringMode_[ch] = false;
         guitarSynths_[ch].Kill();
         guitarMode_[ch] = false;
+        padSynths_[ch].Kill();
+        padMode_[ch] = false;
         acidSynths_[ch].Kill();
         acidMode_[ch] = false;
         ngenSynths_[ch].Kill();
@@ -778,6 +845,8 @@ void Engine::SetNoiseGen(int ch)
         stringMode_[ch] = false;
         guitarSynths_[ch].Kill();
         guitarMode_[ch] = false;
+        padSynths_[ch].Kill();
+        padMode_[ch] = false;
         acidSynths_[ch].Kill();
         acidMode_[ch] = false;
         oldSynths_[ch].Kill();
@@ -826,6 +895,8 @@ void Engine::SetChip(int ch)
         stringMode_[ch] = false;
         guitarSynths_[ch].Kill();
         guitarMode_[ch] = false;
+        padSynths_[ch].Kill();
+        padMode_[ch] = false;
         acidSynths_[ch].Kill();
         acidMode_[ch] = false;
         oldSynths_[ch].Kill();
@@ -873,6 +944,8 @@ void Engine::SetGranular(int ch)
         stringMode_[ch] = false;
         guitarSynths_[ch].Kill();
         guitarMode_[ch] = false;
+        padSynths_[ch].Kill();
+        padMode_[ch] = false;
         acidSynths_[ch].Kill();
         acidMode_[ch] = false;
         oldSynths_[ch].Kill();
@@ -921,6 +994,8 @@ void Engine::SetAdditive(int ch)
         stringMode_[ch] = false;
         guitarSynths_[ch].Kill();
         guitarMode_[ch] = false;
+        padSynths_[ch].Kill();
+        padMode_[ch] = false;
         acidSynths_[ch].Kill();
         acidMode_[ch] = false;
         oldSynths_[ch].Kill();
@@ -969,6 +1044,8 @@ void Engine::SetSpectral(int ch)
         stringMode_[ch] = false;
         guitarSynths_[ch].Kill();
         guitarMode_[ch] = false;
+        padSynths_[ch].Kill();
+        padMode_[ch] = false;
         acidSynths_[ch].Kill();
         acidMode_[ch] = false;
         oldSynths_[ch].Kill();
@@ -1029,6 +1106,8 @@ void Engine::SetVocal(int ch)
         stringMode_[ch] = false;
         guitarSynths_[ch].Kill();
         guitarMode_[ch] = false;
+        padSynths_[ch].Kill();
+        padMode_[ch] = false;
         acidSynths_[ch].Kill();
         acidMode_[ch] = false;
         oldSynths_[ch].Kill();
@@ -1096,6 +1175,8 @@ void Engine::SetDrumSampler(int ch)
         stringMode_[ch] = false;
         guitarSynths_[ch].Kill();
         guitarMode_[ch] = false;
+        padSynths_[ch].Kill();
+        padMode_[ch] = false;
         acidSynths_[ch].Kill();
         acidMode_[ch] = false;
         oldSynths_[ch].Kill();
@@ -1155,6 +1236,8 @@ void Engine::SetEmptyChannel(int ch)
         stringMode_[ch] = false;
         guitarSynths_[ch].Kill();
         guitarMode_[ch] = false;
+        padSynths_[ch].Kill();
+        padMode_[ch] = false;
         acidSynths_[ch].Kill();
         acidMode_[ch] = false;
         oldSynths_[ch].Kill();
@@ -1208,6 +1291,8 @@ void Engine::SetDrumSynth(int ch)
         stringMode_[ch] = false;
         guitarSynths_[ch].Kill();
         guitarMode_[ch] = false;
+        padSynths_[ch].Kill();
+        padMode_[ch] = false;
         acidSynths_[ch].Kill();
         acidMode_[ch] = false;
         oldSynths_[ch].Kill();
@@ -1250,6 +1335,8 @@ void Engine::SetHexSynth(int ch)
         stringMode_[ch] = false;
         guitarSynths_[ch].Kill();
         guitarMode_[ch] = false;
+        padSynths_[ch].Kill();
+        padMode_[ch] = false;
         acidSynths_[ch].Kill();
         acidMode_[ch] = false;
         oldSynths_[ch].Kill();
@@ -1439,6 +1526,7 @@ std::string Engine::ChannelName(int ch) const
     if (IsMono(ch)) return "Mono";
     if (IsString(ch)) return "String";
     if (IsGuitar(ch)) return "Guitar";
+    if (IsPad(ch)) return "Pad";
     if (IsAcid(ch)) return "Acid";
     if (IsOldtimer(ch)) return "Oldtimer";
     if (IsEmptyChannel(ch)) return "Empty";
@@ -1492,6 +1580,7 @@ void Engine::instNoteOn(int ch, int key, int vel, int from, float glideMs)
     if (monoMode_[ch].load(std::memory_order_relaxed)) { monoSynths_[ch].NoteOn(key, vel / 127.f, from, glideMs / 1000.f); return; }
     if (stringMode_[ch].load(std::memory_order_relaxed)) { stringSynths_[ch].NoteOn(key, vel / 127.f); return; } // a pluck: no glide
     if (guitarMode_[ch].load(std::memory_order_relaxed)) { guitarSynths_[ch].NoteOn(key, vel / 127.f); return; } // its own slides (Mono)
+    if (padMode_[ch].load(std::memory_order_relaxed)) { padSynths_[ch].NoteOn(key, vel / 127.f); return; }
     if (acidMode_[ch].load(std::memory_order_relaxed)) { acidSynths_[ch].NoteOn(key, vel / 127.f, from, glideMs / 1000.f); return; }
     if (oldMode_[ch].load(std::memory_order_relaxed)) { oldSynths_[ch].NoteOn(key, vel / 127.f, from, glideMs / 1000.f); return; }
     if (ngenMode_[ch].load(std::memory_order_relaxed)) { ngenSynths_[ch].NoteOn(key, vel / 127.f); return; } // no glide
@@ -1542,6 +1631,7 @@ void Engine::instNoteOff(int ch, int key)
     if (monoMode_[ch].load(std::memory_order_relaxed)) { monoSynths_[ch].NoteOff(key); return; }
     if (stringMode_[ch].load(std::memory_order_relaxed)) { stringSynths_[ch].NoteOff(key); return; }
     if (guitarMode_[ch].load(std::memory_order_relaxed)) { guitarSynths_[ch].NoteOff(key); return; }
+    if (padMode_[ch].load(std::memory_order_relaxed)) { padSynths_[ch].NoteOff(key); return; }
     if (acidMode_[ch].load(std::memory_order_relaxed)) { acidSynths_[ch].NoteOff(key); return; }
     if (oldMode_[ch].load(std::memory_order_relaxed)) { oldSynths_[ch].NoteOff(key); return; }
     if (ngenMode_[ch].load(std::memory_order_relaxed)) { ngenSynths_[ch].NoteOff(key); return; }
@@ -1576,6 +1666,7 @@ void Engine::applyBend(int ch)
     monoSynths_[ch].SetBend(b);
     stringSynths_[ch].SetBend(b);
     guitarSynths_[ch].SetBend(b);
+    padSynths_[ch].SetBend(b);
     acidSynths_[ch].SetBend(b);
     oldSynths_[ch].SetBend(userBend_[ch] / 2 + (fxBend_[ch] + mp) / std::max(.5f, old[ch].Get(OldParams::kBendRange))); // its own bend range
     ngenSynths_[ch].SetBend(b);
@@ -1669,6 +1760,7 @@ void Engine::runNoteFx(int frames, const FxContext& ctx0)
             monoSynths_[c].ReleaseAll();
             stringSynths_[c].ReleaseAll();
             guitarSynths_[c].ReleaseAll();
+            padSynths_[c].ReleaseAll();
             acidSynths_[c].ReleaseAll();
             oldSynths_[c].ReleaseAll();
             ngenSynths_[c].ReleaseAll();
@@ -2096,6 +2188,7 @@ template <class FxOk> void Engine::setNorm(int kind, int lch, int index, int par
         case SeqLane::Additive: if (ch) set(additive[l.ch], AdditiveParams::Params()); break;
         case SeqLane::Spectral: if (ch) set(spectral[l.ch], SpectralParams::Params()); break;
         case SeqLane::Guitar: if (ch) set(guitar[l.ch], GuitarParams::Params()); break;
+        case SeqLane::Pad: if (ch) set(pad[l.ch], PadParams::Params()); break;
         case SeqLane::Drums: // param = pad * kCount + parameter
             if (ch && DrumPadParams::Automatable(l.param))
                 drum[l.ch].Set(l.param / DrumPadParams::kCount, l.param % DrumPadParams::kCount,
@@ -2281,7 +2374,7 @@ void Engine::Panic()
 void Engine::SetProgram(int ch, int bank, int program)
 {
     if (!validCh(ch)) return;
-    if (hexMode_[ch].load() || wtMode_[ch].load() || dexedMode_[ch].load() || monoMode_[ch].load() || slicerMode_[ch].load() || drumMode_[ch].load() || stringMode_[ch].load() || acidMode_[ch].load() || oldMode_[ch].load() || ngenMode_[ch].load() || emptyMode_[ch].load() || chipMode_[ch].load() || dsampMode_[ch].load() || vocalMode_[ch].load() || granMode_[ch].load() || addMode_[ch].load() || spcMode_[ch].load() || guitarMode_[ch].load()) { // a SoundFont preset replaces the synth
+    if (hexMode_[ch].load() || wtMode_[ch].load() || dexedMode_[ch].load() || monoMode_[ch].load() || slicerMode_[ch].load() || drumMode_[ch].load() || stringMode_[ch].load() || acidMode_[ch].load() || oldMode_[ch].load() || ngenMode_[ch].load() || emptyMode_[ch].load() || chipMode_[ch].load() || dsampMode_[ch].load() || vocalMode_[ch].load() || granMode_[ch].load() || addMode_[ch].load() || spcMode_[ch].load() || guitarMode_[ch].load() || padMode_[ch].load()) { // a SoundFont preset replaces the synth
         std::lock_guard<std::mutex> lock(synthMutex_);
         hexSynths_[ch].Kill();
         hexMode_[ch] = false;
@@ -2291,6 +2384,8 @@ void Engine::SetProgram(int ch, int bank, int program)
         stringMode_[ch] = false;
         guitarSynths_[ch].Kill();
         guitarMode_[ch] = false;
+        padSynths_[ch].Kill();
+        padMode_[ch] = false;
         acidSynths_[ch].Kill();
         acidMode_[ch] = false;
         oldSynths_[ch].Kill();
@@ -2353,8 +2448,8 @@ void Engine::apply(const Event& e)
             if (fxBend_[ch] != 0) { fxBend_[ch] = 0; applyBend(ch); }
         }
         if (e.a == 120 && drumSynths_[ch]) drumSynths_[ch]->Kill();
-        if (e.a == 120) { stringSynths_[ch].Kill(); guitarSynths_[ch].Kill(); }
-        if (e.a == 123) { stringSynths_[ch].ReleaseAll(); guitarSynths_[ch].ReleaseAll(); }
+        if (e.a == 120) { stringSynths_[ch].Kill(); guitarSynths_[ch].Kill(); padSynths_[ch].Kill(); }
+        if (e.a == 123) { stringSynths_[ch].ReleaseAll(); guitarSynths_[ch].ReleaseAll(); padSynths_[ch].ReleaseAll(); }
         if (e.a == 120) acidSynths_[ch].Kill();
         if (e.a == 123) acidSynths_[ch].ReleaseAll();
         if (e.a == 120) oldSynths_[ch].Kill();
@@ -2388,6 +2483,7 @@ void Engine::apply(const Event& e)
             monoSynths_[c].Kill();
             stringSynths_[c].Kill();
             guitarSynths_[c].Kill();
+            padSynths_[c].Kill();
             acidSynths_[c].Kill();
             oldSynths_[c].Kill();
             ngenSynths_[c].Kill();
@@ -2498,6 +2594,7 @@ void Engine::render(float* out, int frames)
         DrumSynth* dr = drumMode_[c].load(std::memory_order_relaxed) ? drumSynths_[c].get() : nullptr;
         StringSynth* str = stringMode_[c].load(std::memory_order_relaxed) ? &stringSynths_[c] : nullptr;
         GuitarSynth* gtr = guitarMode_[c].load(std::memory_order_relaxed) ? &guitarSynths_[c] : nullptr;
+        PadSynth* pdn = padMode_[c].load(std::memory_order_relaxed) ? &padSynths_[c] : nullptr;
         AcidSynth* acd = acidMode_[c].load(std::memory_order_relaxed) ? &acidSynths_[c] : nullptr;
         OldSynth* olt = oldMode_[c].load(std::memory_order_relaxed) ? &oldSynths_[c] : nullptr;
         NoiseGenSynth* ngn = ngenMode_[c].load(std::memory_order_relaxed) ? &ngenSynths_[c] : nullptr;
@@ -2507,14 +2604,15 @@ void Engine::render(float* out, int frames)
         GranularSynth* grn = granMode_[c].load(std::memory_order_relaxed) ? &granSynths_[c] : nullptr;
         AdditiveSynth* adds = addMode_[c].load(std::memory_order_relaxed) ? &addSynths_[c] : nullptr;
         SpectralSynth* spc = spcMode_[c].load(std::memory_order_relaxed) ? &spcSynths_[c] : nullptr;
-        const int nv = gtr ? gtr->Active() : spc ? spc->Active() : adds ? adds->Active() : grn ? grn->Active() : vcl ? vcl->Active() : dsm ? dsm->Active() : chp ? chp->Active() : ngn ? ngn->Active() : olt ? olt->Active() : acd ? acd->Active() : str ? str->Active() : dr ? dr->Active() : hexOn ? hx.Active() : monoOn ? mn.Active() : slicerOn ? slc.Active() : wtOn ? wts.Active() : dx ? dx->Active() : sp.Loaded() ? sp.Active() : t ? tsf_active_voice_count(t) : 0;
+        const int nv = pdn ? pdn->Active() : gtr ? gtr->Active() : spc ? spc->Active() : adds ? adds->Active() : grn ? grn->Active() : vcl ? vcl->Active() : dsm ? dsm->Active() : chp ? chp->Active() : ngn ? ngn->Active() : olt ? olt->Active() : acd ? acd->Active() : str ? str->Active() : dr ? dr->Active() : hexOn ? hx.Active() : monoOn ? mn.Active() : slicerOn ? slc.Active() : wtOn ? wts.Active() : dx ? dx->Active() : sp.Loaded() ? sp.Active() : t ? tsf_active_voice_count(t) : 0;
         const auto& chain = fx_[c];
         levels_[c] = 0;
         if (nv > 0 || !chain.empty() || hasIn_[c]) { // effects keep running for their tails (echo repeats)
             voices += nv;
-            if (nv == 0 || hasIn_[c] || sp.Loaded() || hexOn || monoOn || slicerOn || wtOn || dx || dr || str || acd || olt || ngn || chp || dsm || vcl || grn || adds || spc || gtr) std::fill(chBuf_.begin(), chBuf_.begin() + size_t(frames) * 2, 0.f);
+            if (nv == 0 || hasIn_[c] || sp.Loaded() || hexOn || monoOn || slicerOn || wtOn || dx || dr || str || acd || olt || ngn || chp || dsm || vcl || grn || adds || spc || gtr || pdn) std::fill(chBuf_.begin(), chBuf_.begin() + size_t(frames) * 2, 0.f);
             if (nv > 0) {
-                if (gtr) gtr->Render(chBuf_.data(), frames, sampleRate_, fxCtx.bpm);
+                if (pdn) pdn->Render(chBuf_.data(), frames, sampleRate_, offline_.load(std::memory_order_relaxed));
+                else if (gtr) gtr->Render(chBuf_.data(), frames, sampleRate_, fxCtx.bpm);
                 else if (spc) spc->Render(chBuf_.data(), frames, sampleRate_, fxCtx.bpm);
                 else if (adds) adds->Render(chBuf_.data(), frames, sampleRate_);
                 else if (grn) grn->Render(chBuf_.data(), frames, sampleRate_);

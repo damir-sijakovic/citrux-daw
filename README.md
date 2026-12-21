@@ -10,7 +10,7 @@ send buses, automation and audio clips, drawn with GLFW + RmlUi + nanovg.
 or PipeWire support yet).
 
 * **Instruments**: SoundFont (one `.sf2` per channel), Sampler, Drum Sampler, Slicer, Drum Synth,
-  HexWave, Wavetable, FM (Dexed, and an exact DX7), Mono, Acid, Oldtimer, Strings, Guitar, Chip, Granular,
+  HexWave, Wavetable, FM (Dexed, and an exact DX7), Mono, Acid, Oldtimer, Strings, Guitar, Pad, Chip, Granular,
   Additive, Spectral (paint the sound), Noise and a singing voice (MBROLA).
 * **68 effects**: audio effects (dynamics, filters, delays, reverbs, convolution, distortion,
   spectral and guitar pedals), modulators, and note effects that sit before the instrument
@@ -258,6 +258,20 @@ songs, presets and recordings in `~/Documents/citrux-files`, settings in `~/.con
   - Presets in `presets/instrument/string` (nylon guitar, steel guitar, harp, koto, mandolin,
     pizzicato, classic pluck, piano wire, dark bass pluck, bright bell string); ☰ menu: load /
     save / randomize / reset.
+* **Pad** (Add instrument… > Pad): an FFT-based additive synth (the PADsynth idea by Nasca Octavian
+  Paul; our own code, `src/audio/PadSynth.*`). Its 16 partials are not single sine lines but
+  **bands** of frequencies, drawn into one long spectrum with random phases and turned into a
+  seamless loop by an inverse FFT: the sound of many slightly detuned voices (strings, choirs,
+  glass, drones), at no cost while playing. One loop per octave (no aliasing on high notes).
+  - **Partials**: draw the 16 bars (or Sine, Saw, Square, Organ, Choir, Glass, Clear).
+  - **Width** (cents: 5 clean, 40 lush, 150+ noisy), **Width scale** (100 %: the same width in cents
+    up the series; less: cleaner highs, more: airier), **Profile** (Gauss smooth, Flat even, Twin:
+    two close peaks, a slow beating), **Stretch**, **Brightness**, **Odd / even**, **Stereo** (left and
+    right from different phases: wide), **Length** of the loop (Short / Medium / Long).
+  - **Attack**, **Decay**, **Sustain**, **Release**, **Velocity**, **Volume**: these act at once; a sound
+    change rebuilds the loops in the background (a fraction of a second; an export waits for them).
+  - 16 voices, each starting at a random point of the loop; pitch bend. Presets in
+    `presets/instrument/pad`. Remote: `pad <ch> shape=choir width=60 attack=900`.
 * **Guitar** (Add instrument… > Guitar): Revitar 2's physically modelled guitar (by C. Lawrence
   Zitnick III; github.com/SwooshyCueb/Revitar2, MPL-2.0; its synthesis is in
   `src/audio/GuitarSynth.*`). Six strings, each up to 120 masses joined by springs; a pick pulls a

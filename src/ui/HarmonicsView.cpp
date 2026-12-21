@@ -11,15 +11,24 @@ using namespace theme;
 
 namespace {
 constexpr int N = AdditiveParams::kPartials;
+static_assert(PadParams::kPartials == N, "Additive and Pad: the same bars");
 constexpr float kLabelH = 12; // the partial numbers under the bars
+// the selected channel's partials: Additive or Pad (the same layout: levels 0..100 % from index 0)
+bool has(int ch) { return Audio().IsAdditive(ch) || Audio().IsPad(ch); }
+float get(int ch, int i) { return Audio().IsPad(ch) ? Audio().pad[ch].Get(PadParams::kH1 + i) : Audio().additive[ch].Get(AdditiveParams::kH1 + i); }
+void set(int ch, int i, float v)
+{
+    if (Audio().IsPad(ch)) Audio().pad[ch].Set(PadParams::kH1 + i, v);
+    else Audio().additive[ch].Set(AdditiveParams::kH1 + i, v);
+}
 } // namespace
 
 void HarmonicsView::Tick(double)
 {
     const int ch = State().channel;
     std::string s = std::to_string(ch) + "|" + std::to_string(ContentSize().x) + "|" + std::to_string(ContentSize().y);
-    if (Audio().IsAdditive(ch))
-        for (int i = 0; i < N; ++i) s += "," + std::to_string(Audio().additive[ch].Get(AdditiveParams::kH1 + i));
+    if (has(ch))
+        for (int i = 0; i < N; ++i) s += "," + std::to_string(get(ch, i));
     if (s != sig_) { sig_ = s; MarkDirty(); }
 }
 
@@ -27,8 +36,7 @@ void HarmonicsView::Draw(NVGcontext* vg, float w, float h)
 {
     nvgBeginPath(vg); nvgRect(vg, 0, 0, w, h); nvgFillColor(vg, screen()); nvgFill(vg);
     const int ch = State().channel;
-    if (!Audio().IsAdditive(ch)) return;
-    const AdditiveParams& p = Audio().additive[ch];
+    if (!has(ch)) return;
     const float bw = w / N, top = 4, bot = h - kLabelH;
     for (int k = 1; k < 4; ++k) { // 25 / 50 / 75 % lines
         const float y = bot - (bot - top) * float(k) / 4.f;
@@ -37,7 +45,7 @@ void HarmonicsView::Draw(NVGcontext* vg, float w, float h)
     nvgFontFace(vg, kMonoFont); nvgFontSize(vg, 9); nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_BOTTOM);
     char b[8];
     for (int i = 0; i < N; ++i) {
-        const float v = p.Get(AdditiveParams::kH1 + i) / 100.f;
+        const float v = get(ch, i) / 100.f;
         const float x = bw * float(i) + 2, bh = (bot - top) * v;
         if (v > 0) {
             nvgBeginPath(vg); nvgRect(vg, x, bot - bh, bw - 4, bh);
@@ -55,7 +63,7 @@ void HarmonicsView::paint(float x, float y)
     const int i = std::clamp(int(x / w * N), 0, N - 1);
     const float top = 4, bot = h - kLabelH;
     const float v = std::clamp((bot - y) / std::max(1.f, bot - top), 0.f, 1.f) * 100.f;
-    Audio().additive[ch].Set(AdditiveParams::kH1 + i, std::round(v));
+    set(ch, i, std::round(v));
     State().touch();
     MarkDirty();
 }
@@ -64,14 +72,14 @@ void HarmonicsView::ProcessDefaultAction(Rml::Event& e)
 {
     NvgView::ProcessDefaultAction(e);
     const int ch = State().channel;
-    if (!Audio().IsAdditive(ch)) return;
+    if (!has(ch)) return;
     const Rml::Vector2f m = LocalMouse(e);
     switch (e.GetId()) {
     case Rml::EventId::Mousedown: {
         const int button = e.GetParameter<int>("button", 0);
         if (button == 1) { // right-click: that partial off
             const int i = std::clamp(int(m.x / std::max(1.f, ContentSize().x) * N), 0, N - 1);
-            Audio().additive[ch].Set(AdditiveParams::kH1 + i, 0);
+            set(ch, i, 0);
             State().touch();
             MarkDirty();
         } else if (button == 0) {

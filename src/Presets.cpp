@@ -168,6 +168,7 @@ void startSynth(int ch, const std::string& kind)
     else if (kind == "drumsynth") eng.SetDrumSynth(ch);
     else if (kind == "string") eng.SetStringSynth(ch);
     else if (kind == "guitar") eng.SetGuitar(ch);
+    else if (kind == "pad") eng.SetPad(ch);
     else if (kind == "acid") eng.SetAcidSynth(ch);
     else if (kind == "oldtimer") eng.SetOldtimer(ch);
     else if (kind == "noise") eng.SetNoiseGen(ch);
@@ -191,6 +192,7 @@ std::string InstrumentKind(int ch)
     if (eng.IsDrumSynth(ch)) return "drumsynth";
     if (eng.IsString(ch)) return "string";
     if (eng.IsGuitar(ch)) return "guitar";
+    if (eng.IsPad(ch)) return "pad";
     if (eng.IsAcid(ch)) return "acid";
     if (eng.IsOldtimer(ch)) return "oldtimer";
     if (eng.IsNoiseGen(ch)) return "noise";
@@ -237,6 +239,8 @@ bool SaveInstrumentPreset(int ch, const std::string& path, std::string& error)
         o << paramLines(StringParams::Params(), [&](int i) { return eng.strings[ch].Get(i); });
     } else if (kind == "guitar") {
         o << paramLines(GuitarParams::Params(), [&](int i) { return eng.guitar[ch].Get(i); });
+    } else if (kind == "pad") {
+        o << paramLines(PadParams::Params(), [&](int i) { return eng.pad[ch].Get(i); });
     } else if (kind == "mono") {
         o << paramLines(MonoParams::Params(), [&](int i) { return eng.mono[ch].Get(i); });
     } else if (kind == "drumsynth") { // pad1model=..., pad1key=<MIDI key, -1 = none>, ...
@@ -258,7 +262,7 @@ bool SaveInstrumentPreset(int ch, const std::string& path, std::string& error)
         for (uint8_t b : d.voice) { std::snprintf(hx, sizeof hx, "%02x", b); o << hx; }
         o << "\n" << paramLines(DexedParams::Params(), [&](int i) { return d.Get(i); });
     } else {
-        error = "only HexWave, FM, wavetable, Mono, String, Guitar, Acid, Oldtimer, Noise Generator, Chip, Granular, Additive, Spectral and Drum Synth channels have presets";
+        error = "only HexWave, FM, wavetable, Mono, String, Guitar, Pad, Acid, Oldtimer, Noise Generator, Chip, Granular, Additive, Spectral and Drum Synth channels have presets";
         return false;
     }
     return writeFile(path, o.str(), error);
@@ -307,6 +311,10 @@ bool LoadInstrumentPreset(int ch, const std::string& path, std::string& error)
         StringParams& sp = eng.strings[ch];
         sp.Reset();
         applyParams(StringParams::Params(), v, [&](int i, float x) { sp.Set(i, x); });
+    } else if (kind == "pad") {
+        PadParams& pp = eng.pad[ch];
+        pp.Reset();
+        applyParams(PadParams::Params(), v, [&](int i, float x) { pp.Set(i, x); });
     } else if (kind == "guitar") {
         GuitarParams& gp = eng.guitar[ch];
         gp.Reset();
@@ -433,6 +441,16 @@ void RandomizeInstrument(int ch)
             if (i != StringParams::kVolume && i != StringParams::kGate && i != StringParams::kNorm) sp.Set(i, randomValue(ps[size_t(i)]));
         sp.Set(StringParams::kDecay, ParamFromNorm(ps[StringParams::kDecay], rnd(.35f, .8f)));
         sp.Set(StringParams::kStiffness, rnd() < .6f ? rnd(0, 20) : rnd(20, 90));
+    } else if (kind == "pad") { // another pad: new partials and bands; the envelope stays slow, the volume stays
+        PadParams& pp = eng.pad[ch];
+        const auto& ps = PadParams::Params();
+        for (int i = 0; i < PadParams::kFirstPlay; ++i) pp.Set(i, randomValue(ps[size_t(i)]));
+        for (int i = PadParams::kH1; i <= PadParams::kH16; ++i) if (rnd() < .45f) pp.Set(i, 0);
+        pp.Set(PadParams::kH1, rnd(60, 100));
+        pp.Set(PadParams::kWidth, ParamFromNorm(ps[PadParams::kWidth], rnd(.35f, .85f)));
+        pp.Set(PadParams::kStretch, rnd() < .7f ? 0.f : rnd(-30, 30));
+        pp.Set(PadParams::kAttack, ParamFromNorm(ps[PadParams::kAttack], rnd(.4f, .8f)));
+        pp.Set(PadParams::kRelease, ParamFromNorm(ps[PadParams::kRelease], rnd(.5f, .85f)));
     } else if (kind == "guitar") { // another guitar: the play mode, chords and volume stay; damping and pick in playable ranges
         GuitarParams& gp = eng.guitar[ch];
         const auto& ps = GuitarParams::Params();
@@ -503,6 +521,7 @@ void ResetInstrument(int ch)
     if (kind == "mono") eng.mono[ch].Reset();
     else if (kind == "string") eng.strings[ch].Reset();
     else if (kind == "guitar") eng.guitar[ch].Reset();
+    else if (kind == "pad") eng.pad[ch].Reset();
     else if (kind == "acid") eng.acid[ch].Reset();
     else if (kind == "oldtimer") eng.old[ch].Reset();
     else if (kind == "noise") eng.ngen[ch].Reset();

@@ -30,6 +30,7 @@ private:
     void refreshMono(bool sliders);
     void refreshString(bool sliders);
     void refreshGuitar(bool sliders);
+    void refreshPad(bool sliders);
     void refreshAcid(bool sliders);
     void refreshOld(bool sliders);
     void refreshNoise(bool sliders);
@@ -54,6 +55,7 @@ private:
     bool syncing_ = false;
     std::vector<std::string> hexShown_;
     int hexChannel_ = -1;
+    bool dexedBankPicked_ = false; // the user chose a bank: stay on it (not the loaded voice's bank)
     std::vector<Dx7Bank> dx7Banks_; // resources/dx7 and ~/Documents/citrux-files/dx7: *.syx
     std::vector<WavetableInfo> wtTables_;
     std::vector<std::string> wtShown_;
@@ -70,7 +72,8 @@ private:
     int slicerChannel_ = -1;
     std::string autoSig_; // automated-name marks: for this channel / song revision
     int monoChannel_ = -1;
-    std::vector<std::string> guitarShown_;
+    std::vector<std::string> guitarShown_, padShown_;
+    int padChannel_ = -1;
     int guitarChannel_ = -1;
     std::vector<std::string> stringShown_, acidShown_, oldShown_, ngenShown_, chipShown_;
     int stringChannel_ = -1, acidChannel_ = -1, oldChannel_ = -1, ngenChannel_ = -1, chipChannel_ = -1;

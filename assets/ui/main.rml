@@ -245,6 +245,7 @@
 				<div class="mitem" act="rackrep:dsamp">Drum Sampler (16 pads)</div>
 				<div class="mitem" act="rackrep:vocal">Vocal (MBROLA voice)</div>
 				<div class="mitem" act="rackrep:granular">Granular</div>
+				<div class="mitem" act="rackrep:padsynth">Pad (wide FFT partials)</div>
 				<div class="mitem" act="rackrep:additive">Additive (16 partials)</div>
 				<div class="mitem" act="rackrep:spectral">Spectral (paint the sound)</div>
 				<div class="mitem" act="rackrep:slicer">Slicer (beat slicer)</div>
@@ -269,6 +270,7 @@
 						<option value="dsamp">Drum Sampler (16 pads)</option>
 						<option value="vocal">Vocal (MBROLA voice)</option>
 						<option value="granular">Granular</option>
+						<option value="padsynth">Pad (wide FFT partials)</option>
 						<option value="additive">Additive (16 partials)</option>
 						<option value="spectral">Spectral (paint the sound)</option>
 						<option value="slicer">Slicer (beat slicer)</option>
@@ -520,6 +522,18 @@
 					<div class="irow2"><span class="label">Sample</span><div class="screen ival" id="gran-name">-</div><div class="btn" act="inst:choose" title="Choose a sample (or click / drag one from the browser's Samples tab)">Choose...</div></div>
 					<samplewave id="gran-wave" grain="1"/>
 					<div id="gran-params"></div>
+				</div>
+				<div id="inst-pad" class="instbody hexbody">
+					<div class="vtool metal wrap"><span class="label">Partials</span>
+						<div class="btn" act="padshape:sine" title="Only the first partial: one band (with Width: a soft choir of one note)">Sine</div>
+						<div class="btn" act="padshape:saw" title="Every partial at 1/n: strings">Saw</div>
+						<div class="btn" act="padshape:square" title="The odd partials at 1/n: hollow, reedy">Square</div>
+						<div class="btn" act="padshape:organ" title="Octaves and fifths, like drawbars">Organ</div>
+						<div class="btn" act="padshape:choir" title="Two vowel bumps: an &quot;ah&quot; choir">Choir</div>
+						<div class="btn" act="padshape:glass" title="A few odd partials falling off: glassy">Glass</div>
+						<div class="btn" act="padshape:clear" title="All partials off">Clear</div></div>
+					<harmonics id="pad-bars" title="Drag up / down across the bars to draw the partials' levels; right-click a bar: off. Each partial is a band Width wide."/>
+					<div id="pad-params"></div>
 				</div>
 				<div id="inst-additive" class="instbody hexbody">
 					<div class="vtool metal wrap"><span class="label">Partials</span>
