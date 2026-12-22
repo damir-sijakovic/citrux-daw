@@ -6,6 +6,10 @@ Citrux is an electronic music workstation for IDM, ambient and effects-heavy ele
 It is a pattern-and-playlist DAW for Linux: a 32-channel rack, piano roll, playlist, mixer with
 send buses, automation and audio clips, drawn with GLFW + RmlUi + nanovg.
 
+Citrux is **Linux only** and optimized for it. Its workflow is inspired by the earlier versions of
+FL Studio (the channel rack, patterns and playlist). It is an independent project, not affiliated
+with or endorsed by Image-Line.
+
 **Work in progress.** For now Citrux uses only ALSA, for both audio and MIDI (no JACK, PulseAudio
 or PipeWire support yet).
 
