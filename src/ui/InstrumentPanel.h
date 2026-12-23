@@ -1,6 +1,7 @@
 #pragma once
 #include "audio/Dx7.h"
 #include "audio/WtSynth.h"
+#include "audio/OneSynth.h"
 #include <RmlUi/Core/EventListener.h>
 #include <string>
 #include <vector>
@@ -31,6 +32,9 @@ private:
     void refreshString(bool sliders);
     void refreshGuitar(bool sliders);
     void refreshPad(bool sliders);
+    void refreshOne(bool sliders); // One: its rows (by tab), the patch's name, the effect knobs' names
+    void stepSy1(int dir);         // One: the previous / next .sy1 in the patch's folder
+    void fillSy1Patches(int bank); // One: the bank's patches into the Patch list
     void refreshAcid(bool sliders);
     void refreshOld(bool sliders);
     void refreshNoise(bool sliders);
@@ -43,7 +47,8 @@ private:
     void refreshAdditive(bool sliders); // Additive: its rows (the partials: the bars view)
     void refreshSpectral(bool sliders); // Spectral: its rows, the paint tool (the picture: the canvas)
     void fillDexedVoices(int bank);
-    void syncRow(const ParamInfo& p, const std::string& prefix, int i, float v, std::string& shown, bool sliders);
+    // text: the readout instead of FormatParam's (One: the engine's own units)
+    void syncRow(const ParamInfo& p, const std::string& prefix, int i, float v, std::string& shown, bool sliders, const std::string* text = nullptr);
 
     Rml::ElementDocument* doc_ = nullptr;
     int lastSfRev_ = -1;
@@ -75,6 +80,12 @@ private:
     std::vector<std::string> guitarShown_, padShown_;
     int padChannel_ = -1;
     int guitarChannel_ = -1;
+    std::vector<std::string> oneShown_;
+    std::string oneNameShown_ = "\x01", oneKnobsShown_ = "\x01";
+    int oneChannel_ = -1;
+    std::vector<Sy1Bank> sy1Banks_; // resources/sy1, Documents/citrux-files/sy1
+    int sy1Bank_ = -1;              // the bank listed
+    std::string sy1FileShown_ = "\x01";
     std::vector<std::string> stringShown_, acidShown_, oldShown_, ngenShown_, chipShown_;
     int stringChannel_ = -1, acidChannel_ = -1, oldChannel_ = -1, ngenChannel_ = -1, chipChannel_ = -1;
     std::vector<std::string> drumShown_, dsampShown_;

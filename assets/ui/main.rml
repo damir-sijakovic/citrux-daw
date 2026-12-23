@@ -98,6 +98,8 @@
 			<p><b>Drum samples</b> (resources/samples/drums): recordings of a classic 1980s drum machine, released as public domain by whoever sampled them.</p>
 			<p><b>Breakbeat loops</b> (resources/samples/drumloops): public domain (CC0 1.0).</p>
 			<p><b>Revitar 2</b> guitar model by C. Lawrence Zitnick III, Hermann Seib, Asseca and Markus Kitsinger (github.com/SwooshyCueb/Revitar2): the Guitar instrument, Mozilla Public License 2.0.</p>
+			<p><b>oxo_synth2</b> engine by Francois Chabloz and sl23 (github.com/chab/oxo_synth2): the One instrument, MIT. A clean-room recreation of Synth1 (Daichi Laboratory; not affiliated), which reads its .sy1 patches.</p>
+			<p><b>.sy1 banks</b>: AZur Studio 1-3 by AZur Studio (CC0), Synthhunter by Christoph Mueller, and the bank of Rob "Lunatique" Chang (www.ethereality.info); unchanged, with their readmes.</p>
 			<p><b>LMMS</b> samples (github.com/LMMS/lmms; resources/samples/lmms): by the LMMS developers and contributors, GNU GPL v2 or later.</p>
 			<p><b>DX7 voice banks</b> (resources/dx7): a public-domain DX7 patch collection, homepages.abdn.ac.uk/d.j.benson/pages/html/dx7.html.</p>
 			<p><b>Propaganda</b> seamless tiles by Bowie J. Poag (the .JPG files in resources/backdrops; github.com/BenjaminHCCarr/PropagandaTiles): free to use, GNU GPL v2.</p>
@@ -245,6 +247,7 @@
 				<div class="mitem" act="rackrep:dsamp">Drum Sampler (16 pads)</div>
 				<div class="mitem" act="rackrep:vocal">Vocal (MBROLA voice)</div>
 				<div class="mitem" act="rackrep:granular">Granular</div>
+				<div class="mitem" act="rackrep:onesynth">One (classic VA, plays .sy1)</div>
 				<div class="mitem" act="rackrep:padsynth">Pad (wide FFT partials)</div>
 				<div class="mitem" act="rackrep:additive">Additive (16 partials)</div>
 				<div class="mitem" act="rackrep:spectral">Spectral (paint the sound)</div>
@@ -270,6 +273,7 @@
 						<option value="dsamp">Drum Sampler (16 pads)</option>
 						<option value="vocal">Vocal (MBROLA voice)</option>
 						<option value="granular">Granular</option>
+						<option value="onesynth">One (classic VA, plays .sy1)</option>
 						<option value="padsynth">Pad (wide FFT partials)</option>
 						<option value="additive">Additive (16 partials)</option>
 						<option value="spectral">Spectral (paint the sound)</option>
@@ -633,6 +637,28 @@
 					<div id="acid-filter"></div>
 					<div class="fmhead">Accent / slide</div>
 					<div id="acid-play"></div>
+				</div>
+				<div id="inst-one" class="instbody hexbody">
+					<div class="irow2"><span class="label">Patch</span><div class="screen ival" id="one-name">INIT</div>
+						<div class="btn" act="one:prev" title="The previous .sy1 patch in the same folder">&lt;</div>
+						<div class="btn" act="one:next" title="The next .sy1 patch in the same folder">&gt;</div>
+						<div class="btn" act="one:load" title="Load a .sy1 patch (Synth1's patch files; a bank is a folder of them: step through it with &lt; and &gt;)">Load .sy1...</div>
+						<div class="btn" act="one:save" title="Save this sound as a .sy1 patch (loads back in Synth1 and its recreations too)">Save .sy1...</div></div>
+					<div class="irow2"><span class="label">Bank</span><select id="one-bank" title="The .sy1 banks: resources/sy1 and Documents/citrux-files/sy1 (every folder of .sy1 files is a bank)"></select><select id="one-patch" title="The bank's patches"></select></div>
+					<div class="vtool metal wrap dxtabs">
+						<div class="btn on" id="one-tb0" act="itab:one:0" title="Oscillator 1 (with its sub), oscillator 2 (sync, ring mod), their mix">Osc</div>
+						<div class="btn" id="one-tb1" act="itab:one:1" title="The filter and its envelope">Filter</div>
+						<div class="btn" id="one-tb2" act="itab:one:2" title="The amp envelope, gain, pan, volume">Amp</div>
+						<div class="btn" id="one-tb3" act="itab:one:3" title="The mod envelope (osc 2 pitch, FM, pulse width) and the two LFOs">Mod</div>
+						<div class="btn" id="one-tb4" act="itab:one:4" title="Poly / mono / legato, portamento, unison, the arpeggiator, the mod wheel">Voice</div>
+						<div class="btn" id="one-tb5" act="itab:one:5" title="Its own effect (distortion, decimator, ring mod, compressor, phasers), EQ, delay and chorus">Effects</div>
+					</div>
+					<div id="one-t0"><div id="one-r0"></div></div>
+					<div id="one-t1" style="display: none;"><div id="one-r1"></div></div>
+					<div id="one-t2" style="display: none;"><div id="one-r2"></div></div>
+					<div id="one-t3" style="display: none;"><div id="one-r3"></div></div>
+					<div id="one-t4" style="display: none;"><div id="one-r4"></div></div>
+					<div id="one-t5" style="display: none;"><div id="one-r5"></div></div>
 				</div>
 				<div id="inst-guitar" class="instbody hexbody">
 					<div class="vtool metal wrap dxtabs">

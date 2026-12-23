@@ -300,6 +300,15 @@ void setupCallbacks(GLFWwindow* w)
             for (char& c : ext) c = char(std::tolower(static_cast<unsigned char>(c)));
             if (ext == ".sf2") { daw::State().pendingSf = p; break; }
             if (ext == ".wav" || ext == ".flac" || ext == ".ogg") { daw::UseChannel(daw::State().channel); daw::AssignSample(daw::State().channel, p); break; }
+            if (ext == ".sy1") { // a One patch: onto the selected One channel, else a new One channel
+                int ch = daw::State().channel;
+                if (!daw::Audio().IsOne(ch)) ch = daw::AddInstrument(daw::Instrument::One);
+                if (ch < 0) break; // (it said why: all channels in use)
+                std::string err;
+                if (!daw::Audio().one[ch].LoadSy1(p, err)) daw::State().notify(err);
+                else { daw::State().notify("LOADED " + daw::Audio().one[ch].patchName); daw::State().touch(); }
+                break;
+            }
         }
     });
     glfwSetWindowCloseCallback(w, [](GLFWwindow* win) { // ask first ("save changes?")

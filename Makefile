@@ -108,6 +108,7 @@ $(BUILD)/$(DEX)/%.o: $(DEX)/%.cpp
 	@echo "  CXX  $<"
 	@$(CXX) -std=c++17 $(OPT) -MMD -MP $(DEX_CFLAGS) -w -c $< -o $@
 $(BUILD)/src/audio/DexedSynth.o: CXXFLAGS += $(DEX_FLAGS)
+$(BUILD)/src/audio/OneSynth.o: CXXFLAGS += -std=c++20 -Ivendor/oxo_synth2/EngineCore # oxo_synth2's engine (One) needs C++20
 
 
 $(BUILD)/$(NVG)/%.o: $(NVG)/%.c

@@ -14,7 +14,7 @@ with or endorsed by Image-Line.
 or PipeWire support yet).
 
 * **Instruments**: SoundFont (one `.sf2` per channel), Sampler, Drum Sampler, Slicer, Drum Synth,
-  HexWave, Wavetable, FM (Dexed, and an exact DX7), Mono, Acid, Oldtimer, Strings, Guitar, Pad, Chip, Granular,
+  HexWave, Wavetable, FM (Dexed, and an exact DX7), Mono, Acid, Oldtimer, Strings, Guitar, Pad, One (plays Synth1 `.sy1` patches), Chip, Granular,
   Additive, Spectral (paint the sound), Noise and a singing voice (MBROLA).
 * **68 effects**: audio effects (dynamics, filters, delays, reverbs, convolution, distortion,
   spectral and guitar pedals), modulators, and note effects that sit before the instrument
@@ -280,6 +280,35 @@ songs, presets and recordings in `~/Documents/citrux-files`, settings in `~/.con
     change rebuilds the loops in the background (a fraction of a second; an export waits for them).
   - 16 voices, each starting at a random point of the loop; pitch bend. Presets in
     `presets/instrument/pad`. Remote: `pad <ch> shape=choir shape_b=glass morphenv=100 width=60 attack=900`.
+* **One** (Add instrument… > One): a classic two-oscillator virtual-analog synth that plays
+  **Synth1 `.sy1` patches**. Its engine is oxo_synth2's (`vendor/oxo_synth2`, MIT): a clean-room
+  recreation of that freeware synth, tuned against renders of the original, so the thousands of free
+  patches on the web sound as intended. The Instrument window in tabs:
+  - **Osc**: osc 1 (sine / saw / pulse / triangle, detune, FM by osc 2, a sub oscillator), osc 2
+    (saw / pulse / triangle / noise, pitch, fine, key track, **sync**, **ring mod**), their mix, pulse
+    width, key shift, fine tune, phase.
+  - **Filter**: LP 12 / LP 24 / HP 12 / BP 12 / LP DL, cutoff, resonance, env amount, key track,
+    saturation, velocity, its ADSR. **Amp**: ADSR, gain, velocity, pan, volume.
+  - **Mod**: the mod envelope (osc 2 pitch, FM or pulse width: the classic sync sweep) and two LFOs
+    (to osc 2, both oscillators, filter, amp, pulse width, FM or pan; tempo / key sync).
+  - **Voice**: poly / mono / legato, polyphony, portamento, bend range, **unison** (2-8 voices,
+    detune, pan spread, pitch), the **arpeggiator**, the mod wheel's two routings.
+  - **Effects**: its own effect (two distortions, digital distortion, decimator, ring mod,
+    compressor, four phasers), EQ, delay and chorus: part of the patch, as many patches need them.
+  - **Patches**: *Load .sy1…*, *Save .sy1…* (loads back into Synth1 and its recreations), and **<** /
+    **>** step through the other `.sy1` files in the same folder (a bank is a folder of them). A `.sy1`
+    dropped on the window loads into the selected One channel (or a new one). Old-version patches
+    are converted as the original does.
+  - **Bank**: two lists under the patch name, a bank and its patches; choosing a patch loads it. Every
+    folder of `.sy1` files in `resources/sy1` or `Documents/citrux-files/sy1` is a bank. Five free
+    banks ship (358 patches, see the credits): AZur Studio 1, 2 and 3 (basses, leads, pads, FX),
+    Christoph Mueller's Synthhunter and Lunatique's (arps, pads, keys, bells, basses).
+  - 15 presets of our own in `presets/instrument/one` (leads, basses, pads, bells, an arpeggio, a
+    wobble); ☰ presets, Randomize (the sound; voice, effects and volume stay), Reset (the init saw).
+    Every setting can be automated, except Polyphony and the mod wheel's routing.
+    Remote: `one <ch> sy1=/path/patch.sy1`, `one <ch> bank=Lunatique patch=3` (a name or a number),
+    `sy1_banks` / `sy1_banks Lunatique` (the banks, a bank's patches),
+    `one <ch> preset="Acid Bass" cutoff=50 playmode=mono`.
 * **Guitar** (Add instrument… > Guitar): Revitar 2's physically modelled guitar (by C. Lawrence
   Zitnick III; github.com/SwooshyCueb/Revitar2, MPL-2.0; its synthesis is in
   `src/audio/GuitarSynth.*`). Six strings, each up to 120 masses joined by springs; a pick pulls a
@@ -1149,6 +1178,15 @@ The Guitar instrument (`src/audio/GuitarSynth.*`) is adapted from Revitar 2 (C. 
 Hermann Seib, Asseca, Markus Kitsinger; [Revitar2](https://github.com/SwooshyCueb/Revitar2)), under the
 Mozilla Public License 2.0 (those files stay MPL-2.0). The samples in `resources/samples/lmms` are from
 [LMMS](https://github.com/LMMS/lmms) (its `data/samples`; GNU GPL v2 or later).
+The One instrument's engine (`vendor/oxo_synth2`) is the EngineCore of
+[oxo_synth2](https://github.com/chab/oxo_synth2) (Francois Chabloz, sl23), MIT. Synth1 is the work of
+Daichi Laboratory; neither oxo_synth2 nor Citrux is affiliated with or endorsed by it, and no Synth1
+code or artwork is included: `.sy1` files are read for compatibility.
+The `.sy1` banks in `resources/sy1` are the authors' files, unchanged, each with its readme (from the
+synth1_202202 collection on archive.org): AZur Studio 1-3 by AZur Studio (bji.yukihotaru.com),
+CC0 1.0 (public domain); Synthhunter by Christoph Mueller ("feel free to redistribute them and to use
+them in your own music"); Lunatique's bank by Rob "Lunatique" Chang (www.ethereality.info),
+redistributed with its readme as it asks.
 
 The Vocal instrument links MBROLA (`vendor/MBROLA-master`), which is under the GNU Affero General
 Public License, version 3: the program built with it is distributed under the AGPL-3.0 as a whole

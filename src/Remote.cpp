@@ -6,6 +6,7 @@
 #include "Quantize.h"
 #include "audio/Dx7.h"
 #include "audio/Engine.h"
+#include "audio/OneSynth.h"
 #include <algorithm>
 #include <cctype>
 #include <cerrno>
@@ -44,6 +45,8 @@
 //   additive <ch> [shape=saw] [partials=100,50,33] [shape_b= partials_b=] [morph= morphenv= morphtime=] [param=value ...]   make the channel Additive (16 sine partials) and set it
 //   spectral <ch> [shape=organ] [param=value ...]   make the channel Spectral (a painted picture of the sound) and set it
 //   guitar <ch> [preset=name] [param=value ...]     make the channel a Guitar (Revitar 2's modelled strings) and set it
+//   one <ch> [sy1=/path/patch.sy1 | bank=name patch=name|number] [preset=name] [name=patch name] [param=value ...]
+//   sy1_banks [bank]                       the .sy1 banks (resources/sy1, Documents/citrux-files/sy1), or one bank's patches   make the channel One (a classic VA synth that plays .sy1 patches) and set it
 //   pad <ch> [shape=choir] [shape_b=glass] [morph= morphenv= morphtime=] [preset=name] [param=value ...]   make the channel a Pad (FFT-built wide partials) and set it
 //   drums <ch> [reset]                     make the channel a Drum Synth (the default kit: every GM drum, pads 1-47)
 //   drum_pad <ch> <1-48> [model=] [key=36|none|clap] [level=] [pan=] [tune=] [decay=] [tone=] [snap=] [drive=] [velocity=] [choke=]
@@ -455,6 +458,13 @@ std::string channelJson(int c)
         const auto& ps = AcidParams::Params();
         for (size_t k = 0; k < ps.size(); ++k) o += std::string(k ? "," : "") + q(squash(ps[k].name)) + ":" + q(FormatParam(ps[k], eng.acid[c].Get(int(k))));
         o += "}";
+    } else if (eng.IsOne(c)) {
+        o += ",\"type\":\"one\",\"patch\":" + q(eng.one[c].patchName) + ",\"params\":{";
+        const auto& ps = OneParams::Params();
+        bool first = true;
+        for (size_t k = 0; k < ps.size(); ++k)
+            if (ps[k].kind != ParamInfo::Kind::Hidden) { o += std::string(first ? "" : ",") + q(squash(ps[k].name)) + ":" + q(eng.one[c].Text(int(k))); first = false; }
+        o += "}";
     } else if (eng.IsPad(c)) {
         o += ",\"type\":\"pad\",\"params\":{";
         const auto& ps = PadParams::Params();
@@ -841,18 +851,18 @@ std::string RemoteServer::handle(const std::string& line)
         if (cmd == "channel_replace") { // channel_replace <ch> soundfont|sample|hexwave|fm|wavetable|mono|slicer: patterns, mixer, effects stay
             const int c = channelArg(arg(t, 1, "channel"), false, false);
             const std::string kind = lower(arg(t, 2, "instrument kind"));
-            if (kind != "soundfont" && kind != "sample" && kind != "hexwave" && kind != "fm" && kind != "dexed" && kind != "wavetable" && kind != "mono" && kind != "slicer" && kind != "drums" && kind != "string" && kind != "acid" && kind != "oldtimer" && kind != "noise" && kind != "empty" && kind != "chip" && kind != "drumsampler" && kind != "vocal" && kind != "granular" && kind != "additive" && kind != "spectral" && kind != "guitar" && kind != "pad")
-                fail("channel_replace takes soundfont, sample, hexwave, fm, wavetable, mono, slicer, drums, string, acid, oldtimer, noise, empty, chip, drumsampler, vocal, granular, additive, spectral, guitar or pad");
-            ReplaceInstrument(c, kind == "sample" ? Instrument::Sample : kind == "hexwave" ? Instrument::HexWave : kind == "mono" ? Instrument::Mono : kind == "drums" ? Instrument::Drums : kind == "string" ? Instrument::String : kind == "acid" ? Instrument::Acid : kind == "oldtimer" ? Instrument::Oldtimer : kind == "noise" ? Instrument::NoiseGen : kind == "empty" ? Instrument::Empty : kind == "drumsampler" ? Instrument::DrumSampler : kind == "vocal" ? Instrument::Vocal : kind == "granular" ? Instrument::Granular : kind == "additive" ? Instrument::Additive : kind == "spectral" ? Instrument::Spectral : kind == "guitar" ? Instrument::Guitar : kind == "pad" ? Instrument::Pad : kind == "chip" ? Instrument::Chip
+            if (kind != "soundfont" && kind != "sample" && kind != "hexwave" && kind != "fm" && kind != "dexed" && kind != "wavetable" && kind != "mono" && kind != "slicer" && kind != "drums" && kind != "string" && kind != "acid" && kind != "oldtimer" && kind != "noise" && kind != "empty" && kind != "chip" && kind != "drumsampler" && kind != "vocal" && kind != "granular" && kind != "additive" && kind != "spectral" && kind != "guitar" && kind != "pad" && kind != "one")
+                fail("channel_replace takes soundfont, sample, hexwave, fm, wavetable, mono, slicer, drums, string, acid, oldtimer, noise, empty, chip, drumsampler, vocal, granular, additive, spectral, guitar, pad or one");
+            ReplaceInstrument(c, kind == "sample" ? Instrument::Sample : kind == "hexwave" ? Instrument::HexWave : kind == "mono" ? Instrument::Mono : kind == "drums" ? Instrument::Drums : kind == "string" ? Instrument::String : kind == "acid" ? Instrument::Acid : kind == "oldtimer" ? Instrument::Oldtimer : kind == "noise" ? Instrument::NoiseGen : kind == "empty" ? Instrument::Empty : kind == "drumsampler" ? Instrument::DrumSampler : kind == "vocal" ? Instrument::Vocal : kind == "granular" ? Instrument::Granular : kind == "additive" ? Instrument::Additive : kind == "spectral" ? Instrument::Spectral : kind == "guitar" ? Instrument::Guitar : kind == "pad" ? Instrument::Pad : kind == "one" ? Instrument::One : kind == "chip" ? Instrument::Chip
                                  : kind == "slicer" ? Instrument::Slicer : kind == "wavetable" ? Instrument::Wavetable
                                  : kind == "fm" || kind == "dexed" ? Instrument::Dexed : Instrument::SoundFont);
             return "{\"ok\":true," + channelJson(c).substr(1) + "}";
         }
         if (cmd == "channel_add") { // channel_add soundfont|sample|hexwave -> the new channel
             const std::string kind = lower(arg(t, 1, "soundfont, sample or hexwave"));
-            if (kind != "soundfont" && kind != "sample" && kind != "hexwave" && kind != "fm" && kind != "wavetable" && kind != "dexed" && kind != "mono" && kind != "slicer" && kind != "drums" && kind != "string" && kind != "acid" && kind != "oldtimer" && kind != "noise" && kind != "empty" && kind != "chip" && kind != "drumsampler" && kind != "vocal" && kind != "granular" && kind != "additive" && kind != "spectral" && kind != "guitar" && kind != "pad")
-                fail("channel_add takes soundfont, sample, hexwave, fm (Dexed), wavetable, mono, slicer, drums (Drum Synth), string, acid, oldtimer, noise, empty, chip, drumsampler, vocal, granular, additive, spectral, guitar or pad");
-            const int c = AddInstrument(kind == "sample" ? Instrument::Sample : kind == "hexwave" ? Instrument::HexWave : kind == "mono" ? Instrument::Mono : kind == "drums" ? Instrument::Drums : kind == "string" ? Instrument::String : kind == "acid" ? Instrument::Acid : kind == "oldtimer" ? Instrument::Oldtimer : kind == "noise" ? Instrument::NoiseGen : kind == "empty" ? Instrument::Empty : kind == "drumsampler" ? Instrument::DrumSampler : kind == "vocal" ? Instrument::Vocal : kind == "granular" ? Instrument::Granular : kind == "additive" ? Instrument::Additive : kind == "spectral" ? Instrument::Spectral : kind == "guitar" ? Instrument::Guitar : kind == "pad" ? Instrument::Pad : kind == "chip" ? Instrument::Chip : kind == "slicer" ? Instrument::Slicer
+            if (kind != "soundfont" && kind != "sample" && kind != "hexwave" && kind != "fm" && kind != "wavetable" && kind != "dexed" && kind != "mono" && kind != "slicer" && kind != "drums" && kind != "string" && kind != "acid" && kind != "oldtimer" && kind != "noise" && kind != "empty" && kind != "chip" && kind != "drumsampler" && kind != "vocal" && kind != "granular" && kind != "additive" && kind != "spectral" && kind != "guitar" && kind != "pad" && kind != "one")
+                fail("channel_add takes soundfont, sample, hexwave, fm (Dexed), wavetable, mono, slicer, drums (Drum Synth), string, acid, oldtimer, noise, empty, chip, drumsampler, vocal, granular, additive, spectral, guitar, pad or one");
+            const int c = AddInstrument(kind == "sample" ? Instrument::Sample : kind == "hexwave" ? Instrument::HexWave : kind == "mono" ? Instrument::Mono : kind == "drums" ? Instrument::Drums : kind == "string" ? Instrument::String : kind == "acid" ? Instrument::Acid : kind == "oldtimer" ? Instrument::Oldtimer : kind == "noise" ? Instrument::NoiseGen : kind == "empty" ? Instrument::Empty : kind == "drumsampler" ? Instrument::DrumSampler : kind == "vocal" ? Instrument::Vocal : kind == "granular" ? Instrument::Granular : kind == "additive" ? Instrument::Additive : kind == "spectral" ? Instrument::Spectral : kind == "guitar" ? Instrument::Guitar : kind == "pad" ? Instrument::Pad : kind == "one" ? Instrument::One : kind == "chip" ? Instrument::Chip : kind == "slicer" ? Instrument::Slicer
                                         : kind == "wavetable" ? Instrument::Wavetable : kind == "dexed" || kind == "fm" ? Instrument::Dexed
                                         : Instrument::SoundFont);
             if (c < 0) fail("all " + std::to_string(kChannels) + " channels are in use");
@@ -1213,6 +1223,95 @@ std::string RemoteServer::handle(const std::string& line)
                 else v = float(toNum(val, p.name));
                 if (v < p.min || v > p.max) fail(std::string(p.name) + " must be " + num(p.min) + ".." + num(p.max));
                 eng.pad[c].Set(idx, v);
+            }
+            st.touch();
+            return "{\"ok\":true," + channelJson(c).substr(1) + "}";
+        }
+        if (cmd == "sy1_banks") { // sy1_banks [bank]: the banks with their sizes, or a bank's patch names
+            const auto banks = FindSy1Banks({st.root + "/resources/sy1", UserFilesDir() + "/sy1"});
+            std::string o = "{\"ok\":true,";
+            if (t.size() > 1) {
+                const std::string want = squash(t[1]);
+                for (const auto& b : banks) {
+                    if (squash(b.name) != want) continue;
+                    o += "\"bank\":" + q(b.name) + ",\"patches\":[";
+                    for (size_t k = 0; k < b.files.size(); ++k) o += std::string(k ? "," : "") + q(Sy1PatchName(b.files[k]));
+                    return o + "]}";
+                }
+                fail("no .sy1 bank '" + t[1] + "'");
+            }
+            o += "\"banks\":[";
+            for (size_t k = 0; k < banks.size(); ++k) o += std::string(k ? "," : "") + "{\"name\":" + q(banks[k].name) + ",\"patches\":" + std::to_string(banks[k].files.size()) + "}";
+            return o + "]}";
+        }
+        if (cmd == "one") { // one <ch> [sy1=path] [preset=name] [param=value ...]: the One synth (plays .sy1 patches)
+            const int c = channelArg(arg(t, 1, "channel"), false);
+            if (!eng.IsOne(c)) ReplaceInstrument(c, Instrument::One);
+            OneParams& op = eng.one[c];
+            const auto& ps = OneParams::Params();
+            const auto opts = options(t, 2);
+            std::string err;
+            if (auto sy = opts.find("sy1"); sy != opts.end() && !op.LoadSy1(sy->second, err)) fail(err); // a patch file first, then a preset, then the settings on top
+            if (auto bk = opts.find("bank"); bk != opts.end()) { // a bank's patch: by its name or number (1 = the first)
+                const auto banks = FindSy1Banks({st.root + "/resources/sy1", UserFilesDir() + "/sy1"});
+                const Sy1Bank* bank = nullptr;
+                std::string names;
+                for (const auto& b : banks) {
+                    if (squash(b.name) == squash(bk->second)) bank = &b;
+                    names += (names.empty() ? "" : ", ") + b.name;
+                }
+                if (!bank) fail("no .sy1 bank '" + bk->second + "' (has: " + names + ")");
+                const auto pt = opts.find("patch");
+                std::string file;
+                if (pt == opts.end()) file = bank->files.front();
+                else {
+                    for (const auto& f : bank->files)
+                        if (squash(Sy1PatchName(f)) == squash(pt->second)) { file = f; break; }
+                    if (file.empty()) {
+                        const std::string& v = pt->second;
+                        const bool num = !v.empty() && v.find_first_not_of("0123456789") == std::string::npos;
+                        const int k = num && v.size() < 6 ? std::stoi(v) : 0;
+                        if (k < 1 || k > int(bank->files.size()))
+                            fail("no patch '" + v + "' in " + bank->name + " (a name or 1.." + std::to_string(bank->files.size()) + "; sy1_banks " + bank->name + " lists them)");
+                        file = bank->files[size_t(k - 1)];
+                    }
+                }
+                if (!op.LoadSy1(file, err)) fail(err);
+            }
+            if (auto pr = opts.find("preset"); pr != opts.end()) {
+                std::string path, names;
+                std::error_code ec;
+                for (const auto& f : std::filesystem::directory_iterator(InstrumentPresetDir("one"), ec)) {
+                    if (f.path().extension() != ".preset") continue;
+                    if (squash(f.path().stem().string()) == squash(pr->second)) path = f.path().string();
+                    names += (names.empty() ? "" : ", ") + f.path().stem().string();
+                }
+                if (path.empty()) fail("no One preset '" + pr->second + "' (has: " + names + ")");
+                if (!LoadInstrumentPreset(c, path, err)) fail(err);
+            }
+            if (auto nm = opts.find("name"); nm != opts.end()) op.patchName = nm->second; // the patch's name (shown, saved)
+            for (const auto& [key, val] : opts) {
+                if (key == "sy1" || key == "preset" || key == "name" || key == "bank" || key == "patch") continue;
+                int idx = -1;
+                for (size_t k = 0; k < ps.size(); ++k)
+                    if (ps[k].kind != ParamInfo::Kind::Hidden && squash(ps[k].name) == key) idx = int(k);
+                if (idx < 0) {
+                    std::string names = "sy1, bank, patch, preset, name";
+                    for (const auto& p : ps)
+                        if (p.kind != ParamInfo::Kind::Hidden) names += ", " + squash(p.name);
+                    fail("One has no parameter '" + key + "' (has: " + names + ")");
+                }
+                const ParamInfo& p = ps[size_t(idx)];
+                float v;
+                if (p.kind == ParamInfo::Kind::Choice) {
+                    v = -1;
+                    for (size_t k = 0; k < p.choices.size(); ++k)
+                        if (squash(p.choices[k]) == squash(val)) v = float(k);
+                    if (v < 0) v = float(toInt(val, p.name));
+                } else if (p.kind == ParamInfo::Kind::Toggle) v = toBool(val) ? 1.f : 0.f;
+                else v = float(toNum(val, p.name));
+                if (v < p.min || v > p.max) fail(std::string(p.name) + " must be " + num(p.min) + ".." + num(p.max) + (p.kind == ParamInfo::Kind::Choice ? " or a name" : ""));
+                op.Set(idx, v);
             }
             st.touch();
             return "{\"ok\":true," + channelJson(c).substr(1) + "}";

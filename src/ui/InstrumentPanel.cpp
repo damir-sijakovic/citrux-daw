@@ -18,6 +18,8 @@
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
+#include <iterator>
+#include <cctype>
 
 namespace daw {
 
@@ -294,6 +296,25 @@ void InstrumentPanel::Attach(Rml::ElementDocument* doc)
         for (int k = 0; k < 5; ++k)
             if (Rml::Element* e = doc->GetElementById("gtr-r" + std::to_string(k))) e->SetInnerRML(gs[k]);
         guitarShown_.assign(size_t(GuitarParams::kCount), std::string("\x01"));
+    }
+    // One: rows by tab (Osc, Filter, Amp, Mod, Voice, Effects), with section headings
+    {
+        const auto& ops = OneParams::Params();
+        std::string os[OneParams::kTabs];
+        for (const OneParams::Row& r : OneParams::Layout()) {
+            if (r.heading) os[r.tab] += "<div class=\"fmhead\">" + esc(r.heading) + "</div>";
+            else os[r.tab] += paramRow(ops[size_t(r.param)], "onp", r.param);
+        }
+        for (int k = 0; k < OneParams::kTabs; ++k)
+            if (Rml::Element* e = doc->GetElementById("one-r" + std::to_string(k))) e->SetInnerRML(os[k]);
+        oneShown_.assign(size_t(OneParams::kCount), std::string("\x01"));
+        sy1Banks_ = FindSy1Banks({State().root + "/resources/sy1", UserFilesDir() + "/sy1"});
+        if (auto* sel = dynamic_cast<Rml::ElementFormControlSelect*>(doc->GetElementById("one-bank"))) {
+            for (size_t i = 0; i < sy1Banks_.size(); ++i)
+                sel->Add(std::string(kNoTrMark) + esc(sy1Banks_[i].name + " (" + std::to_string(sy1Banks_[i].files.size()) + ")"), std::to_string(i));
+            if (sy1Banks_.empty()) sel->Add("(no banks: put folders of .sy1 files in Documents/citrux-files/sy1)", "");
+        }
+        fillSy1Patches(sy1Banks_.empty() ? -1 : 0);
     }
     // Acid: rows by section
     {
@@ -610,10 +631,10 @@ void InstrumentPanel::refreshDexed(bool sliders)
 }
 
 // Brings one parameter row (made by paramRow) up to date; `shown` remembers the text on screen.
-void InstrumentPanel::syncRow(const ParamInfo& p, const std::string& prefix, int i, float v, std::string& shown, bool sliders)
+void InstrumentPanel::syncRow(const ParamInfo& p, const std::string& prefix, int i, float v, std::string& shown, bool sliders, const std::string* readout)
 {
     const std::string si = std::to_string(i);
-    const std::string text = FormatParam(p, v);
+    const std::string text = readout ? *readout : FormatParam(p, v);
     bool moveSlider = sliders;
     if (text != shown) {
         shown = text;
@@ -693,6 +714,86 @@ void InstrumentPanel::refreshGuitar(bool sliders)
                 if (Rml::Element* row = e->GetParentNode()) row->SetClass("dis", m.Get(ps[size_t(i)].disabledBy) != 0);
     }
     syncing_ = false;
+}
+
+void InstrumentPanel::refreshOne(bool sliders)
+{
+    const OneParams& m = Audio().one[State().channel];
+    syncing_ = true;
+    const auto& ps = OneParams::Params();
+    for (const OneParams::Row& r : OneParams::Layout()) {
+        if (r.heading) continue;
+        const std::string text = m.Text(r.param);
+        syncRow(ps[size_t(r.param)], "onp", r.param, m.Get(r.param), oneShown_[size_t(r.param)], sliders, &text);
+    }
+    // the effect's knobs: named after what they do in this effect (Distortion: amount, tone ...)
+    std::string knobs;
+    for (int i = 79; i <= 81; ++i) knobs += m.Name(i) + "|";
+    if (knobs != oneKnobsShown_) {
+        oneKnobsShown_ = knobs;
+        for (int i = 79; i <= 81; ++i)
+            if (Rml::Element* n = doc_->GetElementById("onpn" + std::to_string(i))) n->SetInnerRML(esc(m.Name(i)));
+    }
+    if (m.patchFile != sy1FileShown_) { // a patch loaded (here, < >, a file, the remote): its bank and patch in the lists
+        sy1FileShown_ = m.patchFile;
+        for (size_t b = 0; b < sy1Banks_.size(); ++b) {
+            const auto& fs = sy1Banks_[b].files;
+            const auto it = std::find(fs.begin(), fs.end(), m.patchFile);
+            if (it == fs.end()) continue;
+            if (int(b) != sy1Bank_) fillSy1Patches(int(b));
+            syncing_ = true;
+            if (auto* sel = dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("one-bank"))) sel->SetValue(std::to_string(b));
+            if (auto* sel = dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("one-patch"))) sel->SetValue(std::to_string(it - fs.begin()));
+            syncing_ = false;
+            break;
+        }
+    }
+    if (m.patchName != oneNameShown_) {
+        oneNameShown_ = m.patchName;
+        if (Rml::Element* n = doc_->GetElementById("one-name")) n->SetInnerRML(std::string(kNoTrMark) + esc(m.patchName)); // a patch name: not translated
+    }
+    syncing_ = false;
+}
+
+void InstrumentPanel::fillSy1Patches(int bank)
+{
+    sy1Bank_ = bank;
+    auto* sel = dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("one-patch"));
+    if (!sel) return;
+    syncing_ = true;
+    sel->RemoveAll();
+    if (bank >= 0 && bank < int(sy1Banks_.size())) {
+        const auto& files = sy1Banks_[size_t(bank)].files;
+        for (size_t k = 0; k < files.size(); ++k)
+            sel->Add(std::string(kNoTrMark) + esc(std::to_string(k + 1) + "  " + Sy1PatchName(files[k])), std::to_string(k));
+        sel->Add("(choose a patch)", "");
+        sel->SetValue(""); // listed; the loaded patch stays until one is chosen
+    }
+    syncing_ = false;
+}
+
+void InstrumentPanel::stepSy1(int dir)
+{
+    AppState& st = State();
+    OneParams& op = Audio().one[st.channel];
+    namespace fs = std::filesystem;
+    if (op.patchFile.empty()) { st.notify("LOAD A .SY1 PATCH FIRST: < AND > STEP THROUGH ITS FOLDER"); return; }
+    std::vector<std::string> files;
+    std::error_code ec;
+    for (const auto& f : fs::directory_iterator(fs::path(op.patchFile).parent_path(), ec)) {
+        std::string ext = f.path().extension().string();
+        std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+        if (ext == ".sy1" && f.is_regular_file(ec)) files.push_back(f.path().string());
+    }
+    if (files.empty()) { st.notify("NO .SY1 PATCHES NEXT TO IT"); return; }
+    std::sort(files.begin(), files.end());
+    const auto it = std::find(files.begin(), files.end(), op.patchFile);
+    const int n = int(files.size());
+    const int at = it == files.end() ? (dir > 0 ? -1 : 0) : int(it - files.begin());
+    const std::string next = files[size_t(((at + dir) % n + n) % n)];
+    std::string err;
+    if (!op.LoadSy1(next, err)) st.notify(err);
+    else st.touch();
 }
 
 void InstrumentPanel::refreshString(bool sliders)
@@ -1021,6 +1122,9 @@ void InstrumentPanel::Update()
     const bool gtOn = eng.IsGuitar(ch);
     if (gtOn) refreshGuitar(ch != guitarChannel_);
     guitarChannel_ = gtOn ? ch : -1;
+    const bool onOn = eng.IsOne(ch);
+    if (onOn) refreshOne(ch != oneChannel_);
+    oneChannel_ = onOn ? ch : -1;
     const bool acOn = eng.IsAcid(ch);
     if (acOn) refreshAcid(ch != acidChannel_);
     acidChannel_ = acOn ? ch : -1;
@@ -1037,9 +1141,10 @@ void InstrumentPanel::Update()
         std::string asig = std::to_string(ch) + "|" + std::to_string(st.songRevision) + "|" + std::to_string(eng.FxRevision());
         if (asig != autoSig_) {
             autoSig_ = asig;
-            static const std::pair<const char*, const char*> kRows[] = {{"mnp", "mono"}, {"wtp", "wt"}, {"hx", "hex"}, {"dxp", "fm"}, {"sfp", "sfenv"}, {"slp", "slicer"}, {"stp", "string"}, {"acp", "acid"}, {"olp", "oldtimer"}, {"ngp", "noise"}, {"chp", "chip"}, {"vcp", "vocal"}, {"grp", "granular"}, {"adp", "additive"}, {"spp", "spectral"}, {"gtp", "guitar"}, {"pdp", "pad"}};
-            static const int kCounts[] = {MonoParams::kCount, WtParams::kCount, HexParams::kCount, DexedParams::kCount, SfParams::kCount, SlicerParams::kCount, StringParams::kCount, AcidParams::kCount, OldParams::kCount, NoiseGenParams::kCount, ChipParams::kCount, VocalParams::kCount, GranularParams::kCount, AdditiveParams::kCount, SpectralParams::kCount, GuitarParams::kCount, PadParams::kCount};
-            for (int r = 0; r < 17; ++r)
+            static const std::pair<const char*, const char*> kRows[] = {{"mnp", "mono"}, {"wtp", "wt"}, {"hx", "hex"}, {"dxp", "fm"}, {"sfp", "sfenv"}, {"slp", "slicer"}, {"stp", "string"}, {"acp", "acid"}, {"olp", "oldtimer"}, {"ngp", "noise"}, {"chp", "chip"}, {"vcp", "vocal"}, {"grp", "granular"}, {"adp", "additive"}, {"spp", "spectral"}, {"gtp", "guitar"}, {"pdp", "pad"}, {"onp", "one"}};
+            static const int kCounts[] = {MonoParams::kCount, WtParams::kCount, HexParams::kCount, DexedParams::kCount, SfParams::kCount, SlicerParams::kCount, StringParams::kCount, AcidParams::kCount, OldParams::kCount, NoiseGenParams::kCount, ChipParams::kCount, VocalParams::kCount, GranularParams::kCount, AdditiveParams::kCount, SpectralParams::kCount, GuitarParams::kCount, PadParams::kCount, OneParams::kCount};
+            static_assert(std::size(kRows) == std::size(kCounts), "a count for every instrument's rows");
+            for (size_t r = 0; r < std::size(kRows); ++r)
                 for (int i = 0; i < kCounts[r]; ++i)
                     if (Rml::Element* n = doc_->GetElementById(std::string(kRows[r].first) + "n" + std::to_string(i))) {
                         const std::string target = std::string(kRows[r].second) + ":" + AutoChainToken(ch) + ":" + std::to_string(i);
@@ -1109,6 +1214,7 @@ void InstrumentPanel::Update()
         show("inst-string", eng.IsString(ch));
         show("inst-guitar", eng.IsGuitar(ch));
         show("inst-pad", eng.IsPad(ch));
+        show("inst-one", eng.IsOne(ch));
         show("inst-acid", eng.IsAcid(ch));
         show("inst-oldtimer", eng.IsOldtimer(ch));
         show("inst-noise", eng.IsNoiseGen(ch));
@@ -1188,7 +1294,7 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
                 if (AddAutomationLane(target)) { st.openAutomation = true; st.notify("AUTOMATION: " + DescribeAutoTarget(target).label); }
                 return;
             }
-        static const std::pair<const char*, const char*> kRows[] = {{"mnpdef", "mono"}, {"wtpdef", "wt"}, {"hxdef", "hex"}, {"dxpdef", "fm"}, {"sfpdef", "sfenv"}, {"slpdef", "slicer"}, {"stpdef", "string"}, {"acpdef", "acid"}, {"olpdef", "oldtimer"}, {"ngpdef", "noise"}, {"chpdef", "chip"}, {"vcpdef", "vocal"}, {"grpdef", "granular"}, {"adpdef", "additive"}, {"sppdef", "spectral"}, {"gtpdef", "guitar"}, {"pdpdef", "pad"}};
+        static const std::pair<const char*, const char*> kRows[] = {{"mnpdef", "mono"}, {"wtpdef", "wt"}, {"hxdef", "hex"}, {"dxpdef", "fm"}, {"sfpdef", "sfenv"}, {"slpdef", "slicer"}, {"stpdef", "string"}, {"acpdef", "acid"}, {"olpdef", "oldtimer"}, {"ngpdef", "noise"}, {"chpdef", "chip"}, {"vcpdef", "vocal"}, {"grpdef", "granular"}, {"adpdef", "additive"}, {"sppdef", "spectral"}, {"gtpdef", "guitar"}, {"pdpdef", "pad"}, {"onpdef", "one"}};
         for (Rml::Element* x = t; x; x = x->GetParentNode())
             for (const auto& [attr, token] : kRows)
                 if (x->HasAttribute(attr)) {
@@ -1572,6 +1678,66 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
                 const int i = g->GetAttribute<int>("stptog", -1);
                 if (i >= 0 && i < StringParams::kCount) eng.strings[ch].Set(i, eng.strings[ch].Get(i) >= .5f ? 0.f : 1.f);
                 refreshString(true);
+                return;
+            }
+    }
+    if (eng.IsOne(ch)) { // One rows (whole steps: its values are integers)
+        OneParams& op = eng.one[ch];
+        if (e.GetId() == Rml::EventId::Change && t->GetId() == "one-bank") { // its patches listed (loaded when one is chosen)
+            if (!syncing_) fillSy1Patches(std::atoi(e.GetParameter<Rml::String>("value", "-1").c_str()));
+            return;
+        }
+        if (e.GetId() == Rml::EventId::Change && t->GetId() == "one-patch") {
+            const std::string v = e.GetParameter<Rml::String>("value", "");
+            if (syncing_ || v.empty() || sy1Bank_ < 0 || sy1Bank_ >= int(sy1Banks_.size())) return;
+            const auto& files = sy1Banks_[size_t(sy1Bank_)].files;
+            const size_t k = size_t(std::atoi(v.c_str()));
+            if (k >= files.size()) return;
+            std::string err;
+            if (!op.LoadSy1(files[k], err)) st.notify(err);
+            else st.touch();
+            return;
+        }
+        if (e.GetId() == Rml::EventId::Change && t->HasAttribute("onp")) {
+            if (syncing_) return;
+            const int i = t->GetAttribute<int>("onp", -1);
+            if (i < 0 || i >= OneParams::kCount) return;
+            const ParamInfo& p = OneParams::Params()[size_t(i)];
+            const float raw = float(std::atof(e.GetParameter<Rml::String>("value", "0").c_str()));
+            op.Set(i, p.kind == ParamInfo::Kind::Choice ? raw : ParamFromNorm(p, raw));
+            refreshOne(false);
+            return;
+        }
+        if (e.GetId() == Rml::EventId::Dblclick) {
+            Rml::Element* d = t;
+            while (d && !d->HasAttribute("onpdef")) d = d->GetParentNode();
+            if (d) {
+                const int i = d->GetAttribute<int>("onpdef", -1);
+                if (i >= 0 && i < OneParams::kCount) op.Set(i, OneParams::Params()[size_t(i)].def);
+                refreshOne(true);
+                return;
+            }
+        }
+        if (e.GetId() == Rml::EventId::Mousescroll) {
+            Rml::Element* s = t;
+            while (s && !s->HasAttribute("onp")) s = s->GetParentNode();
+            if (s) {
+                const int i = s->GetAttribute<int>("onp", -1);
+                if (i < 0 || i >= OneParams::kCount) return;
+                const ParamInfo& p = OneParams::Params()[size_t(i)];
+                const int dir = e.GetParameter<float>("wheel_delta_y", 0.f) < 0 ? 1 : -1;
+                const float step = e.GetParameter<int>("shift_key", 0) || p.max - p.min <= 24 ? 1.f : 2.f; // Shift: one at a time
+                op.Set(i, op.Get(i) + float(dir) * step);
+                refreshOne(true);
+                e.StopPropagation();
+                return;
+            }
+        }
+        if (e.GetId() == Rml::EventId::Click)
+            if (Rml::Element* g = [&] { Rml::Element* x = t; while (x && !x->HasAttribute("onptog")) x = x->GetParentNode(); return x; }()) {
+                const int i = g->GetAttribute<int>("onptog", -1);
+                if (i >= 0 && i < OneParams::kCount) op.Set(i, op.Get(i) >= .5f ? 0.f : 1.f);
+                refreshOne(true);
                 return;
             }
     }
@@ -2258,6 +2424,13 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
     if (verb == "spctool") { // Spectral: the paint tool
         SpectralCanvas::Settings().tool = std::clamp(std::atoi(rest.c_str()), 0, 4);
         spcChannel_ = -1;
+        return;
+    }
+    if (verb == "one") { // One: .sy1 patches (load / save: a file dialog), the previous / next in the folder
+        if (!eng.IsOne(ch)) return;
+        if (rest == "load") st.chooseSy1 = 1;
+        else if (rest == "save") st.chooseSy1 = 2;
+        else if (rest == "prev" || rest == "next") stepSy1(rest == "next" ? 1 : -1);
         return;
     }
     if (verb == "padshape") { // Pad: the partials from a shape

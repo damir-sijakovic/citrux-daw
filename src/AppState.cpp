@@ -354,6 +354,10 @@ size_t StateHash()
             o << "pad";
             for (int k = 0; k < PadParams::kCount; ++k) o << ',' << eng.pad[c].Get(k);
         }
+        if (eng.IsOne(c)) {
+            o << "one" << eng.one[c].patchName;
+            for (int k = 0; k < OneParams::kCount; ++k) o << ',' << eng.one[c].Get(k);
+        }
         if (eng.IsAcid(c)) {
             o << "acid";
             for (int k = 0; k < AcidParams::kCount; ++k) o << ',' << eng.acid[c].Get(k);
@@ -483,6 +487,7 @@ static void setInstrument(int ch, Instrument kind)
     else if (kind == Instrument::String) { eng.strings[ch].Reset(); eng.SetStringSynth(ch); }
     else if (kind == Instrument::Guitar) { eng.guitar[ch].Reset(); eng.SetGuitar(ch); }
     else if (kind == Instrument::Pad) { eng.pad[ch].Reset(); eng.SetPad(ch); }
+    else if (kind == Instrument::One) { eng.one[ch].Reset(); eng.SetOne(ch); }
     else if (kind == Instrument::Acid) { eng.acid[ch].Reset(); eng.SetAcidSynth(ch); }
     else if (kind == Instrument::Oldtimer) { eng.old[ch].Reset(); eng.SetOldtimer(ch); }
     else if (kind == Instrument::NoiseGen) { eng.ngen[ch].Reset(); eng.SetNoiseGen(ch); }
@@ -941,6 +946,15 @@ void applyInstrument(const Values& v, int c, const std::string& n)
         for (std::string x; std::getline(ps, x, ',') && k < PadParams::kCount; ++k) eng.pad[c].Set(k, float(std::atof(x.c_str())));
         eng.SetPad(c);
     }
+    if (auto ov = v.find("onesynth" + n); ov != v.end()) { // onesynthN=parameters, onenameN=the patch's name
+        eng.one[c].Reset();
+        std::stringstream ps(ov->second);
+        int k = 0;
+        for (std::string x; std::getline(ps, x, ',') && k < OneParams::kCount; ++k) eng.one[c].Set(k, float(std::atof(x.c_str())));
+        if (auto nv = v.find("onename" + n); nv != v.end()) eng.one[c].patchName = nv->second;
+        eng.one[c].PatchLoaded();
+        eng.SetOne(c);
+    }
     if (auto av = v.find("acid" + n); av != v.end()) { // acidN=parameters (after the program line)
         eng.acid[c].Reset();
         std::stringstream ps(av->second);
@@ -1282,6 +1296,11 @@ void writeInstrument(std::ostream& out, int c, const std::string& n, bool withSo
         out << "padsynth" << n << "=";
         for (int k = 0; k < PadParams::kCount; ++k) out << (k ? "," : "") << eng.pad[c].Get(k);
         out << "\n";
+    }
+    if (eng.IsOne(c)) { // onesynthN=all synth parameters, onenameN=the patch's name
+        out << "onesynth" << n << "=";
+        for (int k = 0; k < OneParams::kCount; ++k) out << (k ? "," : "") << eng.one[c].Get(k);
+        out << "\n" << "onename" << n << "=" << eng.one[c].patchName << "\n";
     }
     if (eng.IsAcid(c)) { // acidN=all synth parameters
         out << "acid" << n << "=";

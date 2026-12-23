@@ -208,6 +208,12 @@ def t_instrument(a):
         return daw("oldtimer", ch, *["%s=%s" % (k, value(v)) for k, v in (a.get("oldtimer_params") or {}).items()])
     if a.get("acid") or a.get("acid_params"): # Acid: a mono bass-line synth (goes with the Pattern effect)
         return daw("acid", ch, *["%s=%s" % (k, value(v)) for k, v in (a.get("acid_params") or {}).items()])
+    if a.get("one") or a.get("one_params") or a.get("one_sy1") or a.get("one_bank"): # One: classic VA, plays .sy1 patches
+        words = ["sy1=%s" % a["one_sy1"]] if a.get("one_sy1") else []
+        words += ["bank=%s" % a["one_bank"]] if a.get("one_bank") else []
+        words += ["patch=%s" % a["one_patch"]] if a.get("one_patch") else []
+        words += ["preset=%s" % a["one"]] if isinstance(a.get("one"), str) else []
+        return daw("one", ch, *(words + ["%s=%s" % (k, value(v)) for k, v in (a.get("one_params") or {}).items()]))
     if a.get("pad") or a.get("pad_params"): # Pad: FFT-built wide partials
         words = ["preset=%s" % a["pad"]] if isinstance(a.get("pad"), str) else []
         return daw("pad", ch, *(words + ["%s=%s" % (k, value(v)) for k, v in (a.get("pad_params") or {}).items()]))
@@ -456,6 +462,19 @@ TOOLS = [
          "position % (where it is plucked: low = near the bridge, bright), stiffness % (piano-wire overtones), tension % "
          "(hard plucks start sharp), norm on|off (every note rings Decay), gate on|off (release damps; release ms), velocity %, "
          "widen %, body none|guitar|harp|koto|mandolin, bodyamount %, volume dB. "
+         "Or One (one=true, or one='preset name'; one_sy1='/path/patch.sy1' loads a Synth1 patch file; one_bank + one_patch: a shipped bank's patch by name or "
+         "number, banks: 'AZur Studio 1'..'3' (CC0; basses, leads, FX), 'Christoph Mueller Synthhunter', 'Lunatique' (arps, pads, FX); one_params): "
+         "a classic two-oscillator virtual-analog synth (the engine of oxo_synth2, a recreation of Synth1). Params (names "
+         "squashed, values as the patch stores them, a choice by its name or index): osc1wave sine|saw|pulse|triangle, "
+         "osc1detune / osc1fm (osc 2 modulates osc 1) / sublevel 0-127, subwave, osc2wave saw|pulse|triangle|noise, osc2pitch 0-127 (64 = 0 st), "
+         "osc2fine, sync / ringmod / osc2keytrack on|off, oscmix 0-127 (0 = osc 1, 127 = osc 2), pulsewidth, keyshift -24..24; filtertype "
+         "lp12|lp24|hp12|bp12|lpdl, cutoff, resonance, filterenvamount (64 = 0), filterkeytrack, saturation, filterattack / "
+         "decay / sustain / release; ampattack / decay / sustain / release, ampgain, ampvelocity, pan (64 = centre), volume (64 = 0 dB); "
+         "modenv on|off, modenvto osc2pitch|fm|pulsewidth, modenvamount (64 = 0), modenvattack / decay; lfo1 / lfo2 on|off, "
+         "lfo1to osc2|osc1+2|filter|amp|pulsewidth|fm|pan, lfo1wave, lfo1speed, lfo1depth, lfo1temposync; playmode "
+         "poly|mono|legato, portamento, unison on|off, unisonvoices 2-8, unisondetune; arpeggiator on|off, arporder, arprange, "
+         "arpstep (e.g. 1/16); effect on|off, effecttype, delay / chorus on|off with their settings. The reply lists every "
+         "parameter with its readout. "
          "Or the Pad (pad=true, or pad='preset name' e.g. 'Warm Strings', 'Choir', 'Glass', 'Dark Drone'; pad_params): "
          "an FFT additive synth (PADsynth idea): 16 partials, each a band of frequencies (lush, chorused: pads, choirs, "
          "strings); shape sine|saw|square|organ|choir|glass|clear sets the partials, partial1..partial16 %, width cents "
@@ -511,7 +530,7 @@ TOOLS = [
           "mono": {"type": "boolean"}, "mono_params": {"type": "object"},
           "string": {"type": "boolean"}, "string_params": {"type": "object"},
           "guitar": {"type": ["boolean", "string"]}, "guitar_params": {"type": "object"},
-          "pad": {"type": ["boolean", "string"]}, "pad_params": {"type": "object"},
+          "pad": {"type": ["boolean", "string"]}, "pad_params": {"type": "object"}, "one": {"type": ["boolean", "string"]}, "one_params": {"type": "object"}, "one_sy1": {"type": "string"}, "one_bank": {"type": "string"}, "one_patch": {"type": ["string", "integer"]},
           "acid": {"type": "boolean"}, "acid_params": {"type": "object"},
           "oldtimer": {"type": "boolean"}, "oldtimer_params": {"type": "object"},
           "noise": {"type": "boolean"}, "noise_params": {"type": "object"},

@@ -603,6 +603,19 @@ void WindowManager::Update(double dt)
                 else if (!AssignWavetable(st.channel, dialogKind_ == "wtload1" ? 1 : 0, dialogResult_, err)) st.notify(err);
                 else { st.notify("LOADED " + std::filesystem::path(dialogResult_).stem().string()); st.touch(); }
             }
+            else if (dialogKind_ == "sy1load" || dialogKind_ == "sy1save") {
+                OneParams& op = Audio().one[st.channel];
+                if (!Audio().IsOne(st.channel)) st.notify("the channel is no longer a One synth");
+                else if (dialogKind_ == "sy1load") {
+                    if (!op.LoadSy1(dialogResult_, err)) st.notify(err);
+                    else { st.notify("LOADED " + op.patchName); st.touch(); }
+                } else {
+                    std::string path = dialogResult_;
+                    if (std::filesystem::path(path).extension().empty()) path += ".sy1";
+                    if (!op.SaveSy1(path, err)) st.notify(err);
+                    else { op.patchFile = path; st.notify("SAVED " + std::filesystem::path(path).filename().string()); }
+                }
+            }
             else if (dialogKind_ == "spcimg") {
                 if (!Audio().IsSpectral(st.channel)) st.notify("the channel is no longer a Spectral synth");
                 else if (!SpectralCanvas::LoadPicture(st.channel, dialogResult_, err)) st.notify(err);
@@ -731,6 +744,16 @@ void WindowManager::Update(double dt)
         if (cur.rfind("builtin:", 0) != 0 && std::filesystem::is_regular_file(cur)) start = cur;
         fileDialog(osc ? "wtload1" : "wtload0", std::string("--title='Wavetable for oscillator ") + (osc ? "B" : "A") +
                                                     "' --file-filter='Wavetable (*.wav) | *.wav *.WAV' --file-filter='All files | *' --filename=" + shq(start));
+    }
+    if (st.chooseSy1) { // One: a .sy1 patch to load, or where to save one
+        const bool save = st.chooseSy1 == 2;
+        st.chooseSy1 = 0;
+        const OneParams& op = eng.one[st.channel];
+        std::string start = op.patchFile.empty() ? State().root + "/resources/presets/instrument/one/" : op.patchFile;
+        if (save) start = (op.patchFile.empty() ? start : std::filesystem::path(op.patchFile).parent_path().string() + "/") + op.patchName + ".sy1";
+        fileDialog(save ? "sy1save" : "sy1load", std::string("--title='") + (save ? "Save as a .sy1 patch" : "Load a .sy1 patch") + "'" +
+                                                     (save ? " --save --confirm-overwrite" : "") +
+                                                     " --file-filter='Synth1 patch (*.sy1) | *.sy1 *.SY1' --file-filter='All files | *' --filename=" + shq(start));
     }
     if (st.chooseSpectralPicture) {
         st.chooseSpectralPicture = false;
