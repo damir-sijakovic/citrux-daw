@@ -36,4 +36,13 @@ std::vector<WavetableInfo> WavetableList(const std::string& root); // built-ins 
 std::shared_ptr<const Wavetable> WavetableGet(const std::string& root, const std::string& id, std::string& error);
 std::string WavetableDefaultId(); // "builtin:Basic shapes"
 
+// Tables that are not files (Wavetable 2; the id says how to make them):
+//  "drawn:<32 levels>|<32 levels>": harmonic levels 0..100 of the first and the last frame (32 frames between)
+//  "audio:<path>": a table made from any audio file (WAV, FLAC, Ogg): one cycle of its pitch at up
+//  to 64 points along it (no clear pitch: 2048-sample frames one after another)
+constexpr int kDrawnHarmonics = 32;
+std::string DrawnTableId(const std::vector<int>& start, const std::vector<int>& end);
+bool ParseDrawnTableId(const std::string& id, std::vector<int>& start, std::vector<int>& end); // false: not a drawn id
+std::string DefaultDrawnTableId(); // a saw (1/n) morphing to a square (odd harmonics 1/n)
+
 } // namespace daw

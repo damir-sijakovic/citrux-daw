@@ -294,6 +294,113 @@ std::shared_ptr<Wavetable> loadFile(const std::string& path, std::string& error)
     return build(s->name, path, spectra);
 }
 
+// "drawn:" tables: the start bars morphing into the end bars over 32 frames
+std::shared_ptr<Wavetable> makeDrawn(const std::string& id, std::string& error)
+{
+    std::vector<int> a, b;
+    if (!ParseDrawnTableId(id, a, b)) { error = "not a drawn table: " + id; return nullptr; }
+    auto spec = [](const std::vector<int>& lv) {
+        return fromAmplitudes([&](int h) { return h <= kDrawnHarmonics ? float(lv[size_t(h - 1)]) / 100.f : 0.f; });
+    };
+    const bool same = a == b;
+    return build("Drawn", id, same ? std::vector<Spectrum>{spec(a)} : morph({spec(a), spec(b)}, 32));
+}
+
+// "audio:" tables: the sound's period found by autocorrelation, then one cycle at up to 64 points
+// along it, each resampled to 2048 samples; no clear pitch: 2048-sample frames one after another
+std::shared_ptr<Wavetable> makeFromAudio(const std::string& id, std::string& error)
+{
+    const std::string path = id.substr(6);
+    auto s = LoadWav(path, error);
+    if (!s) return nullptr;
+    const size_t chs = size_t(std::max(1, s->channels));
+    std::vector<float> x(s->frames);
+    for (size_t i = 0; i < s->frames; ++i) {
+        float v = 0;
+        for (size_t c = 0; c < chs; ++c) v += s->data[i * chs + c];
+        x[i] = v / float(chs);
+    }
+    // the sounding part (above -40 dB of the peak)
+    float peak = 0;
+    for (float v : x) peak = std::max(peak, std::fabs(v));
+    if (peak < 1e-6f) { error = "silent: " + path; return nullptr; }
+    size_t b0 = 0, b1 = x.size();
+    while (b0 < b1 && std::fabs(x[b0]) < peak * .01f) ++b0;
+    while (b1 > b0 && std::fabs(x[b1 - 1]) < peak * .01f) --b1;
+    const int rate = std::max(8000, s->rate);
+    const int minLag = std::max(2, rate / 2000), maxLag = rate / 30;
+    // the normalised difference (McLeod): the first strong peak after the lag-0 lobe
+    auto period = [&](size_t at, int lo, int hi, float& clarity) -> float {
+        const int win = std::min<int>(2 * maxLag, int(b1 - at) - hi);
+        clarity = 0;
+        if (win < 64) return 0;
+        std::vector<float> nsdf(size_t(hi + 2), 0.f);
+        for (int lag = lo; lag <= hi + 1; ++lag) {
+            double ac = 0, m = 0;
+            for (int i = 0; i < win; ++i) {
+                const float u = x[at + size_t(i)], w = x[at + size_t(i + lag)];
+                ac += u * w;
+                m += u * u + w * w;
+            }
+            nsdf[size_t(lag)] = m > 0 ? float(2 * ac / m) : 0;
+        }
+        float best = 0;
+        for (int lag = lo + 1; lag <= hi; ++lag) best = std::max(best, nsdf[size_t(lag)]);
+        for (int lag = lo + 1; lag <= hi; ++lag) {
+            const float c = nsdf[size_t(lag)];
+            if (c >= .9f * best && c >= nsdf[size_t(lag - 1)] && c >= nsdf[size_t(lag + 1)]) {
+                const float l = nsdf[size_t(lag - 1)], r = nsdf[size_t(lag + 1)], den = l - 2 * c + r; // parabolic refinement
+                clarity = c;
+                return float(lag) + (std::fabs(den) > 1e-9f ? .5f * (l - r) / den : 0.f);
+            }
+        }
+        return 0;
+    };
+    const std::string name = std::filesystem::path(path).stem().string();
+    float clarity = 0;
+    const size_t probe = b0 + (b1 - b0) / 4;
+    const float p0 = b1 - b0 > size_t(4 * maxLag) ? period(probe, minLag, maxLag, clarity) : 0;
+    std::vector<Spectrum> frames;
+    constexpr int N = 2048;
+    std::vector<float> cyc(N);
+    if (p0 > 0 && clarity > .6f) {
+        std::vector<std::pair<Spectrum, float>> found; // a cycle and its loudness (pauses and noisy bits are dropped below)
+        const int count = int(std::clamp<size_t>((b1 - b0) / size_t(p0 * 2), 1, 64));
+        float per = p0;
+        for (int f = 0; f < count; ++f) {
+            size_t at = b0 + size_t(double(b1 - b0 - size_t(2.5f * p0)) * f / std::max(1, count - 1));
+            float cl = 0; // follow the pitch as it drifts
+            const float pf = period(at, std::max(minLag, int(per * .8f)), std::min(maxLag, int(per * 1.25f) + 1), cl);
+            if (pf > 0 && cl > .5f) per = pf;
+            else continue; // no clear pitch here (a pause, a consonant)
+            for (size_t k = 0; k < size_t(per) && at + size_t(per) + 2 < b1 && !(x[at] <= 0 && x[at + 1] > 0); ++k) ++at; // to an upward zero crossing
+            if (at + size_t(per) + 2 >= x.size()) break;
+            double e = 0;
+            for (int i = 0; i < N; ++i) {
+                const float q = float(at) + per * float(i) / float(N);
+                const size_t qi = size_t(q);
+                cyc[size_t(i)] = x[qi] + (x[qi + 1] - x[qi]) * (q - float(qi));
+                e += double(cyc[size_t(i)]) * cyc[size_t(i)];
+            }
+            found.emplace_back(analyse(cyc.data(), N), float(std::sqrt(e / N)));
+        }
+        float loudest = 0;
+        for (const auto& f : found) loudest = std::max(loudest, f.second);
+        for (auto& f : found)
+            if (f.second >= .05f * loudest) frames.push_back(std::move(f.first));
+    }
+    if (frames.empty()) { // no pitch: the sound in 2048-sample frames, up to 256 of them
+        const size_t len = b1 - b0;
+        if (len < size_t(N)) { error = "too short for a wavetable: " + path; return nullptr; }
+        const int count = int(std::min<size_t>(len / N, 256));
+        for (int f = 0; f < count; ++f) {
+            std::copy(x.begin() + long(b0 + size_t(f) * N), x.begin() + long(b0 + size_t(f + 1) * N), cyc.begin());
+            frames.push_back(analyse(cyc.data(), N));
+        }
+    }
+    return build(name, id, evenLevel(frames));
+}
+
 std::mutex cacheMutex;
 std::map<std::string, std::weak_ptr<const Wavetable>> cache;
 
@@ -336,7 +443,9 @@ std::shared_ptr<const Wavetable> WavetableGet(const std::string& root, const std
             if (auto t = it->second.lock()) return t;
     }
     std::shared_ptr<Wavetable> t;
-    if (id.rfind("builtin:", 0) == 0) {
+    if (id.rfind("drawn:", 0) == 0) t = makeDrawn(id, error);
+    else if (id.rfind("audio:", 0) == 0) t = makeFromAudio(id, error);
+    else if (id.rfind("builtin:", 0) == 0) {
         t = makeBuiltin(id.substr(8));
         if (!t) error = "no built-in wavetable '" + id.substr(8) + "'";
     } else {
@@ -348,8 +457,51 @@ std::shared_ptr<const Wavetable> WavetableGet(const std::string& root, const std
     }
     if (!t) return nullptr;
     std::lock_guard<std::mutex> lock(cacheMutex);
+    for (auto it = cache.begin(); it != cache.end();) it = it->second.expired() ? cache.erase(it) : std::next(it); // (drawn tables come and go)
     cache[id] = t;
     return t;
+}
+
+std::string DrawnTableId(const std::vector<int>& start, const std::vector<int>& end)
+{
+    std::string s = "drawn:";
+    for (int k = 0; k < 2; ++k) {
+        const auto& v = k ? end : start;
+        if (k) s += '|';
+        for (int i = 0; i < kDrawnHarmonics; ++i) s += (i ? "," : "") + std::to_string(i < int(v.size()) ? std::clamp(v[size_t(i)], 0, 100) : 0);
+    }
+    return s;
+}
+
+bool ParseDrawnTableId(const std::string& id, std::vector<int>& start, std::vector<int>& end)
+{
+    if (id.rfind("drawn:", 0) != 0) return false;
+    start.assign(kDrawnHarmonics, 0);
+    end.assign(kDrawnHarmonics, 0);
+    const size_t bar = id.find('|');
+    auto parse = [](const std::string& part, std::vector<int>& v) {
+        size_t i = 0, at = 0;
+        while (i < v.size() && at <= part.size()) {
+            const size_t c = part.find(',', at);
+            v[i++] = std::clamp(std::atoi(part.substr(at, c == std::string::npos ? std::string::npos : c - at).c_str()), 0, 100);
+            if (c == std::string::npos) break;
+            at = c + 1;
+        }
+    };
+    parse(id.substr(6, bar == std::string::npos ? std::string::npos : bar - 6), start);
+    if (bar != std::string::npos) parse(id.substr(bar + 1), end);
+    else end = start;
+    return true;
+}
+
+std::string DefaultDrawnTableId()
+{
+    std::vector<int> a(kDrawnHarmonics), b(kDrawnHarmonics);
+    for (int h = 1; h <= kDrawnHarmonics; ++h) {
+        a[size_t(h - 1)] = int(std::lround(100.0 / h));
+        b[size_t(h - 1)] = h % 2 ? int(std::lround(100.0 / h)) : 0;
+    }
+    return DrawnTableId(a, b);
 }
 
 } // namespace daw

@@ -53,6 +53,12 @@
 //   hexwave <ch> [param=value ...]         make the channel a HexWave synth and set its parameters
 //   wavetables                             wavetables (built-in, and file: .wav under resources/wavetables)
 //   wavetable <ch> [a=table] [b=table] [param=value ...]
+//   wavetable2 <ch> [a=table] [b=table] [c=table] [preset=name] [param=value ...]   Wavetable 2 (warps, sub / noise, two filters,
+//                                          3 envelopes, 2 LFOs, a mod matrix: mod1source=lfo1 mod1destination="a position"
+//                                          mod1amount=40); a table: a wavetables name, a .wav path, audio=/path/any.wav|flac|ogg
+//                                          (a table made from a sound) or drawn (harmonic bars); the mod osc: aringmod=50
+//                                          aphasemod=30 modoscpitch=7; the stepper: step1..step16=-100..100, stepperdivision=1/16,
+//                                          mod1source=stepper
 //                                          make the channel a wavetable synth, pick tables, set parameters
 //   fm <ch> [voice=bank/name|bank:N|name|init] [engine=modern|marki|opl] [volume=dB] [bendrange=st]
 //         [wheelrange=0..99] [wheeltopitch= wheeltoamp= wheeltoegbias=on|off] [op1..op6=on|off]
@@ -388,6 +394,13 @@ std::string channelJson(int c)
         auto tname = [](const std::string& id) { return id.rfind("builtin:", 0) == 0 ? id.substr(8) : id; };
         o += ",\"type\":\"wavetable\",\"a\":" + q(tname(w.table[0])) + ",\"b\":" + q(tname(w.table[1])) + ",\"params\":{";
         const auto& ps = WtParams::Params();
+        for (size_t k = 0; k < ps.size(); ++k) o += std::string(k ? "," : "") + q(squash(ps[k].name)) + ":" + q(FormatParam(ps[k], w.Get(int(k))));
+        o += "}";
+    } else if (eng.IsWt2(c)) {
+        const Wt2Params& w = eng.wt2[c];
+        auto tname = [](const std::string& id) { return id.rfind("builtin:", 0) == 0 ? id.substr(8) : id.rfind("drawn:", 0) == 0 ? std::string("drawn") : id; };
+        o += ",\"type\":\"wavetable2\",\"a\":" + q(tname(w.table[0])) + ",\"b\":" + q(tname(w.table[1])) + ",\"c\":" + q(tname(w.table[2])) + ",\"params\":{";
+        const auto& ps = Wt2Params::Params();
         for (size_t k = 0; k < ps.size(); ++k) o += std::string(k ? "," : "") + q(squash(ps[k].name)) + ":" + q(FormatParam(ps[k], w.Get(int(k))));
         o += "}";
     } else if (eng.IsSlicer(c)) {
@@ -851,18 +864,18 @@ std::string RemoteServer::handle(const std::string& line)
         if (cmd == "channel_replace") { // channel_replace <ch> soundfont|sample|hexwave|fm|wavetable|mono|slicer: patterns, mixer, effects stay
             const int c = channelArg(arg(t, 1, "channel"), false, false);
             const std::string kind = lower(arg(t, 2, "instrument kind"));
-            if (kind != "soundfont" && kind != "sample" && kind != "hexwave" && kind != "fm" && kind != "dexed" && kind != "wavetable" && kind != "mono" && kind != "slicer" && kind != "drums" && kind != "string" && kind != "acid" && kind != "oldtimer" && kind != "noise" && kind != "empty" && kind != "chip" && kind != "drumsampler" && kind != "vocal" && kind != "granular" && kind != "additive" && kind != "spectral" && kind != "guitar" && kind != "pad" && kind != "one")
+            if (kind != "soundfont" && kind != "sample" && kind != "hexwave" && kind != "fm" && kind != "dexed" && kind != "wavetable" && kind != "mono" && kind != "slicer" && kind != "drums" && kind != "string" && kind != "acid" && kind != "oldtimer" && kind != "noise" && kind != "empty" && kind != "chip" && kind != "drumsampler" && kind != "vocal" && kind != "granular" && kind != "additive" && kind != "spectral" && kind != "guitar" && kind != "pad" && kind != "one" && kind != "wavetable2")
                 fail("channel_replace takes soundfont, sample, hexwave, fm, wavetable, mono, slicer, drums, string, acid, oldtimer, noise, empty, chip, drumsampler, vocal, granular, additive, spectral, guitar, pad or one");
-            ReplaceInstrument(c, kind == "sample" ? Instrument::Sample : kind == "hexwave" ? Instrument::HexWave : kind == "mono" ? Instrument::Mono : kind == "drums" ? Instrument::Drums : kind == "string" ? Instrument::String : kind == "acid" ? Instrument::Acid : kind == "oldtimer" ? Instrument::Oldtimer : kind == "noise" ? Instrument::NoiseGen : kind == "empty" ? Instrument::Empty : kind == "drumsampler" ? Instrument::DrumSampler : kind == "vocal" ? Instrument::Vocal : kind == "granular" ? Instrument::Granular : kind == "additive" ? Instrument::Additive : kind == "spectral" ? Instrument::Spectral : kind == "guitar" ? Instrument::Guitar : kind == "pad" ? Instrument::Pad : kind == "one" ? Instrument::One : kind == "chip" ? Instrument::Chip
+            ReplaceInstrument(c, kind == "sample" ? Instrument::Sample : kind == "hexwave" ? Instrument::HexWave : kind == "mono" ? Instrument::Mono : kind == "drums" ? Instrument::Drums : kind == "string" ? Instrument::String : kind == "acid" ? Instrument::Acid : kind == "oldtimer" ? Instrument::Oldtimer : kind == "noise" ? Instrument::NoiseGen : kind == "empty" ? Instrument::Empty : kind == "drumsampler" ? Instrument::DrumSampler : kind == "vocal" ? Instrument::Vocal : kind == "granular" ? Instrument::Granular : kind == "additive" ? Instrument::Additive : kind == "spectral" ? Instrument::Spectral : kind == "guitar" ? Instrument::Guitar : kind == "pad" ? Instrument::Pad : kind == "one" ? Instrument::One : kind == "wavetable2" ? Instrument::Wavetable2 : kind == "chip" ? Instrument::Chip
                                  : kind == "slicer" ? Instrument::Slicer : kind == "wavetable" ? Instrument::Wavetable
                                  : kind == "fm" || kind == "dexed" ? Instrument::Dexed : Instrument::SoundFont);
             return "{\"ok\":true," + channelJson(c).substr(1) + "}";
         }
         if (cmd == "channel_add") { // channel_add soundfont|sample|hexwave -> the new channel
             const std::string kind = lower(arg(t, 1, "soundfont, sample or hexwave"));
-            if (kind != "soundfont" && kind != "sample" && kind != "hexwave" && kind != "fm" && kind != "wavetable" && kind != "dexed" && kind != "mono" && kind != "slicer" && kind != "drums" && kind != "string" && kind != "acid" && kind != "oldtimer" && kind != "noise" && kind != "empty" && kind != "chip" && kind != "drumsampler" && kind != "vocal" && kind != "granular" && kind != "additive" && kind != "spectral" && kind != "guitar" && kind != "pad" && kind != "one")
+            if (kind != "soundfont" && kind != "sample" && kind != "hexwave" && kind != "fm" && kind != "wavetable" && kind != "dexed" && kind != "mono" && kind != "slicer" && kind != "drums" && kind != "string" && kind != "acid" && kind != "oldtimer" && kind != "noise" && kind != "empty" && kind != "chip" && kind != "drumsampler" && kind != "vocal" && kind != "granular" && kind != "additive" && kind != "spectral" && kind != "guitar" && kind != "pad" && kind != "one" && kind != "wavetable2")
                 fail("channel_add takes soundfont, sample, hexwave, fm (Dexed), wavetable, mono, slicer, drums (Drum Synth), string, acid, oldtimer, noise, empty, chip, drumsampler, vocal, granular, additive, spectral, guitar, pad or one");
-            const int c = AddInstrument(kind == "sample" ? Instrument::Sample : kind == "hexwave" ? Instrument::HexWave : kind == "mono" ? Instrument::Mono : kind == "drums" ? Instrument::Drums : kind == "string" ? Instrument::String : kind == "acid" ? Instrument::Acid : kind == "oldtimer" ? Instrument::Oldtimer : kind == "noise" ? Instrument::NoiseGen : kind == "empty" ? Instrument::Empty : kind == "drumsampler" ? Instrument::DrumSampler : kind == "vocal" ? Instrument::Vocal : kind == "granular" ? Instrument::Granular : kind == "additive" ? Instrument::Additive : kind == "spectral" ? Instrument::Spectral : kind == "guitar" ? Instrument::Guitar : kind == "pad" ? Instrument::Pad : kind == "one" ? Instrument::One : kind == "chip" ? Instrument::Chip : kind == "slicer" ? Instrument::Slicer
+            const int c = AddInstrument(kind == "sample" ? Instrument::Sample : kind == "hexwave" ? Instrument::HexWave : kind == "mono" ? Instrument::Mono : kind == "drums" ? Instrument::Drums : kind == "string" ? Instrument::String : kind == "acid" ? Instrument::Acid : kind == "oldtimer" ? Instrument::Oldtimer : kind == "noise" ? Instrument::NoiseGen : kind == "empty" ? Instrument::Empty : kind == "drumsampler" ? Instrument::DrumSampler : kind == "vocal" ? Instrument::Vocal : kind == "granular" ? Instrument::Granular : kind == "additive" ? Instrument::Additive : kind == "spectral" ? Instrument::Spectral : kind == "guitar" ? Instrument::Guitar : kind == "pad" ? Instrument::Pad : kind == "one" ? Instrument::One : kind == "wavetable2" ? Instrument::Wavetable2 : kind == "chip" ? Instrument::Chip : kind == "slicer" ? Instrument::Slicer
                                         : kind == "wavetable" ? Instrument::Wavetable : kind == "dexed" || kind == "fm" ? Instrument::Dexed
                                         : Instrument::SoundFont);
             if (c < 0) fail("all " + std::to_string(kChannels) + " channels are in use");
@@ -1002,6 +1015,85 @@ std::string RemoteServer::handle(const std::string& line)
                     if (!AssignWavetable(c, o, ids[o], err)) fail(err);
                 }
             for (const auto& [i, v] : sets) eng.wt[c].Set(i, v);
+            st.touch();
+            return "{\"ok\":true," + channelJson(c).substr(1) + "}";
+        }
+        if (cmd == "wavetable2") { // wavetable2 <ch> [a=table] [b=table] [c=table] [preset=name] [param=value ...]
+            const int c = channelArg(arg(t, 1, "channel"), false);
+            const auto opts = options(t, 2);
+            const auto& ps = Wt2Params::Params();
+            // check everything first: a bad name or value changes nothing
+            std::string ids[Wt2Params::kOscs];
+            for (int o = 0; o < Wt2Params::kOscs; ++o)
+                if (auto tv = opts.find(std::string(1, char('a' + o))); tv != opts.end()) {
+                    std::string want = tv->second;
+                    std::error_code ec;
+                    if (squash(want) == "drawn") ids[o] = DefaultDrawnTableId();
+                    else if (want.rfind("drawn:", 0) == 0) ids[o] = want;
+                    else if (want.rfind("audio=", 0) == 0 || want.rfind("audio:", 0) == 0) {
+                        if (!std::filesystem::is_regular_file(want.substr(6), ec)) fail("no such sound file: " + want.substr(6));
+                        ids[o] = "audio:" + want.substr(6);
+                    } else {
+                        if (want.rfind("file:", 0) == 0) want = want.substr(5);
+                        for (const WavetableInfo& w : WavetableList(st.root))
+                            if (squash(w.name) == squash(want) || w.id == tv->second) ids[o] = w.id;
+                        if (ids[o].empty() && lower(std::filesystem::path(want).extension().string()) == ".wav" && std::filesystem::is_regular_file(want, ec)) ids[o] = want;
+                    }
+                    if (ids[o].empty()) fail("no wavetable '" + tv->second + "' (see wavetables; or a .wav path, audio=/path/sound.wav, drawn)");
+                }
+            std::string presetPath;
+            if (auto pr = opts.find("preset"); pr != opts.end()) {
+                std::string names;
+                std::error_code ec;
+                for (const auto& f : std::filesystem::directory_iterator(InstrumentPresetDir("wavetable2"), ec)) {
+                    if (f.path().extension() != ".preset") continue;
+                    if (squash(f.path().stem().string()) == squash(pr->second)) presetPath = f.path().string();
+                    names += (names.empty() ? "" : ", ") + f.path().stem().string();
+                }
+                if (presetPath.empty()) fail("no Wavetable 2 preset '" + pr->second + "' (has: " + names + ")");
+            }
+            std::vector<std::pair<int, float>> sets;
+            for (const auto& [k, val] : opts) {
+                if (k == "a" || k == "b" || k == "c" || k == "preset") continue;
+                int idx = -1;
+                for (size_t i = 0; i < ps.size(); ++i)
+                    if (squash(ps[i].name) == k) idx = int(i);
+                if (idx < 0) {
+                    std::string names;
+                    for (const auto& p : ps) names += std::string(names.empty() ? "" : ", ") + squash(p.name);
+                    fail("Wavetable 2 has no parameter '" + k + "' (a / b / c=table, preset=name, " + names + ")");
+                }
+                const ParamInfo& p = ps[size_t(idx)];
+                float v = -1;
+                if (p.kind == ParamInfo::Kind::Choice) {
+                    auto norm = [](const std::string& x) { // "Sample & hold" = "sampleandhold", "FM (other osc)" = "fm"
+                        std::string o;
+                        for (char ch : squash(x)) {
+                            if (ch == '(') break;
+                            o += ch == '&' ? std::string("and") : std::string(1, ch);
+                        }
+                        return o;
+                    };
+                    for (size_t i = 0; i < p.choices.size(); ++i)
+                        if (norm(p.choices[i]) == norm(val)) v = float(i);
+                    if (v < 0) {
+                        std::string cs;
+                        for (const char* ch : p.choices) cs += std::string(cs.empty() ? "" : ", ") + ch;
+                        fail(k + " must be one of: " + cs);
+                    }
+                } else if (p.kind == ParamInfo::Kind::Toggle) v = toBool(val) ? 1.f : 0.f;
+                else {
+                    v = float(toNum(val, k.c_str()));
+                    if (v < p.min || v > p.max) fail(k + " must be " + num(p.min) + ".." + num(p.max));
+                }
+                sets.emplace_back(idx, v);
+            }
+            if (!eng.IsWt2(c)) ReplaceInstrument(c, Instrument::Wavetable2);
+            std::string err;
+            if (!presetPath.empty() && !LoadInstrumentPreset(c, presetPath, err)) fail(err);
+            for (int o = 0; o < Wt2Params::kOscs; ++o)
+                if (!ids[o].empty() && !AssignWt2Table(c, o, ids[o], err)) fail(err);
+            for (const auto& [i, v] : sets) eng.wt2[c].Set(i, v);
             st.touch();
             return "{\"ok\":true," + channelJson(c).substr(1) + "}";
         }

@@ -33,6 +33,8 @@
 #include "ui/ColorScheme.h"
 #include "ui/SampleView.h"
 #include "ui/HarmonicsView.h"
+#include "ui/Wt2BarsView.h"
+#include "ui/Wt2StepsView.h"
 #include "ui/DexedView.h"
 #include "ui/SpectralCanvas.h"
 #include "ui/SlicerView.h"
@@ -427,6 +429,8 @@ int main(int argc, char** argv)
     Rml::ElementInstancerGeneric<daw::ScopeView> scopeInstancer;
     Rml::ElementInstancerGeneric<daw::SampleView> sampleInstancer;
     Rml::ElementInstancerGeneric<daw::HarmonicsView> harmonicsInstancer;
+    Rml::ElementInstancerGeneric<daw::Wt2BarsView> wt2BarsInstancer;
+    Rml::ElementInstancerGeneric<daw::Wt2StepsView> wt2StepsInstancer;
     Rml::ElementInstancerGeneric<daw::DexedView> dexedViewInstancer;
     Rml::ElementInstancerGeneric<daw::SpectralCanvas> spectralCanvasInstancer;
     Rml::ElementInstancerGeneric<daw::SlicerView> slicerInstancer;
@@ -490,6 +494,8 @@ int main(int argc, char** argv)
     Rml::Factory::RegisterElementInstancer("fxspectral", &spectralInstancer);
     Rml::Factory::RegisterElementInstancer("hexwaveview", &hexWaveInstancer);
     Rml::Factory::RegisterElementInstancer("wavetableview", &wavetableInstancer);
+    Rml::Factory::RegisterElementInstancer("wt2bars", &wt2BarsInstancer);
+    Rml::Factory::RegisterElementInstancer("wt2steps", &wt2StepsInstancer);
 
     app.context = Rml::CreateContext("main", Rml::Vector2i(fbW, fbH));
     st.screenScale = dpr;

@@ -86,6 +86,13 @@ std::string tableFromFile(const std::string& t)
 {
     return t.empty() || t.rfind("builtin:", 0) == 0 || t[0] == '/' ? t : State().root + "/" + t;
 }
+// Wavetable 2 also has "audio:<path>" (the path kept inside Citrux's folder relative, as above) and "drawn:" tables
+std::string wt2TableToFile(const std::string& t) { return t.rfind("audio:", 0) == 0 ? "audio:" + tableToFile(t.substr(6)) : tableToFile(t); }
+std::string wt2TableFromFile(const std::string& t)
+{
+    if (t.rfind("audio:", 0) == 0) return "audio:" + tableFromFile(t.substr(6));
+    return t.rfind("drawn:", 0) == 0 ? t : tableFromFile(t);
+}
 
 std::mt19937& rng()
 {
@@ -170,6 +177,7 @@ void startSynth(int ch, const std::string& kind)
     else if (kind == "guitar") eng.SetGuitar(ch);
     else if (kind == "pad") eng.SetPad(ch);
     else if (kind == "one") eng.SetOne(ch);
+    else if (kind == "wavetable2") MakeWt2Synth(ch);
     else if (kind == "acid") eng.SetAcidSynth(ch);
     else if (kind == "oldtimer") eng.SetOldtimer(ch);
     else if (kind == "noise") eng.SetNoiseGen(ch);
@@ -195,6 +203,7 @@ std::string InstrumentKind(int ch)
     if (eng.IsGuitar(ch)) return "guitar";
     if (eng.IsPad(ch)) return "pad";
     if (eng.IsOne(ch)) return "one";
+    if (eng.IsWt2(ch)) return "wavetable2";
     if (eng.IsAcid(ch)) return "acid";
     if (eng.IsOldtimer(ch)) return "oldtimer";
     if (eng.IsNoiseGen(ch)) return "noise";
@@ -261,6 +270,9 @@ bool SaveInstrumentPreset(int ch, const std::string& path, std::string& error)
                   << (i == DrumPadParams::kKey ? float(DrumPadParams::KeyOf(kit.Get(p, i))) : kit.Get(p, i)) << "\n";
     } else if (kind == "hexwave") {
         o << paramLines(HexParams::Params(), [&](int i) { return eng.hex[ch].Get(i); });
+    } else if (kind == "wavetable2") {
+        for (int k = 0; k < Wt2Params::kOscs; ++k) o << char('a' + k) << "=" << wt2TableToFile(eng.wt2[ch].table[k]) << "\n";
+        o << paramLines(Wt2Params::Params(), [&](int i) { return eng.wt2[ch].Get(i); });
     } else if (kind == "wavetable") {
         o << "a=" << tableToFile(eng.wt[ch].table[0]) << "\nb=" << tableToFile(eng.wt[ch].table[1]) << "\n";
         o << paramLines(WtParams::Params(), [&](int i) { return eng.wt[ch].Get(i); });
@@ -271,7 +283,7 @@ bool SaveInstrumentPreset(int ch, const std::string& path, std::string& error)
         for (uint8_t b : d.voice) { std::snprintf(hx, sizeof hx, "%02x", b); o << hx; }
         o << "\n" << paramLines(DexedParams::Params(), [&](int i) { return d.Get(i); });
     } else {
-        error = "only HexWave, FM, wavetable, Mono, String, Guitar, Pad, One, Acid, Oldtimer, Noise Generator, Chip, Granular, Additive, Spectral and Drum Synth channels have presets";
+        error = "only HexWave, FM, Wavetable, Wavetable 2, Mono, String, Guitar, Pad, One, Acid, Oldtimer, Noise Generator, Chip, Granular, Additive, Spectral and Drum Synth channels have presets";
         return false;
     }
     return writeFile(path, o.str(), error);
@@ -358,6 +370,12 @@ bool LoadInstrumentPreset(int ch, const std::string& path, std::string& error)
         applyParams(HexParams::Params(), v, [&](int i, float x) { if (i != HexParams::kWave) h.Set(i, x); });
         if (auto it = v.find(key(HexParams::Params()[HexParams::kWave].name)); it != v.end()) // last: a wave sets its own shape
             if (int(std::atof(it->second.c_str())) != HexParams::Custom) h.Set(HexParams::kWave, float(std::atof(it->second.c_str())));
+    } else if (kind == "wavetable2") {
+        Wt2Params& w = eng.wt2[ch];
+        w.Reset();
+        applyParams(Wt2Params::Params(), v, [&](int i, float x) { w.Set(i, x); });
+        for (int k = 0; k < Wt2Params::kOscs; ++k)
+            if (const std::string& t = v[std::string(1, char('a' + k))]; !t.empty()) w.table[k] = wt2TableFromFile(t);
     } else if (kind == "wavetable") {
         WtParams& w = eng.wt[ch];
         w.Reset();
@@ -545,6 +563,40 @@ void RandomizeInstrument(int ch)
         if (!tables.empty())
             for (std::string& t : w.table) t = tables[size_t(rndi(0, int(tables.size()) - 1))].id;
         MakeWavetableSynth(ch);
+    } else if (kind == "wavetable2") { // another sound; the volume, velocity, bend range and porta stay
+        using P = Wt2Params;
+        P& w = eng.wt2[ch];
+        const auto& ps = P::Params();
+        for (int i = 0; i < P::kCount; ++i)
+            if (!keepOnRandom(ps[size_t(i)]) && (i < P::kVolume || i >= P::kOscC)) w.Set(i, randomValue(ps[size_t(i)]));
+        w.Set(P::kOscA + P::kLevel, ParamFromNorm(ps[P::kOscA + P::kLevel], rnd(.6f, 1)));
+        w.Set(P::kOscC + P::kLevel, rnd() < .6f ? 0.f : rnd(20, 70));
+        for (int k = 0; k < 3; ++k) { // the mod osc now and then
+            w.Set(P::kRingA + 2 * k, rnd() < .8f ? 0.f : rnd(10, 60));
+            w.Set(P::kPhaseModA + 2 * k, rnd() < .8f ? 0.f : rnd(5, 40));
+        }
+        for (int o : {P::kOscA, P::kOscB, P::kOscC}) {
+            w.Set(o + P::kOctave, float(rndi(2, 4)));
+            w.Set(o + P::kSemi, rnd() < .7f ? 0.f : float(rndi(-7, 7)));
+            w.Set(o + P::kFine, rnd(-15, 15));
+            w.Set(o + P::kPan, rnd() < .7f ? 0.f : rnd(-40, 40));
+            w.Set(o + P::kUnison, float(rndi(0, 4)));
+            if (rnd() < .4f) w.Set(o + P::kWarp, 0);
+        }
+        w.Set(P::kSubLevel, rnd() < .6f ? 0.f : rnd(20, 70));
+        w.Set(P::kNoiseLevel, rnd() < .7f ? 0.f : rnd(5, 30));
+        w.Set(P::kF1Cutoff, ParamFromNorm(ps[P::kF1Cutoff], rnd(.45f, 1)));
+        if (rnd() < .6f) w.Set(P::kF2Type, P::FOff);
+        w.Set(P::kAAtt, ParamFromNorm(ps[P::kAAtt], rnd(0, .5f)));
+        w.Set(P::kASus, rnd(40, 100));
+        for (int k = 0; k < P::kSlots; ++k) { // about half the slots in use, moderate amounts
+            if (rnd() < .5f) { w.Set(P::Slot(k, 0), P::SrcOff); continue; }
+            w.Set(P::Slot(k, 2), rnd(-40, 40));
+        }
+        std::vector<WavetableInfo> tables = WavetableList(State().root);
+        if (!tables.empty())
+            for (std::string& t : w.table) t = rnd() < .1f ? DefaultDrawnTableId() : tables[size_t(rndi(0, int(tables.size()) - 1))].id;
+        MakeWt2Synth(ch);
     } else if (kind == "fm") {
         DexedParams& d = eng.dexed[ch];
         const uint8_t ops = d.voice[155];
@@ -575,6 +627,7 @@ void ResetInstrument(int ch)
     else if (kind == "drumsynth") eng.drum[ch].Reset();
     else if (kind == "hexwave") eng.hex[ch].Reset();
     else if (kind == "wavetable") { eng.wt[ch].Reset(); MakeWavetableSynth(ch); }
+    else if (kind == "wavetable2") { eng.wt2[ch].Reset(); MakeWt2Synth(ch); }
     else if (kind == "fm") { eng.dexed[ch].Reset(); eng.SendDexedVoice(ch); }
     State().touch();
 }

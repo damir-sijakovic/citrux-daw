@@ -14,7 +14,7 @@ with or endorsed by Image-Line.
 or PipeWire support yet).
 
 * **Instruments**: SoundFont (one `.sf2` per channel), Sampler, Drum Sampler, Slicer, Drum Synth,
-  HexWave, Wavetable, FM (Dexed, and an exact DX7), Mono, Acid, Oldtimer, Strings, Guitar, Pad, One (plays Synth1 `.sy1` patches), Chip, Granular,
+  HexWave, Wavetable, Wavetable 2, FM (Dexed, and an exact DX7), Mono, Acid, Oldtimer, Strings, Guitar, Pad, One (plays Synth1 `.sy1` patches), Chip, Granular,
   Additive, Spectral (paint the sound), Noise and a singing voice (MBROLA).
 * **68 effects**: audio effects (dynamics, filters, delays, reverbs, convolution, distortion,
   spectral and guitar pedals), modulators, and note effects that sit before the instrument
@@ -188,6 +188,49 @@ songs, presets and recordings in `~/Documents/citrux-files`, settings in `~/.con
     **Porta time** (1 ms - 2 s) then shape the slides: reese and wobble basses, screaming leads
   - band-limited: every frame is kept in per-octave copies (1024 harmonics down to 1), so high
     notes do not alias
+* **Wavetable 2** (*Add instrument… → Wavetable 2*): the wavetable synth grown up; the plain
+  Wavetable above stays as it is. Its window in tabs:
+  - **Osc A / Osc B / Osc C**: the table (the built-ins and `.wav` tables of Wavetable, *Load...*, **From
+    audio...**, **Draw**), the 3D frame view, then position, a **warp** and its amount, octave /
+    semitone / fine, level, pan, unison 1-8 (detune, spread), start phase and its randomness.
+    Warps: **Sync** (up to 8x), **Bend up / down / both** (the cycle squeezed to one side or to the
+    middle), **Mirror** (the wave played forward then back), **PWM** (on any table), **FM** (by the
+    other oscillator, at its own pitch, even when that one is muted), **Quantize** (fewer steps) and
+    **Fold** (a wavefolder); C's FM comes from A. Each oscillator ends with its **Ring mod** and
+    **Phase mod** amounts, both by the mod osc. Osc C starts at level 0.
+  - **From audio...**: any WAV, FLAC or Ogg becomes a table: its pitch is found, then one cycle is
+    taken at up to 64 points along the sound (pauses and noisy bits are skipped), so Position
+    walks through the sound's changing tone. A sound with no clear pitch is cut into 2048-sample
+    frames instead. The song keeps the file's path (inside Citrux's folder: relative).
+  - **Draw**: 32 harmonic bars for the first frame (**Start**) and 32 for the last (**End**); the table
+    morphs between them along Position. Drag to draw, right-click a bar to 0; Copy to other, Saw,
+    Square, Sine, Clear. The bars are saved in the song / preset (no file).
+  - **Mod osc / Sub / Noise**: the **mod osc** (sine, triangle, saw, square at the note's pitch, plus
+    -24..24 semitones and fine) that only modulates: ring mod multiplies an oscillator by it, phase
+    mod pushes the oscillator's phase with it (FM-like tones on any table). Then a sub oscillator (sine, triangle, square; 1 or 2 octaves down) and noise
+    (dark to bright).
+  - **Filters**: two, each Low pass 12, **Low pass 24** (a ladder), Band, High, Notch, **Comb**,
+    **Comb inverted** (the cutoff is the comb's pitch, resonance its feedback) or **Formant** (the cutoff
+    walks through the vowels A E I O U), with drive; filter 1 follows the key. **Serial** or
+    **Parallel**.
+  - **Env / LFO**: the amp envelope and envelopes 2 and 3 (ADSR), LFO 1 and 2 (sine, triangle, saw
+    up / down, square, sample & hold, smooth random; Hz or synced to the tempo, 4 bars to 1/32 with
+    triplets and dotted; restarted per note or free).
+  - **Stepper**: a drawn step LFO, 16 steps of -100..100 % (drag to draw, right-click a step to 0),
+    2-16 steps used (the rest are dimmed), synced (4 bars to 1/32) or in Hz, **Glide** between
+    steps, restarted per note or free. It is a matrix source: gates, rhythmic filters, step pitches.
+  - **Matrix**: 8 slots, each a **source** (env 2, env 3, LFO 1, LFO 2, velocity, mod wheel, key,
+    random per note, the amp envelope, the stepper) to a **destination** (pitch; A / B / C position,
+    warp, pitch, level, detune; sub and noise level; filter 1 cutoff / resonance / drive, filter 2
+    cutoff / resonance; amp; pan; the LFOs' and the stepper's rates; the mod osc's pitch) with an amount of -100..100 %. Slot 1 starts as env 2 ->
+    filter 1 cutoff at 0 %: turn it up for a filter envelope.
+  - **Voice**: volume, velocity, bend range, Poly / Legato / Porta time (as on Wavetable).
+  - 12 presets in `presets/instrument/wavetable2` (Bend Lead, Sync Sweep, Wobble Bass, Vowel Pad,
+    Comb Pluck, Drawn Organ, PWM Strings, Fold Lead, Mirror Keys, Noise Riser, Sub Bass, Cello
+    Morph: a table made from LMMS's cello sample); ☰ presets, Randomize, Reset; every setting can
+    be automated. Remote: `wavetable2 <ch> a="Saw stack" awarp=sync awarpamount=40
+    mod2source=lfo1 mod2destination="a position" mod2amount=50`, `a=drawn`,
+    `a=audio=/path/sound.wav`, `preset="Vowel Pad"`.
 * **Presets** (`resources/presets`, the browser's *Presets* tab: instrument, effect, midi).
   - HexWave, FM (Dexed) and wavetable channels: the ☰ button at the left of the Instrument window's
     title opens **Load preset…**, **Save preset…**, **Randomize** and **Reset** (the synth's
@@ -1152,9 +1195,14 @@ program (it asks to save an unsaved song first).
     src/audio/Dx7.*         DX7 .syx banks (32-voice banks and single voices)
     src/audio/DexedSynth.*  FM (Dexed): voices / controllers around Dexed's Dx7Note and engines
     src/audio/dexed_compat/ stand-ins for the Dexed parts not built (JUCE logger, tuning lib, MTS-ESP)
-    src/audio/Wavetable.*   wavetables: built-ins, .wav loading, band-limited per-octave copies
+    src/audio/Wavetable.*   wavetables: built-ins, .wav loading, tables from any sound and drawn ones,
+                            band-limited per-octave copies
     src/audio/WtSynth.*     wavetable synth (two oscillators, unison, filter, envelopes, LFO)
+    src/audio/Wt2Synth.*    Wavetable 2 (three oscillators, warps, mod osc, sub / noise, two filters, three envelopes,
+                            two LFOs, a stepper, a mod matrix)
     src/ui/WavetableView.*  nanovg 3D frame stack of a wavetable oscillator
+    src/ui/Wt2BarsView.*    Wavetable 2's drawn tables: 32 harmonic bars, start and end
+    src/ui/Wt2StepsView.*   Wavetable 2's stepper: 16 drawn steps
     src/audio/MidiIn.*      ALSA sequencer MIDI input
     src/ui/                 WindowManager, BrowserPanel, RackPanel, PlaylistView, PianoRollView,
                             KeyboardView, MixerView, EffectsPanel, NvgView

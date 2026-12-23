@@ -9,20 +9,45 @@
 namespace daw {
 using namespace theme;
 
+namespace {
+// the selected channel's oscillator: Wavetable or Wavetable 2 (false: neither)
+bool oscOf(int ch, int osc, float& pos, float& level, std::string& table)
+{
+    const Engine& eng = Audio();
+    if (eng.IsWavetable(ch)) {
+        const WtParams& p = eng.wt[ch];
+        const int b = osc ? WtParams::kOscB : WtParams::kOscA;
+        pos = p.Get(b + WtParams::kPos);
+        level = p.Get(b + WtParams::kLevel);
+        table = p.table[osc];
+        return true;
+    }
+    if (eng.IsWt2(ch)) {
+        const Wt2Params& p = eng.wt2[ch];
+        const int b = Wt2Params::OscBase(osc);
+        pos = p.Get(b + Wt2Params::kPos);
+        level = p.Get(b + Wt2Params::kLevel);
+        table = p.table[osc];
+        return true;
+    }
+    return false;
+}
+} // namespace
+
 void WavetableView::Tick(double)
 {
     const int ch = State().channel;
-    if (!Audio().IsWavetable(ch)) return;
-    const int osc = GetAttribute<int>("osc", 0) ? 1 : 0;
-    const WtParams& p = Audio().wt[ch];
-    const int b = osc ? WtParams::kOscB : WtParams::kOscA;
+    const int osc = std::clamp(GetAttribute<int>("osc", 0), 0, 2);
+    float pos, level;
+    std::string id;
+    if (!oscOf(ch, osc, pos, level, id)) return;
     char s[64];
-    std::snprintf(s, sizeof s, "%d|%g|%g|", ch, p.Get(b + WtParams::kPos), p.Get(b + WtParams::kLevel));
-    const std::string sig = s + p.table[osc];
+    std::snprintf(s, sizeof s, "%d|%g|%g|", ch, pos, level);
+    const std::string sig = s + id;
     if (sig != sig_) {
-        if (!table_ || table_->id != p.table[osc]) { // the cache has it (the engine loaded it)
+        if (!table_ || table_->id != id) { // the cache has it (the engine loaded it)
             std::string err;
-            table_ = WavetableGet(State().root, p.table[osc], err);
+            table_ = WavetableGet(State().root, id, err);
         }
         sig_ = sig;
         MarkDirty();
@@ -33,13 +58,13 @@ void WavetableView::Draw(NVGcontext* vg, float w, float h)
 {
     nvgBeginPath(vg); nvgRect(vg, 0, 0, w, h); nvgFillColor(vg, screen()); nvgFill(vg);
     const int ch = State().channel;
-    if (!Audio().IsWavetable(ch) || !table_ || table_->frames < 1) return;
-    const int osc = GetAttribute<int>("osc", 0) ? 1 : 0;
-    const WtParams& p = Audio().wt[ch];
-    const int b = osc ? WtParams::kOscB : WtParams::kOscA;
+    const int osc = std::clamp(GetAttribute<int>("osc", 0), 0, 2);
+    float posPct, oscLevel;
+    std::string id;
+    if (!oscOf(ch, osc, posPct, oscLevel, id) || !table_ || table_->frames < 1) return;
     const Wavetable& t = *table_;
-    const float pos = p.Get(b + WtParams::kPos) / 100.f;
-    const bool muted = p.Get(b + WtParams::kLevel) <= 0;
+    const float pos = posPct / 100.f;
+    const bool muted = oscLevel <= 0;
     const int level = 3, len = t.len[level]; // 128 harmonics: smooth enough to look at
     // the stack: back (last frame) at the top right, front (first frame) at the bottom left
     const int shown = std::min(t.frames, 32);

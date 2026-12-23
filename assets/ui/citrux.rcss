@@ -338,6 +338,8 @@ hexwaveview { display: block; height: 90dp; flex-shrink: 0; border-width: 1dp; b
 slicerview { display: block; height: 170dp; flex-shrink: 0; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }
 #slicer-params { display: block; }
 spectralcanvas { display: block; height: 300dp; drag: drag; cursor: crosshair; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; margin: 3dp 0; }
+wt2steps { display: block; height: 110dp; drag: drag; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; margin: 3dp 0; }
+wt2bars { display: block; height: 110dp; drag: drag; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; margin: 3dp 0; }
 harmonics { display: block; height: 110dp; drag: drag; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; margin: 3dp 0; }
 samplewave { display: block; flex: 1 1 0; min-height: 80dp; drag: drag; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }
 #rack-add { width: 160dp; }
@@ -350,6 +352,7 @@ samplewave { display: block; flex: 1 1 0; min-height: 80dp; drag: drag; border-w
 .vtool.wrap { height: auto; min-height: 24dp; flex-wrap: wrap; padding: 3dp 4dp; row-gap: 3dp; column-gap: 8dp; }
 .vtool .smpv { width: 52dp; }
 #inst-sampler .btn.on { color: #8fd0ff; }
+.w2bars .btn.on { color: #8fd0ff; }
 
 keyboard { display: block; flex: 1 1 0; drag: drag; }
 mixer { display: block; flex: 1 1 0; drag: drag; }

@@ -354,6 +354,10 @@ size_t StateHash()
             o << "pad";
             for (int k = 0; k < PadParams::kCount; ++k) o << ',' << eng.pad[c].Get(k);
         }
+        if (eng.IsWt2(c)) {
+            o << "wt2" << eng.wt2[c].table[0] << '|' << eng.wt2[c].table[1] << '|' << eng.wt2[c].table[2];
+            for (int k = 0; k < Wt2Params::kCount; ++k) o << ',' << eng.wt2[c].Get(k);
+        }
         if (eng.IsOne(c)) {
             o << "one" << eng.one[c].patchName;
             for (int k = 0; k < OneParams::kCount; ++k) o << ',' << eng.one[c].Get(k);
@@ -488,6 +492,7 @@ static void setInstrument(int ch, Instrument kind)
     else if (kind == Instrument::Guitar) { eng.guitar[ch].Reset(); eng.SetGuitar(ch); }
     else if (kind == Instrument::Pad) { eng.pad[ch].Reset(); eng.SetPad(ch); }
     else if (kind == Instrument::One) { eng.one[ch].Reset(); eng.SetOne(ch); }
+    else if (kind == Instrument::Wavetable2) { eng.wt2[ch].Reset(); MakeWt2Synth(ch); }
     else if (kind == Instrument::Acid) { eng.acid[ch].Reset(); eng.SetAcidSynth(ch); }
     else if (kind == Instrument::Oldtimer) { eng.old[ch].Reset(); eng.SetOldtimer(ch); }
     else if (kind == Instrument::NoiseGen) { eng.ngen[ch].Reset(); eng.SetNoiseGen(ch); }
@@ -542,6 +547,29 @@ int AddInstrument(Instrument kind)
     st.openInstrument = true;
     st.touch();
     return ch;
+}
+
+bool AssignWt2Table(int ch, int osc, const std::string& id, std::string& error)
+{
+    auto t = WavetableGet(State().root, id, error);
+    if (!t) return false;
+    Audio().SetWt2Table(ch, osc, std::move(t));
+    State().touch();
+    return true;
+}
+
+void MakeWt2Synth(int ch)
+{
+    Engine& eng = Audio();
+    for (int o = 0; o < Wt2Params::kOscs; ++o) {
+        const std::string id = eng.wt2[ch].table[o];
+        std::string err;
+        if (!AssignWt2Table(ch, o, id, err)) { // a missing file: the default table, and say so
+            State().notify(err);
+            AssignWt2Table(ch, o, WavetableDefaultId(), err);
+        }
+    }
+    eng.SetWt2(ch);
 }
 
 bool AssignWavetable(int ch, int osc, const std::string& id, std::string& error)
@@ -946,6 +974,15 @@ void applyInstrument(const Values& v, int c, const std::string& n)
         for (std::string x; std::getline(ps, x, ',') && k < PadParams::kCount; ++k) eng.pad[c].Set(k, float(std::atof(x.c_str())));
         eng.SetPad(c);
     }
+    if (auto wv = v.find("wavetable2" + n); wv != v.end()) { // wavetable2N=parameters, wavetable2aN / bN / cN=tables
+        eng.wt2[c].Reset();
+        std::stringstream ps(wv->second);
+        int k = 0;
+        for (std::string pv; std::getline(ps, pv, ',') && k < Wt2Params::kCount; ++k) eng.wt2[c].Set(k, float(std::atof(pv.c_str())));
+        for (int o = 0; o < Wt2Params::kOscs; ++o)
+            if (auto tb = v.find(std::string("wavetable2") + char('a' + o) + n); tb != v.end() && !tb->second.empty()) eng.wt2[c].table[o] = tb->second;
+        MakeWt2Synth(c);
+    }
     if (auto ov = v.find("onesynth" + n); ov != v.end()) { // onesynthN=parameters, onenameN=the patch's name
         eng.one[c].Reset();
         std::stringstream ps(ov->second);
@@ -1295,6 +1332,12 @@ void writeInstrument(std::ostream& out, int c, const std::string& n, bool withSo
     if (eng.IsPad(c)) { // padsynthN=all synth parameters
         out << "padsynth" << n << "=";
         for (int k = 0; k < PadParams::kCount; ++k) out << (k ? "," : "") << eng.pad[c].Get(k);
+        out << "\n";
+    }
+    if (eng.IsWt2(c)) { // wavetable2N=all synth parameters, wavetable2aN / bN / cN=the tables
+        for (int o = 0; o < Wt2Params::kOscs; ++o) out << "wavetable2" << char('a' + o) << n << "=" << eng.wt2[c].table[o] << "\n";
+        out << "wavetable2" << n << "=";
+        for (int k = 0; k < Wt2Params::kCount; ++k) out << (k ? "," : "") << eng.wt2[c].Get(k);
         out << "\n";
     }
     if (eng.IsOne(c)) { // onesynthN=all synth parameters, onenameN=the patch's name

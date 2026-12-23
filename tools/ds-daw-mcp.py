@@ -226,6 +226,9 @@ def t_instrument(a):
         return daw("string", ch, *["%s=%s" % (k, value(v)) for k, v in (a.get("string_params") or {}).items()])
     if a.get("mono") or a.get("mono_params"): # Mono bass synth
         return daw("mono", ch, *["%s=%s" % (k, value(v)) for k, v in (a.get("mono_params") or {}).items()])
+    if a.get("wavetable2") or a.get("wavetable2_params"): # Wavetable 2: warps, sub / noise, two filters, mod matrix
+        words = ["preset=%s" % a["wavetable2"]] if isinstance(a.get("wavetable2"), str) else []
+        return daw("wavetable2", ch, *(words + ["%s=%s" % (k, value(v)) for k, v in (a.get("wavetable2_params") or {}).items()]))
     if a.get("wavetable") or a.get("wavetable_params"):
         return daw("wavetable", ch, *["%s=%s" % (k, value(v)) for k, v in (a.get("wavetable_params") or {}).items()])
     if a.get("hexwave") or a.get("hexwave_params"):
@@ -514,7 +517,24 @@ TOOLS = [
          "lfotoposition %, lfotopitch ct, lfotocutoff %, filter off|lowpass|bandpass|highpass, cutoff Hz, "
          "resonance %, filterenv %, filterdecay ms, attack / decay / release ms, sustain %, volume dB; "
          "PORTA: poly on|off (off = mono), legato on|off, portatime ms (mono only). "
-         "e.g. {\"a\": \"Vowels\", \"aposition\": 30, \"aunison\": 5, \"positionenv\": 50, \"cutoff\": 4000}.",
+         "e.g. {\"a\": \"Vowels\", \"aposition\": 30, \"aunison\": 5, \"positionenv\": 50, \"cutoff\": 4000}. "
+         "Or Wavetable 2 (wavetable2=true or a preset name, wavetable2_params): a / b / c tables as above, or \"drawn\" "
+         "(harmonic bars) or \"audio=/path/sound.wav\" (a table made from any WAV / FLAC / Ogg); per oscillator (prefix a / b / c; c level starts at 0) "
+         "position %, warp off|sync|bendup|benddown|bendboth|mirror|pwm|fm (from the other osc; c from a)|quantize|fold, warpamount %, level %, "
+         "octave, semitone, fine, pan, unison 1-8, unisondetune, unisonspread, phase, phaserandom, ringmod %, phasemod % "
+         "(by the mod osc: modoscwave sine|triangle|saw|square, modoscpitch -24..24 st, modoscfine ct); sublevel %, subwave "
+         "sine|triangle|square, suboctave -1|-2, noiselevel %, noisecolor %; filter1type / filter2type off|lowpass12|lowpass24|"
+         "bandpass|highpass|notch|comb|combinverted|formant, filter1cutoff Hz, filter1resonance %, filter1drive %, filter1keytrack %, "
+         "filter2cutoff / resonance / drive, filterrouting serial|parallel; ampattack/decay/sustain/release, env2..., env3...; "
+         "lfo1wave sine|triangle|sawup|sawdown|square|sampleandhold|smoothrandom, lfo1sync on|off, lfo1rate Hz, lfo1division "
+         "1/4|1/8|1/16|1/8t|1/4d|1bar..., lfo1retrigger, lfo2...; the stepper: steppersteps 2-16, steppersync, stepperrate Hz, stepperdivision, stepperglide %, "
+         "stepperretrigger, step1..step16 -100..100 %; the mod matrix mod1..mod8: modNsource off|env2|env3|lfo1|lfo2|"
+         "velocity|modwheel|key|random|ampenv|stepper, modNdestination pitch|aposition|awarp|apitch|alevel|adetune|b...|c...|sublevel|"
+         "noiselevel|filter1cutoff|filter1resonance|filter1drive|filter2cutoff|filter2resonance|amp|pan|lfo1rate|lfo2rate|"
+         "modoscpitch|stepperrate, "
+         "modNamount -100..100 % (slot 1 starts as env2 -> filter1cutoff, amount 0); volume dB, velocity %, bendrange, poly, "
+         "legato, portatime. e.g. {\"a\": \"Basic shapes\", \"awarp\": \"bendup\", \"awarpamount\": 40, "
+         "\"mod2source\": \"lfo1\", \"mod2destination\": \"awarp\", \"mod2amount\": 50}.",
          {"channel": CH, "bank": {"type": "integer"}, "program": {"type": "integer"},
           "soundfont": {"type": "string", "description": "the channel's .sf2 (name in resources/soundfonts); default: the channel's own, else TimGM6mb_GM"},
           "soundfont_envelope": {"type": "object", "description": "SoundFont channel ADSR replacing the preset's: "
@@ -527,6 +547,7 @@ TOOLS = [
           "hexwave": {"type": "boolean"}, "hexwave_params": {"type": "object"},
           "fm": {"type": "boolean"}, "fm_voice": {"type": "string"}, "fm_params": {"type": "object"},
           "wavetable": {"type": "boolean"}, "wavetable_params": {"type": "object"},
+          "wavetable2": {"type": ["boolean", "string"]}, "wavetable2_params": {"type": "object"},
           "mono": {"type": "boolean"}, "mono_params": {"type": "object"},
           "string": {"type": "boolean"}, "string_params": {"type": "object"},
           "guitar": {"type": ["boolean", "string"]}, "guitar_params": {"type": "object"},
@@ -633,7 +654,8 @@ daw_write_pattern (one per part) -> daw_arrange (clips on tracks) -> daw_effect/
 Times: beats (quarter notes), 4 beats = 1 bar, pattern note starts are relative to the pattern.
 Besides SoundFont presets a channel can be a WAV sampler, the HexWave synth, FM (Dexed), an exact
 Yamaha DX7 playing DX7 voices (daw_set_instrument fm=true, fm_voice), a wavetable synth
-(daw_set_instrument wavetable=true, wavetable_params), the Mono bass synth (mono=true, mono_params), or the
+(daw_set_instrument wavetable=true, wavetable_params), Wavetable 2 with warps, two filters and a mod matrix
+(wavetable2=true, wavetable2_params), the Mono bass synth (mono=true, mono_params), or the
 Drum Synth (drums=true, drum_pads): synthesized drums on every General MIDI drum key (35-81).
 Channel 10 is GM drums (bank 128): 36 kick, 38 snare, 37 side stick, 39 clap, 42 closed hat, 44 pedal hat,
 46 open hat, 41/43/45/47/48/50 toms, 49 crash, 51 ride, 54 tambourine, 56 cowbell.

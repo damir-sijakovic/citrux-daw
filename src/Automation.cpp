@@ -68,6 +68,7 @@ const std::vector<ParamInfo>& spP() { return SpectralParams::Params(); }
 const std::vector<ParamInfo>& gtP() { return GuitarParams::Params(); }
 const std::vector<ParamInfo>& pdP() { return PadParams::Params(); }
 const std::vector<ParamInfo>& onP() { return OneParams::Params(); }
+const std::vector<ParamInfo>& w2P() { return Wt2Params::Params(); }
 const Inst kInst[] = {
     {"mono", "Mono", SeqLane::Mono, &monoP}, {"wt", "Wavetable", SeqLane::Wavetable, &wtP}, {"hex", "HexWave", SeqLane::Hex, &hexP},
     {"fm", "FM", SeqLane::Fm, &fmP},         {"sfenv", "SoundFont", SeqLane::SfEnv, &sfP},  {"slicer", "Slicer", SeqLane::Slicer, &slP},
@@ -84,6 +85,7 @@ const Inst kInst[] = {
     {"guitar", "Guitar", SeqLane::Guitar, &gtP},
     {"pad", "Pad", SeqLane::Pad, &pdP},
     {"one", "One", SeqLane::One, &onP},
+    {"wt2", "Wavetable 2", SeqLane::Wt2, &w2P},
 };
 const Inst* inst(const std::string& token)
 {
@@ -214,6 +216,7 @@ float AutoTargetValue(const std::string& target)
     case SeqLane::Guitar: return ParamToNorm(GuitarParams::Params()[size_t(l.param)], eng.guitar[l.ch].Get(l.param));
     case SeqLane::Pad: return ParamToNorm(PadParams::Params()[size_t(l.param)], eng.pad[l.ch].Get(l.param));
     case SeqLane::One: return ParamToNorm(OneParams::Params()[size_t(l.param)], eng.one[l.ch].Get(l.param));
+    case SeqLane::Wt2: return ParamToNorm(Wt2Params::Params()[size_t(l.param)], eng.wt2[l.ch].Get(l.param));
     case SeqLane::Drums:
         return ParamToNorm(DrumPadParams::Params()[size_t(l.param % DrumPadParams::kCount)], eng.drum[l.ch].Get(l.param / DrumPadParams::kCount, l.param % DrumPadParams::kCount));
     }
@@ -268,7 +271,7 @@ std::vector<std::pair<std::string, std::string>> AutoTargetsFor(int chain)
     if (chain >= 0 && chain < kChannels) {
         for (int b = 0; b < eng.Buses(); ++b) out.push_back({"send:" + ct + ":" + std::to_string(b + 1), "Send " + std::to_string(b + 1)});
         const char* tok = eng.IsMono(chain) ? "mono" : eng.IsWavetable(chain) ? "wt" : eng.IsHexSynth(chain) ? "hex" : eng.IsDexed(chain) ? "fm"
-                          : eng.IsSlicer(chain) ? "slicer" : eng.IsDrumSynth(chain) ? "drums" : eng.IsString(chain) ? "string" : eng.IsAcid(chain) ? "acid" : eng.IsOldtimer(chain) ? "oldtimer" : eng.IsNoiseGen(chain) ? "noise" : eng.IsChip(chain) ? "chip" : eng.IsVocal(chain) ? "vocal" : eng.IsGranular(chain) ? "granular" : eng.IsAdditive(chain) ? "additive" : eng.IsSpectral(chain) ? "spectral" : eng.IsGuitar(chain) ? "guitar" : eng.IsPad(chain) ? "pad" : eng.IsOne(chain) ? "one" : eng.HasSoundFont(chain) && !eng.IsSampler(chain) ? "sfenv" : nullptr;
+                          : eng.IsSlicer(chain) ? "slicer" : eng.IsDrumSynth(chain) ? "drums" : eng.IsString(chain) ? "string" : eng.IsAcid(chain) ? "acid" : eng.IsOldtimer(chain) ? "oldtimer" : eng.IsNoiseGen(chain) ? "noise" : eng.IsChip(chain) ? "chip" : eng.IsVocal(chain) ? "vocal" : eng.IsGranular(chain) ? "granular" : eng.IsAdditive(chain) ? "additive" : eng.IsSpectral(chain) ? "spectral" : eng.IsGuitar(chain) ? "guitar" : eng.IsPad(chain) ? "pad" : eng.IsOne(chain) ? "one" : eng.IsWt2(chain) ? "wt2" : eng.HasSoundFont(chain) && !eng.IsSampler(chain) ? "sfenv" : nullptr;
         if (const Inst* i = tok ? inst(tok) : nullptr) {
             const auto& ps = i->params();
             for (size_t p = 0; p < ps.size(); ++p) {

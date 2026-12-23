@@ -234,6 +234,7 @@
 				<div class="mitem" act="rackrep:sample">Sample</div>
 				<div class="mitem" act="rackrep:hexwave">HexWave</div>
 				<div class="mitem" act="rackrep:wavetable">Wavetable</div>
+				<div class="mitem" act="rackrep:wavetable2">Wavetable 2 (warps, filters, mod matrix)</div>
 				<div class="mitem" act="rackrep:fm">FM (Dexed)</div>
 				<div class="mitem" act="rackrep:mono">Mono (bass synth)</div>
 				<div class="mitem" act="rackrep:guitar">Guitar (modelled strings)</div>
@@ -261,6 +262,7 @@
 						<option value="sample">Sample</option>
 						<option value="hexwave">HexWave</option>
 						<option value="wavetable">Wavetable</option>
+						<option value="wavetable2">Wavetable 2 (warps, filters, mod matrix)</option>
 						<option value="mono">Mono (bass synth)</option>
 						<option value="string">String (plucked)</option>
 						<option value="guitar">Guitar (modelled strings)</option>
@@ -503,6 +505,85 @@
 					<div id="wt-t4" style="display: none;">
 						<div id="wt-porta"></div>
 					</div>
+				</div>
+				<div id="inst-wt2" class="instbody hexbody">
+					<div class="vtool metal wrap dxtabs">
+						<div class="btn on" id="w2-tb0" act="itab:w2:0" title="Oscillator A: its table, position, warp, tuning, level, pan, unison, start phase, ring / phase modulation">Osc A</div>
+						<div class="btn" id="w2-tb1" act="itab:w2:1" title="Oscillator B">Osc B</div>
+						<div class="btn" id="w2-tb2" act="itab:w2:2" title="Oscillator C">Osc C</div>
+						<div class="btn" id="w2-tb3" act="itab:w2:3" title="The modulation oscillator (ring / phase modulation of A, B, C), the sub oscillator and noise">Mod osc / Sub</div>
+						<div class="btn" id="w2-tb4" act="itab:w2:4" title="Two filters (low / band / high pass, notch, comb, formant) with drive, in series or parallel">Filters</div>
+						<div class="btn" id="w2-tb5" act="itab:w2:5" title="The amp envelope, envelopes 2 and 3, LFO 1 and 2">Env / LFO</div>
+						<div class="btn" id="w2-tb6" act="itab:w2:6" title="The stepper: up to 16 drawn steps, synced to the tempo (a matrix source)">Stepper</div>
+						<div class="btn" id="w2-tb7" act="itab:w2:7" title="The mod matrix: 8 slots, each a source to a destination with an amount (+ or -)">Matrix</div>
+						<div class="btn" id="w2-tb8" act="itab:w2:8" title="Volume, velocity, bend range; poly / mono, legato, porta time">Voice</div>
+					</div>
+					<div id="w2-t0">
+						<div class="irow2"><span class="label">Osc A</span><select id="w2-table-a" class="wttable"></select>
+							<div class="btn" act="w2:load:0" title="Load a wavetable .wav (Serum / Vital / WaveEdit) for this oscillator">Load...</div>
+							<div class="btn" act="w2:audio:0" title="Make a table from any sound (WAV, FLAC, Ogg): one cycle of its pitch at up to 64 points along it">From audio...</div>
+							<div class="btn" act="w2:draw:0" title="Draw this oscillator's table with harmonic bars: a start and an end set, morphing along Position">Draw</div></div>
+						<wavetableview id="w2-view-a" osc="0"/>
+						<div id="w2-draw-0" style="display: none;">
+							<div class="vtool metal wrap w2bars"><span class="label">Bars</span>
+								<div class="btn" id="w2-set0-0" act="w2set:0:0" title="Draw the first frame (Position 0 %); the other set shows as outlines">Start</div>
+								<div class="btn" id="w2-set0-1" act="w2set:0:1" title="Draw the last frame (Position 100 %); the other set shows as outlines">End</div>
+								<div class="btn" act="w2copy:0" title="Copy the set you are drawing into the other one">Copy to other</div>
+								<div class="btn" act="w2shape:0:saw" title="Every harmonic at 1/n">Saw</div>
+								<div class="btn" act="w2shape:0:square" title="The odd harmonics at 1/n">Square</div>
+								<div class="btn" act="w2shape:0:sine" title="Only the first harmonic">Sine</div>
+								<div class="btn" act="w2shape:0:clear" title="Every bar to 0">Clear</div>
+							</div>
+							<wt2bars osc="0"/>
+						</div>
+						<div id="w2-r0"></div>
+					</div>
+					<div id="w2-t1" style="display: none;">
+						<div class="irow2"><span class="label">Osc B</span><select id="w2-table-b" class="wttable"></select>
+							<div class="btn" act="w2:load:1" title="Load a wavetable .wav (Serum / Vital / WaveEdit) for this oscillator">Load...</div>
+							<div class="btn" act="w2:audio:1" title="Make a table from any sound (WAV, FLAC, Ogg): one cycle of its pitch at up to 64 points along it">From audio...</div>
+							<div class="btn" act="w2:draw:1" title="Draw this oscillator's table with harmonic bars: a start and an end set, morphing along Position">Draw</div></div>
+						<wavetableview id="w2-view-b" osc="1"/>
+						<div id="w2-draw-1" style="display: none;">
+							<div class="vtool metal wrap w2bars"><span class="label">Bars</span>
+								<div class="btn" id="w2-set1-0" act="w2set:1:0" title="Draw the first frame (Position 0 %); the other set shows as outlines">Start</div>
+								<div class="btn" id="w2-set1-1" act="w2set:1:1" title="Draw the last frame (Position 100 %); the other set shows as outlines">End</div>
+								<div class="btn" act="w2copy:1" title="Copy the set you are drawing into the other one">Copy to other</div>
+								<div class="btn" act="w2shape:1:saw" title="Every harmonic at 1/n">Saw</div>
+								<div class="btn" act="w2shape:1:square" title="The odd harmonics at 1/n">Square</div>
+								<div class="btn" act="w2shape:1:sine" title="Only the first harmonic">Sine</div>
+								<div class="btn" act="w2shape:1:clear" title="Every bar to 0">Clear</div>
+							</div>
+							<wt2bars osc="1"/>
+						</div>
+						<div id="w2-r1"></div>
+					</div>
+					<div id="w2-t2" style="display: none;">
+						<div class="irow2"><span class="label">Osc C</span><select id="w2-table-c" class="wttable"></select>
+							<div class="btn" act="w2:load:2" title="Load a wavetable .wav (Serum / Vital / WaveEdit) for this oscillator">Load...</div>
+							<div class="btn" act="w2:audio:2" title="Make a table from any sound (WAV, FLAC, Ogg): one cycle of its pitch at up to 64 points along it">From audio...</div>
+							<div class="btn" act="w2:draw:2" title="Draw this oscillator's table with harmonic bars: a start and an end set, morphing along Position">Draw</div></div>
+						<wavetableview id="w2-view-c" osc="2"/>
+						<div id="w2-draw-2" style="display: none;">
+							<div class="vtool metal wrap w2bars"><span class="label">Bars</span>
+								<div class="btn" id="w2-set2-0" act="w2set:2:0" title="Draw the first frame (Position 0 %); the other set shows as outlines">Start</div>
+								<div class="btn" id="w2-set2-1" act="w2set:2:1" title="Draw the last frame (Position 100 %); the other set shows as outlines">End</div>
+								<div class="btn" act="w2copy:2" title="Copy the set you are drawing into the other one">Copy to other</div>
+								<div class="btn" act="w2shape:2:saw" title="Every harmonic at 1/n">Saw</div>
+								<div class="btn" act="w2shape:2:square" title="The odd harmonics at 1/n">Square</div>
+								<div class="btn" act="w2shape:2:sine" title="Only the first harmonic">Sine</div>
+								<div class="btn" act="w2shape:2:clear" title="Every bar to 0">Clear</div>
+							</div>
+							<wt2bars osc="2"/>
+						</div>
+						<div id="w2-r2"></div>
+					</div>
+					<div id="w2-t3" style="display: none;"><div id="w2-r3"></div></div>
+					<div id="w2-t4" style="display: none;"><div id="w2-r4"></div></div>
+					<div id="w2-t5" style="display: none;"><div id="w2-r5"></div></div>
+					<div id="w2-t6" style="display: none;"><wt2steps/><div id="w2-r6"></div></div>
+					<div id="w2-t7" style="display: none;"><div id="w2-r7"></div></div>
+					<div id="w2-t8" style="display: none;"><div id="w2-r8"></div></div>
 				</div>
 				<div id="inst-slicer" class="instbody hexbody">
 					<div class="irow2"><span class="label">Loop</span><div class="screen ival" id="slc-name">-</div><div class="btn" act="inst:choose" title="Choose a WAV loop (or click one in the browser's Samples tab)">Choose...</div></div>

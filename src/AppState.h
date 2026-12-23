@@ -58,6 +58,7 @@ struct AppState {
     float uiScale = 1.f;      // on top of the screen's own scale
     float screenScale = 1.f;  // the monitor's content scale (main.cpp)
     std::string showWindow, hideWindow; // requests (the remote): a window to open / close
+    int chooseWt2 = -1;                 // request: a file dialog for the selected Wavetable 2 channel: osc 0..2 a .wav table, 3..5 any audio to make one from
     int chooseSy1 = 0;                  // request: a file dialog for the selected One channel: 1 load a .sy1, 2 save one
     bool chooseSpectralPicture = false; // request: file dialog for the selected Spectral channel's picture
     int chooseWavetable = -1;    // request: file dialog for the selected wavetable channel's oscillator 0 / 1 table
@@ -131,7 +132,7 @@ std::vector<int> UsedChannels();
 std::vector<int> RackChannels(); // in use, without the Audio Clips (the Channel rack, mixer, pickers)
 std::vector<int> ClipChannels(); // the Audio Clips (the Audio Clips window)
 void UseChannel(int ch);         // show a slot in the rack (e.g. when something gives it an instrument)
-enum class Instrument { SoundFont, Sample, HexWave, Wavetable, Dexed, Mono, Slicer, PlaylistSample, Drums, String, Acid, Oldtimer, NoiseGen, Empty, Chip, DrumSampler, Vocal, Granular, Additive, Spectral, Guitar, Pad, One }; // Dexed = "FM (Dexed)"
+enum class Instrument { SoundFont, Sample, HexWave, Wavetable, Dexed, Mono, Slicer, PlaylistSample, Drums, String, Acid, Oldtimer, NoiseGen, Empty, Chip, DrumSampler, Vocal, Granular, Additive, Spectral, Guitar, Pad, One, Wavetable2 }; // Dexed = "FM (Dexed)"
 int AddInstrument(Instrument kind); // lowest free slot: SoundFont piano, empty sampler or HexWave synth; -1 if full
 void ReplaceInstrument(int ch, Instrument kind); // a new instrument on the channel; its patterns, mixer and effects stay
 // Blocks (resources/presets/block): a pattern with its channel's instrument and effects (no
@@ -177,6 +178,8 @@ void RemoveSendBus(); // the last one // the channel's own .sf2 (makes it a Soun
 // Wavetable synth: load a table (built-in id or file) into oscillator 0 (A) / 1 (B) of a channel.
 bool AssignWavetable(int ch, int osc, const std::string& id, std::string& error);
 void MakeWavetableSynth(int ch); // switch the channel to the wavetable synth, tables from wt[ch].table
+bool AssignWt2Table(int ch, int osc, const std::string& id, std::string& error); // Wavetable 2's oscillator A / B
+void MakeWt2Synth(int ch); // switch the channel to Wavetable 2, tables from wt2[ch].table
 void DeriveUsedChannels();       // songs saved before the list existed: channels with patterns, samples or effects
 
 // New song: stops the transport, empties the song, resets the rack to the GM defaults

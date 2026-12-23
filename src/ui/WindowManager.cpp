@@ -603,6 +603,13 @@ void WindowManager::Update(double dt)
                 else if (!AssignWavetable(st.channel, dialogKind_ == "wtload1" ? 1 : 0, dialogResult_, err)) st.notify(err);
                 else { st.notify("LOADED " + std::filesystem::path(dialogResult_).stem().string()); st.touch(); }
             }
+            else if (dialogKind_.rfind("w2load", 0) == 0 || dialogKind_.rfind("w2audio", 0) == 0) { // Wavetable 2: a .wav table, or a table made from a sound
+                const bool audio = dialogKind_.rfind("w2audio", 0) == 0;
+                const int osc = std::clamp(dialogKind_.back() - '0', 0, Wt2Params::kOscs - 1);
+                if (!Audio().IsWt2(st.channel)) st.notify("the channel is no longer a Wavetable 2 synth");
+                else if (!AssignWt2Table(st.channel, osc, (audio ? "audio:" : "") + dialogResult_, err)) st.notify(err);
+                else { st.notify(std::string(audio ? "MADE A TABLE FROM " : "LOADED ") + std::filesystem::path(dialogResult_).stem().string()); st.touch(); }
+            }
             else if (dialogKind_ == "sy1load" || dialogKind_ == "sy1save") {
                 OneParams& op = Audio().one[st.channel];
                 if (!Audio().IsOne(st.channel)) st.notify("the channel is no longer a One synth");
@@ -744,6 +751,22 @@ void WindowManager::Update(double dt)
         if (cur.rfind("builtin:", 0) != 0 && std::filesystem::is_regular_file(cur)) start = cur;
         fileDialog(osc ? "wtload1" : "wtload0", std::string("--title='Wavetable for oscillator ") + (osc ? "B" : "A") +
                                                     "' --file-filter='Wavetable (*.wav) | *.wav *.WAV' --file-filter='All files | *' --filename=" + shq(start));
+    }
+    if (st.chooseWt2 >= 0) { // Wavetable 2: 0..2 a .wav table for A / B / C, 3..5 a sound to make one from
+        const int osc = st.chooseWt2 % Wt2Params::kOscs;
+        const bool audio = st.chooseWt2 >= Wt2Params::kOscs;
+        st.chooseWt2 = -1;
+        std::string start = State().root + (audio ? "/resources/samples/" : "/resources/wavetables/");
+        std::string cur = eng.wt2[st.channel].table[osc];
+        if (cur.rfind("audio:", 0) == 0) cur = cur.substr(6);
+        if (std::filesystem::is_regular_file(cur)) start = cur;
+        const std::string ab(1, char('A' + osc));
+        if (audio)
+            fileDialog(std::string("w2audio") + char('0' + osc), "--title='A sound to make a wavetable from (oscillator " + ab +
+                                                                    ")' --file-filter='Audio (*.wav, *.flac, *.ogg) | *.wav *.WAV *.flac *.FLAC *.ogg *.OGG' --file-filter='All files | *' --filename=" + shq(start));
+        else
+            fileDialog(std::string("w2load") + char('0' + osc), "--title='Wavetable for oscillator " + ab +
+                                                                   "' --file-filter='Wavetable (*.wav) | *.wav *.WAV' --file-filter='All files | *' --filename=" + shq(start));
     }
     if (st.chooseSy1) { // One: a .sy1 patch to load, or where to save one
         const bool save = st.chooseSy1 == 2;

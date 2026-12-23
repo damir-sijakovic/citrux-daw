@@ -24,6 +24,7 @@ private:
     void stepParam(const std::string& name, int dir, bool fine);
     void refreshHex(bool sliders); // HexWave rows of the selected channel
     void refreshWt(bool sliders);  // wavetable synth rows of the selected channel
+    void refreshWt2(bool sliders); // Wavetable 2: its rows (by tab), the tables listed, the bars (a drawn table)
     void refreshDexed(bool sliders);
     void refreshDexedVoice(bool sliders); // the voice editor tabs (Algo, Op, LFO, Pitch)
     void showDexedTab();
@@ -65,6 +66,10 @@ private:
     std::vector<WavetableInfo> wtTables_;
     std::vector<std::string> wtShown_;
     std::string wtTableShown_[2] = {"\x01", "\x01"};
+    std::vector<WavetableInfo> w2Tables_;           // Wavetable 2's table lists (the built-ins, the files, the ones met since)
+    std::vector<std::string> w2Shown_;
+    std::string w2TableShown_[3] = {"\x01", "\x01", "\x01"};
+    int w2Channel_ = -1;
     int wtChannel_ = -1;
     std::vector<std::string> dexedShown_;
     std::string dexedInfoShown_, dexedVoiceShown_ = "\x01";

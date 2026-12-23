@@ -2,6 +2,7 @@
 #include "ui/SpectralCanvas.h"
 #include "ui/DexedView.h"
 #include "ui/HarmonicsView.h"
+#include "ui/Wt2BarsView.h"
 #include "audio/Dx7.h"
 #include "NoteNames.h"
 #include "AppState.h"
@@ -296,6 +297,26 @@ void InstrumentPanel::Attach(Rml::ElementDocument* doc)
         for (int k = 0; k < 5; ++k)
             if (Rml::Element* e = doc->GetElementById("gtr-r" + std::to_string(k))) e->SetInnerRML(gs[k]);
         guitarShown_.assign(size_t(GuitarParams::kCount), std::string("\x01"));
+    }
+    // Wavetable 2: the table lists, the rows by tab with section headings
+    {
+        w2Tables_ = WavetableList(State().root);
+        w2Tables_.push_back({"Drawn (bars)", "drawn:"}); // (choosing it: the default drawn table)
+        for (const char* id : {"w2-table-a", "w2-table-b", "w2-table-c"})
+            if (auto* sel = dynamic_cast<Rml::ElementFormControlSelect*>(doc->GetElementById(id)))
+                for (size_t i = 0; i < w2Tables_.size(); ++i) {
+                    const std::string& tid = w2Tables_[i].id;
+                    sel->Add(esc((tid.rfind("builtin:", 0) == 0 || tid == "drawn:" ? "" : "File: ") + w2Tables_[i].name), std::to_string(i));
+                }
+        const auto& ps = Wt2Params::Params();
+        std::string rs[Wt2Params::kTabs];
+        for (const Wt2Params::Row& r : Wt2Params::Layout()) {
+            if (r.heading) rs[r.tab] += "<div class=\"fmhead\">" + esc(r.heading) + "</div>";
+            else rs[r.tab] += paramRow(ps[size_t(r.param)], "w2p", r.param);
+        }
+        for (int k = 0; k < Wt2Params::kTabs; ++k)
+            if (Rml::Element* e = doc->GetElementById("w2-r" + std::to_string(k))) e->SetInnerRML(rs[k]);
+        w2Shown_.assign(size_t(Wt2Params::kCount), std::string("\x01"));
     }
     // One: rows by tab (Osc, Filter, Amp, Mod, Voice, Effects), with section headings
     {
@@ -716,6 +737,45 @@ void InstrumentPanel::refreshGuitar(bool sliders)
     syncing_ = false;
 }
 
+void InstrumentPanel::refreshWt2(bool sliders)
+{
+    const Wt2Params& w = Audio().wt2[State().channel];
+    syncing_ = true;
+    const auto& ps = Wt2Params::Params();
+    for (int i = 0; i < Wt2Params::kCount; ++i) {
+        syncRow(ps[size_t(i)], "w2p", i, w.Get(i), w2Shown_[size_t(i)], sliders);
+        if (ps[size_t(i)].disabledBy >= 0) // greyed while the setting it depends on is on (Poly, LFO sync)
+            if (Rml::Element* e = doc_->GetElementById("w2ps" + std::to_string(i)))
+                if (Rml::Element* row = e->GetParentNode()) row->SetClass("dis", w.Get(ps[size_t(i)].disabledBy) != 0);
+    }
+    for (int i : {Wt2Params::kL1Div, Wt2Params::kL2Div, Wt2Params::kStepDiv}) // a division: only when synced (two rows up)
+        if (Rml::Element* e = doc_->GetElementById("w2ps" + std::to_string(i)))
+            if (Rml::Element* row = e->GetParentNode()) row->SetClass("dis", w.Get(i - 2) == 0);
+    static const char* kSel[Wt2Params::kOscs] = {"w2-table-a", "w2-table-b", "w2-table-c"};
+    for (int o = 0; o < Wt2Params::kOscs; ++o) {
+        if (w.table[o] == w2TableShown_[o]) continue;
+        w2TableShown_[o] = w.table[o];
+        const bool drawn = w.table[o].rfind("drawn:", 0) == 0;
+        std::string value;
+        for (size_t i = 0; i < w2Tables_.size(); ++i)
+            if (w2Tables_[i].id == w.table[o] || (drawn && w2Tables_[i].id == "drawn:")) value = std::to_string(i);
+        if (value.empty() && !w.table[o].empty()) { // a file or a sound from elsewhere (a song, the remote, From audio): list it too
+            const bool audio = w.table[o].rfind("audio:", 0) == 0;
+            const std::string name = (audio ? "Audio: " : "File: ") + std::filesystem::path(audio ? w.table[o].substr(6) : w.table[o]).stem().string();
+            w2Tables_.push_back({name, w.table[o]});
+            value = std::to_string(w2Tables_.size() - 1);
+            for (const char* id : kSel)
+                if (auto* sel = dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById(id))) sel->Add(esc(name), value);
+        }
+        if (auto* sel = dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById(kSel[o]))) sel->SetValue(value);
+        if (Rml::Element* d = doc_->GetElementById("w2-draw-" + std::to_string(o))) d->SetProperty("display", drawn ? "block" : "none");
+    }
+    for (int o = 0; o < Wt2Params::kOscs; ++o)
+        for (int k = 0; k < 2; ++k)
+            if (Rml::Element* b = doc_->GetElementById("w2-set" + std::to_string(o) + "-" + std::to_string(k))) b->SetClass("on", Wt2BarsView::EditSet(o) == k);
+    syncing_ = false;
+}
+
 void InstrumentPanel::refreshOne(bool sliders)
 {
     const OneParams& m = Audio().one[State().channel];
@@ -1122,6 +1182,9 @@ void InstrumentPanel::Update()
     const bool gtOn = eng.IsGuitar(ch);
     if (gtOn) refreshGuitar(ch != guitarChannel_);
     guitarChannel_ = gtOn ? ch : -1;
+    const bool w2On = eng.IsWt2(ch);
+    if (w2On) refreshWt2(ch != w2Channel_);
+    w2Channel_ = w2On ? ch : -1;
     const bool onOn = eng.IsOne(ch);
     if (onOn) refreshOne(ch != oneChannel_);
     oneChannel_ = onOn ? ch : -1;
@@ -1141,8 +1204,8 @@ void InstrumentPanel::Update()
         std::string asig = std::to_string(ch) + "|" + std::to_string(st.songRevision) + "|" + std::to_string(eng.FxRevision());
         if (asig != autoSig_) {
             autoSig_ = asig;
-            static const std::pair<const char*, const char*> kRows[] = {{"mnp", "mono"}, {"wtp", "wt"}, {"hx", "hex"}, {"dxp", "fm"}, {"sfp", "sfenv"}, {"slp", "slicer"}, {"stp", "string"}, {"acp", "acid"}, {"olp", "oldtimer"}, {"ngp", "noise"}, {"chp", "chip"}, {"vcp", "vocal"}, {"grp", "granular"}, {"adp", "additive"}, {"spp", "spectral"}, {"gtp", "guitar"}, {"pdp", "pad"}, {"onp", "one"}};
-            static const int kCounts[] = {MonoParams::kCount, WtParams::kCount, HexParams::kCount, DexedParams::kCount, SfParams::kCount, SlicerParams::kCount, StringParams::kCount, AcidParams::kCount, OldParams::kCount, NoiseGenParams::kCount, ChipParams::kCount, VocalParams::kCount, GranularParams::kCount, AdditiveParams::kCount, SpectralParams::kCount, GuitarParams::kCount, PadParams::kCount, OneParams::kCount};
+            static const std::pair<const char*, const char*> kRows[] = {{"mnp", "mono"}, {"wtp", "wt"}, {"hx", "hex"}, {"dxp", "fm"}, {"sfp", "sfenv"}, {"slp", "slicer"}, {"stp", "string"}, {"acp", "acid"}, {"olp", "oldtimer"}, {"ngp", "noise"}, {"chp", "chip"}, {"vcp", "vocal"}, {"grp", "granular"}, {"adp", "additive"}, {"spp", "spectral"}, {"gtp", "guitar"}, {"pdp", "pad"}, {"onp", "one"}, {"w2p", "wt2"}};
+            static const int kCounts[] = {MonoParams::kCount, WtParams::kCount, HexParams::kCount, DexedParams::kCount, SfParams::kCount, SlicerParams::kCount, StringParams::kCount, AcidParams::kCount, OldParams::kCount, NoiseGenParams::kCount, ChipParams::kCount, VocalParams::kCount, GranularParams::kCount, AdditiveParams::kCount, SpectralParams::kCount, GuitarParams::kCount, PadParams::kCount, OneParams::kCount, Wt2Params::kCount};
             static_assert(std::size(kRows) == std::size(kCounts), "a count for every instrument's rows");
             for (size_t r = 0; r < std::size(kRows); ++r)
                 for (int i = 0; i < kCounts[r]; ++i)
@@ -1215,6 +1278,7 @@ void InstrumentPanel::Update()
         show("inst-guitar", eng.IsGuitar(ch));
         show("inst-pad", eng.IsPad(ch));
         show("inst-one", eng.IsOne(ch));
+        show("inst-wt2", eng.IsWt2(ch));
         show("inst-acid", eng.IsAcid(ch));
         show("inst-oldtimer", eng.IsOldtimer(ch));
         show("inst-noise", eng.IsNoiseGen(ch));
@@ -1294,7 +1358,7 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
                 if (AddAutomationLane(target)) { st.openAutomation = true; st.notify("AUTOMATION: " + DescribeAutoTarget(target).label); }
                 return;
             }
-        static const std::pair<const char*, const char*> kRows[] = {{"mnpdef", "mono"}, {"wtpdef", "wt"}, {"hxdef", "hex"}, {"dxpdef", "fm"}, {"sfpdef", "sfenv"}, {"slpdef", "slicer"}, {"stpdef", "string"}, {"acpdef", "acid"}, {"olpdef", "oldtimer"}, {"ngpdef", "noise"}, {"chpdef", "chip"}, {"vcpdef", "vocal"}, {"grpdef", "granular"}, {"adpdef", "additive"}, {"sppdef", "spectral"}, {"gtpdef", "guitar"}, {"pdpdef", "pad"}, {"onpdef", "one"}};
+        static const std::pair<const char*, const char*> kRows[] = {{"mnpdef", "mono"}, {"wtpdef", "wt"}, {"hxdef", "hex"}, {"dxpdef", "fm"}, {"sfpdef", "sfenv"}, {"slpdef", "slicer"}, {"stpdef", "string"}, {"acpdef", "acid"}, {"olpdef", "oldtimer"}, {"ngpdef", "noise"}, {"chpdef", "chip"}, {"vcpdef", "vocal"}, {"grpdef", "granular"}, {"adpdef", "additive"}, {"sppdef", "spectral"}, {"gtpdef", "guitar"}, {"pdpdef", "pad"}, {"onpdef", "one"}, {"w2pdef", "wt2"}};
         for (Rml::Element* x = t; x; x = x->GetParentNode())
             for (const auto& [attr, token] : kRows)
                 if (x->HasAttribute(attr)) {
@@ -1678,6 +1742,65 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
                 const int i = g->GetAttribute<int>("stptog", -1);
                 if (i >= 0 && i < StringParams::kCount) eng.strings[ch].Set(i, eng.strings[ch].Get(i) >= .5f ? 0.f : 1.f);
                 refreshString(true);
+                return;
+            }
+    }
+    if (eng.IsWt2(ch)) { // Wavetable 2: the table lists, its rows
+        Wt2Params& w = eng.wt2[ch];
+        if (e.GetId() == Rml::EventId::Change && (t->GetId() == "w2-table-a" || t->GetId() == "w2-table-b" || t->GetId() == "w2-table-c")) {
+            const std::string v = e.GetParameter<Rml::String>("value", "");
+            const size_t k = size_t(std::atoi(v.c_str()));
+            if (syncing_ || v.empty() || k >= w2Tables_.size()) return;
+            const int o = t->GetId().back() - 'a';
+            std::string id = w2Tables_[k].id;
+            if (id == "drawn:") id = w.table[o].rfind("drawn:", 0) == 0 ? w.table[o] : DefaultDrawnTableId();
+            std::string err;
+            if (!AssignWt2Table(ch, o, id, err)) st.notify(err);
+            return;
+        }
+        if (e.GetId() == Rml::EventId::Change && t->HasAttribute("w2p")) {
+            if (syncing_) return;
+            const int i = t->GetAttribute<int>("w2p", -1);
+            if (i < 0 || i >= Wt2Params::kCount) return;
+            const ParamInfo& p = Wt2Params::Params()[size_t(i)];
+            const float raw = float(std::atof(e.GetParameter<Rml::String>("value", "0").c_str()));
+            w.Set(i, p.kind == ParamInfo::Kind::Choice ? raw : ParamFromNorm(p, raw));
+            refreshWt2(false);
+            return;
+        }
+        if (e.GetId() == Rml::EventId::Dblclick) {
+            Rml::Element* d = t;
+            while (d && !d->HasAttribute("w2pdef")) d = d->GetParentNode();
+            if (d) {
+                const int i = d->GetAttribute<int>("w2pdef", -1);
+                if (i >= 0 && i < Wt2Params::kCount) w.Set(i, Wt2Params::Params()[size_t(i)].def);
+                refreshWt2(true);
+                return;
+            }
+        }
+        if (e.GetId() == Rml::EventId::Mousescroll) {
+            Rml::Element* s = t;
+            while (s && !s->HasAttribute("w2p")) s = s->GetParentNode();
+            if (s) {
+                const int i = s->GetAttribute<int>("w2p", -1);
+                if (i < 0 || i >= Wt2Params::kCount) return;
+                const ParamInfo& p = Wt2Params::Params()[size_t(i)];
+                const int dir = e.GetParameter<float>("wheel_delta_y", 0.f) < 0 ? 1 : -1;
+                if (p.kind == ParamInfo::Kind::Choice) w.Set(i, w.Get(i) + float(dir));
+                else {
+                    const float step = e.GetParameter<int>("shift_key", 0) ? .002f : .01f;
+                    w.Set(i, ParamFromNorm(p, ParamToNorm(p, w.Get(i)) + dir * step));
+                }
+                refreshWt2(true);
+                e.StopPropagation();
+                return;
+            }
+        }
+        if (e.GetId() == Rml::EventId::Click)
+            if (Rml::Element* g = [&] { Rml::Element* x = t; while (x && !x->HasAttribute("w2ptog")) x = x->GetParentNode(); return x; }()) {
+                const int i = g->GetAttribute<int>("w2ptog", -1);
+                if (i >= 0 && i < Wt2Params::kCount) w.Set(i, w.Get(i) >= .5f ? 0.f : 1.f);
+                refreshWt2(true);
                 return;
             }
     }
@@ -2424,6 +2547,37 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
     if (verb == "spctool") { // Spectral: the paint tool
         SpectralCanvas::Settings().tool = std::clamp(std::atoi(rest.c_str()), 0, 4);
         spcChannel_ = -1;
+        return;
+    }
+    if (verb == "w2" || verb == "w2set" || verb == "w2copy" || verb == "w2shape") { // Wavetable 2's tables
+        if (!eng.IsWt2(ch)) return;
+        const size_t c2 = rest.find(':');
+        const std::string what = verb == "w2" ? rest.substr(0, c2) : "";
+        const int o = std::clamp(std::atoi((verb == "w2" ? (c2 == std::string::npos ? "0" : rest.c_str() + c2 + 1) : rest.c_str())), 0, Wt2Params::kOscs - 1);
+        if (what == "load") st.chooseWt2 = o;                         // a .wav table
+        else if (what == "audio") st.chooseWt2 = Wt2Params::kOscs + o; // any sound to make one from
+        else if (what == "draw") {
+            Wt2Params& w = eng.wt2[ch];
+            if (w.table[o].rfind("drawn:", 0) != 0) {
+                std::string err;
+                if (!AssignWt2Table(ch, o, DefaultDrawnTableId(), err)) st.notify(err);
+            }
+        } else if (verb == "w2set") Wt2BarsView::EditSet(o) = c2 != std::string::npos && std::atoi(rest.c_str() + c2 + 1) ? 1 : 0;
+        else if (verb == "w2copy") Wt2BarsView::Edit(o, [](std::vector<int>* s, int ed) { s[1 - ed] = s[ed]; });
+        else if (verb == "w2shape" && c2 != std::string::npos) {
+            static std::string shape;
+            shape = rest.substr(c2 + 1);
+            Wt2BarsView::Edit(o, [](std::vector<int>* s, int ed) {
+                for (int h = 1; h <= kDrawnHarmonics; ++h) {
+                    int v = 0;
+                    if (shape == "saw") v = int(std::lround(100.0 / h));
+                    else if (shape == "square") v = h % 2 ? int(std::lround(100.0 / h)) : 0;
+                    else if (shape == "sine") v = h == 1 ? 100 : 0;
+                    s[ed][size_t(h - 1)] = v;
+                }
+            });
+        }
+        refreshWt2(true);
         return;
     }
     if (verb == "one") { // One: .sy1 patches (load / save: a file dialog), the previous / next in the folder
