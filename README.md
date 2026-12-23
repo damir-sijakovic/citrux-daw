@@ -225,9 +225,11 @@ songs, presets and recordings in `~/Documents/citrux-files`, settings in `~/.con
     cutoff / resonance; amp; pan; the LFOs' and the stepper's rates; the mod osc's pitch) with an amount of -100..100 %. Slot 1 starts as env 2 ->
     filter 1 cutoff at 0 %: turn it up for a filter envelope.
   - **Voice**: volume, velocity, bend range, Poly / Legato / Porta time (as on Wavetable).
-  - 12 presets in `presets/instrument/wavetable2` (Bend Lead, Sync Sweep, Wobble Bass, Vowel Pad,
+  - 22 presets in `presets/instrument/wavetable2` (Bend Lead, Sync Sweep, Wobble Bass, Vowel Pad,
     Comb Pluck, Drawn Organ, PWM Strings, Fold Lead, Mirror Keys, Noise Riser, Sub Bass, Cello
-    Morph: a table made from LMMS's cello sample); ☰ presets, Randomize, Reset; every setting can
+    Morph: a table made from LMMS's cello sample; and on the stepper, osc C and the mod osc: Stepped
+    Wobble, Trance Gate Pad, Step Arp, Stepped Vowels, Formant Growl, Ring Bell, Robot Lead, Phase
+    Keys, Supersaw Stab, Dark Reese); ☰ presets, Randomize, Reset; every setting can
     be automated. Remote: `wavetable2 <ch> a="Saw stack" awarp=sync awarpamount=40
     mod2source=lfo1 mod2destination="a position" mod2amount=50`, `a=drawn`,
     `a=audio=/path/sound.wav`, `preset="Vowel Pad"`.
