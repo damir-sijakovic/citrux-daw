@@ -754,4 +754,54 @@ bool ImportMidi(Song& song, int patternId, const std::string& path, std::string&
     return true;
 }
 
+bool ExportMidi(const Song& song, int patternId, const std::string& path, std::string& error)
+{
+    const Pattern* pat = nullptr;
+    for (const Pattern& p : song.patterns)
+        if (p.id == patternId) pat = &p;
+    if (!pat) { error = "no pattern"; return false; }
+    if (pat->notes.empty()) { error = "the pattern has no notes"; return false; }
+    constexpr int kTicks = 480;
+    const int chn = pat->channel & 15;
+    struct Ev { uint64_t tick; int order; uint8_t a, b, c; }; // order: note offs before ons at the same tick
+    std::vector<Ev> ev;
+    for (const Note& n : pat->notes) {
+        const uint64_t on = uint64_t(std::llround(std::max(0.0, n.start) * kTicks));
+        const uint64_t off = std::max(on + 1, uint64_t(std::llround(std::max(0.0, n.start + n.length) * kTicks)));
+        ev.push_back({on, 1, uint8_t(0x90 | chn), uint8_t(std::clamp(n.key, 0, 127)), uint8_t(std::clamp(n.velocity, 1, 127))});
+        ev.push_back({off, 0, uint8_t(0x80 | chn), uint8_t(std::clamp(n.key, 0, 127)), 0});
+    }
+    std::stable_sort(ev.begin(), ev.end(), [](const Ev& x, const Ev& y) { return x.tick != y.tick ? x.tick < y.tick : x.order < y.order; });
+    std::vector<uint8_t> trk;
+    auto vlq = [&](uint32_t v) {
+        uint8_t b[5];
+        int n = 0;
+        b[n++] = v & 0x7f;
+        while (v >>= 7) b[n++] = uint8_t(0x80 | (v & 0x7f));
+        while (n) trk.push_back(b[--n]);
+    };
+    const std::string name = pat->name.empty() ? "Pattern" : pat->name.substr(0, 127);
+    vlq(0); trk.insert(trk.end(), {0xff, 0x03, uint8_t(name.size())}); trk.insert(trk.end(), name.begin(), name.end()); // track name
+    const uint32_t usq = uint32_t(std::llround(60e6 / std::max(1.0, song.bpm))); // tempo: microseconds a beat
+    vlq(0); trk.insert(trk.end(), {0xff, 0x51, 0x03, uint8_t(usq >> 16), uint8_t(usq >> 8), uint8_t(usq)});
+    vlq(0); trk.insert(trk.end(), {0xff, 0x58, 0x04, 4, 2, 24, 8}); // 4/4
+    uint64_t now = 0;
+    for (const Ev& e : ev) {
+        vlq(uint32_t(e.tick - now));
+        now = e.tick;
+        trk.insert(trk.end(), {e.a, e.b, e.c});
+    }
+    const uint64_t end = std::max(now, uint64_t(std::llround(pat->length * kTicks))); // the file lasts the pattern
+    vlq(uint32_t(end - now));
+    trk.insert(trk.end(), {0xff, 0x2f, 0x00});
+    std::ofstream out(path, std::ios::binary);
+    if (!out) { error = "can not write " + path; return false; }
+    auto be = [&](uint32_t v, int bytes) { for (int k = bytes - 1; k >= 0; --k) out.put(char((v >> (8 * k)) & 255)); };
+    out.write("MThd", 4); be(6, 4); be(0, 2); be(1, 2); be(kTicks, 2);
+    out.write("MTrk", 4); be(uint32_t(trk.size()), 4);
+    out.write(reinterpret_cast<const char*>(trk.data()), std::streamsize(trk.size()));
+    if (!out) { error = "can not write " + path; return false; }
+    return true;
+}
+
 } // namespace daw

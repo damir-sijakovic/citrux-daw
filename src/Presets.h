@@ -31,5 +31,8 @@ bool ApplyEffectPreset(Effect& fx, const std::string& path, std::string& error);
 // The file's notes (all tracks, from its start) into the pattern: at < 0 replaces its notes (length =
 // whole bars); at >= 0 adds them from that beat, keeping its notes (it grows to whole bars if needed).
 bool ImportMidi(Song& song, int patternId, const std::string& path, std::string& error, double at = -1);
+// The pattern's notes as a MIDI file (format 0, 480 ticks a beat, the song's tempo, on the
+// pattern's channel: channel 10 stays the GM drums).
+bool ExportMidi(const Song& song, int patternId, const std::string& path, std::string& error);
 
 } // namespace daw

@@ -15,6 +15,9 @@
 //   light variants darkened to stay readable on grey.
 //   High contrast light: black and white only (greys between): white fields and panels, black
 //   text, borders, readouts and lit buttons; colors become greys by how strong they were.
+//   Fruity: blue-slate panels and grids, light grey text, lime green LEDs and lit buttons, orange
+//   highlights, red / blue / teal for the rest; dark slate screens with light readouts.
+//   Skale: the stylesheet's own colors, unchanged (dark blue-grey, green readouts, light blue).
 //   Hornet: black and charcoal panels, signal yellow accents (amber, a red-orange for warnings),
 //   warm off-white text, yellow readouts on black screens, deep mustard title bars.
 #include <cstdint>
@@ -25,9 +28,9 @@ namespace Rml { class ElementDocument; }
 
 namespace daw {
 
-enum ColorSchemeId { kSchemeHornet, kSchemeHighContrast, kSchemeMonokai, kSchemeDracula, kSchemeM2000, kSchemeCactus, kSchemeNightwatch, kSchemeBuzz, kSchemeGrayAlien, kSchemeHighContrastLight, kSchemeCount };
+enum ColorSchemeId { kSchemeHornet, kSchemeHighContrast, kSchemeMonokai, kSchemeDracula, kSchemeM2000, kSchemeCactus, kSchemeNightwatch, kSchemeBuzz, kSchemeGrayAlien, kSchemeHighContrastLight, kSchemeFruity, kSchemeSkale, kSchemeCount };
 
-const std::vector<const char*>& ColorSchemeNames(); // "Hornet", "High contrast", "Monokai", "Dracula", "M2000", "Cactus", "Nightwatch", "Buzz", "Gray Alien", "High contrast light"
+const std::vector<const char*>& ColorSchemeNames(); // "Hornet", "High contrast", "Monokai", "Dracula", "M2000", "Cactus", "Nightwatch", "Buzz", "Gray Alien", "High contrast light", "Fruity", "Skale"
 int ColorScheme();
 int ColorSchemeRevision();       // changes with the scheme: views redraw
 void SetColorScheme(int scheme); // the drawn views (call ApplyColorScheme for the stylesheet)

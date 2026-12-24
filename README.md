@@ -1138,7 +1138,7 @@ The Citrux menu (the logo, top left) › **Settings...**: the audio **Output** (
 **Rescan** after plugging one in) and **Buffer** (5-80 ms: less delay when you play, or no dropouts
 on a busy computer), applied with **Apply** (the audio restarts; **Now** shows what runs); the
 **MIDI** input routing (as the toolbar's switch); the interface **Scale** (75-200 %, at once);
-the **Colors** of the whole interface (Hornet (the default), High contrast, Monokai, Dracula, M2000, Cactus, Nightwatch, Buzz, Gray Alien (light: Ableton-like greys), High contrast light (black and white only); at once: one
+the **Colors** of the whole interface (Hornet (the default), High contrast, Monokai, Dracula, M2000, Cactus, Nightwatch, Buzz, Gray Alien (light: Ableton-like greys), High contrast light (black and white only), Fruity (blue-slate panels, lime LEDs, orange highlights), Skale (the original colors); at once: one
 color mapping applied to the stylesheet and to every drawn view);
 **Ask before exit** (an unsaved song always asks); the **Tempo** of new songs; the **Metronome**
 volume. They are kept in `~/.config/ds-daw2/session.ini`. **Exit** in the same menu closes the
@@ -1159,6 +1159,7 @@ program (it asks to save an unsaved song first).
 | (☰ > Trim) | piano roll: every note to the start (the first on beat 1, the spacing kept), the pattern to whole bars around them; Ctrl+Z undoes it |
 | (☰ > Spread) | piano roll: the selected notes (none selected: all) stretched in time, the first one staying, so the last one ends at the end of the pattern; Ctrl+Z undoes it |
 | (☰ > Adapt) | piano roll: the selected notes' (none: all) grid guessed, the notes put evenly on it, its step the largest musical value (1/32 to 2 beats, triplets, dotted) that fits them into the pattern; the lengths scale along; Ctrl+Z undoes it |
+| (☰ > Save as MIDI...) | piano roll: the pattern's notes as a .mid file (format 0, the song's tempo, the pattern's channel: 10 stays GM drums); the dialog starts in presets/midi with the pattern's name |
 | (☰ > Selection > Delete unselected) | piano roll: keep only the selected notes, moved to the start (the first on beat 1; the pattern shrinks to whole bars around them); needs a selection, Ctrl+Z undoes it |
 | Ctrl+Z, Ctrl+Y / Ctrl+Shift+Z | piano roll: undo, redo (up to 200 steps: drawing, moving, resizing, erasing, velocity, the pattern length, delete, cut, paste, duplicate, transpose, quantize, MIDI and recorder drops; an undo in another pattern shows that pattern) |
 | Ctrl+↑/↓ (+Shift) | piano roll: transpose selection by a semitone (octave) |

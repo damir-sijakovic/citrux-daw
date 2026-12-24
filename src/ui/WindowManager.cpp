@@ -590,9 +590,9 @@ void WindowManager::Update(double dt)
             std::string err;
             if (dialogKind_ == "sf") st.pendingSf = dialogResult_;
             else if (dialogKind_ == "instload" || dialogKind_ == "fxload") { st.fileKind = dialogKind_; st.filePath = dialogResult_; }
-            else if (dialogKind_ == "instsave" || dialogKind_ == "fxsave" || dialogKind_ == "blocksave") {
+            else if (dialogKind_ == "instsave" || dialogKind_ == "fxsave" || dialogKind_ == "blocksave" || dialogKind_ == "midisave") {
                 std::string path = dialogResult_;
-                const char* ext = dialogKind_ == "blocksave" ? ".block" : ".preset";
+                const char* ext = dialogKind_ == "blocksave" ? ".block" : dialogKind_ == "midisave" ? ".mid" : ".preset";
                 if (std::filesystem::path(path).extension() != ext) path += ext;
                 st.fileKind = dialogKind_;
                 st.filePath = path;
@@ -682,16 +682,27 @@ void WindowManager::Update(double dt)
         st.presetDialog.clear();
         std::error_code ec;
         std::filesystem::create_directories(st.presetDir, ec);
-        const bool save = kind == "instsave" || kind == "fxsave" || kind == "blocksave";
-        const std::string filter = kind == "blocksave" ? "Block (*.block) | *.block" : "Preset (*.preset) | *.preset";
-        fileDialog(kind, std::string("--title='") + (save ? "Save preset" : "Load preset") + "'" + (save ? " --save --confirm-overwrite" : "") +
-                             " --file-filter='" + filter + "' --file-filter='All files | *' --filename=" + shq(st.presetDir + "/"));
+        const bool save = kind == "instsave" || kind == "fxsave" || kind == "blocksave" || kind == "midisave";
+        const bool midi = kind == "midisave";
+        const std::string filter = kind == "blocksave" ? "Block (*.block) | *.block" : midi ? "MIDI (*.mid *.midi) | *.mid *.midi" : "Preset (*.preset) | *.preset";
+        std::string file = st.presetDir + "/";
+        if (midi)
+            if (const Pattern* p = st.song.findPattern(st.currentPattern); p && !p->name.empty()) file += p->name + ".mid";
+        fileDialog(kind, std::string("--title='") + (midi ? "Save as MIDI" : save ? "Save preset" : "Load preset") + "'" + (save ? " --save --confirm-overwrite" : "") +
+                             " --file-filter='" + filter + "' --file-filter='All files | *' --filename=" + shq(file));
     }
     if (st.fileKind == "blocksave") { // Save Block: the piano roll's pattern with its channel's instrument and effects
         const std::string path = st.filePath;
         st.fileKind.clear();
         std::string err;
         if (SaveBlockFile(path, st.currentPattern, err)) { ++st.presetRevision; st.notify("SAVED BLOCK " + std::filesystem::path(path).stem().string()); }
+        else st.notify(err);
+    }
+    if (st.fileKind == "midisave") { // Save as MIDI: the piano roll's pattern
+        const std::string path = st.filePath;
+        st.fileKind.clear();
+        std::string err;
+        if (ExportMidi(st.song, st.currentPattern, path, err)) { ++st.presetRevision; st.notify("SAVED MIDI " + std::filesystem::path(path).filename().string()); }
         else st.notify(err);
     }
     if (st.fileKind == "clipsample") { // a sample dropped on the playlist: an Audio Clip channel, pattern and clip
@@ -1070,6 +1081,13 @@ void WindowManager::ProcessEvent(Rml::Event& e)
         else if (verb == "autonest") { // automation below the playlist's tracks
             st.autoNested = !st.autoNested;
             if (st.autoNested) ShowWindow("playlist", true);
+        }
+        else if (verb == "midisave") {
+            ShowMenu(false);
+            const Pattern* p = st.song.findPattern(st.currentPattern);
+            if (!p) st.notify("NO PATTERN IN THE PIANO ROLL");
+            else if (p->notes.empty()) st.notify("THE PATTERN HAS NO NOTES");
+            else { st.presetDialog = "midisave"; st.presetDir = PresetRoot() + "/midi"; }
         }
         else if (verb == "blocksave") {
             if (!st.song.findPattern(st.currentPattern)) st.notify("NO PATTERN IN THE PIANO ROLL");

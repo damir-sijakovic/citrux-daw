@@ -124,13 +124,21 @@ const Palette& palette(int s)
          {0x8fb784, 0x000000}, {0x9fc794, 0x000000}, {0x6f9a63, 0x000000}, // lit buttons, sliders: solid black
          {0x82959a, 0xa0a0a0}, {0x7c8e93, 0x8a8a8a}}, // button hover, scrollbar thumb: even greys
         true, true};
-    return s == kSchemeHighContrastLight ? hcLight : s == kSchemeHornet ? hornet : s == kSchemeHighContrast ? hc : s == kSchemeMonokai ? monokai : s == kSchemeDracula ? dracula : s == kSchemeM2000 ? m2000 : s == kSchemeCactus ? cactus : s == kSchemeNightwatch ? nightwatch : s == kSchemeGrayAlien ? grayAlien : buzz;
+    static const Palette fruity = { // a classic DAW look: blue-slate panels, light grey text, lime LEDs, orange highlights
+        {{0, 0x1e262b}, {.08f, 0x263036}, {.15f, 0x2f3a41}, {.25f, 0x39454c}, {.35f, 0x445159}, {.45f, 0x56646d}, {.60f, 0x8896a0}, {.80f, 0xc8d0d4}, {1, 0xf2f5f6}},
+        {0x9bd94c, 0xb8e05a, 0xf0a032, 0xe0623c, 0xd04848, 0x5ac6d4, 0x5a96e0, 0xb07ae0},
+        0x263036, 0xf2f5f6, 0x5d6c75,
+        {{0x121517, 0x2a343a},  // screens: dark slate
+         {0x111416, 0x46535b},  // the workspace behind the windows: mid slate
+         {0xb7dea7, 0xd0dee4}, {0x5cff3c, 0x9be04c}, {0x8fd0ff, 0xa8dc68}}}; // readouts light grey, LEDs and waveforms lime
+    return s == kSchemeFruity ? fruity : s == kSchemeHighContrastLight ? hcLight : s == kSchemeHornet ? hornet : s == kSchemeHighContrast ? hc : s == kSchemeMonokai ? monokai : s == kSchemeDracula ? dracula : s == kSchemeM2000 ? m2000 : s == kSchemeCactus ? cactus : s == kSchemeNightwatch ? nightwatch : s == kSchemeGrayAlien ? grayAlien : buzz;
 }
 
 Rgb mapAccent(Rgb c, const Palette& p, float h, float sat, float l);
 
 Rgb mapRgb(Rgb c, int s)
 {
+    if (s == kSchemeSkale) return c; // the stylesheet's own colors
     float h, sat, l;
     toHsl(c, h, sat, l);
     const Palette& p = palette(s);
@@ -180,7 +188,7 @@ Rgb mapAccent(Rgb c, const Palette& p, float h, float sat, float l)
 
 const std::vector<const char*>& ColorSchemeNames()
 {
-    static const std::vector<const char*> n = {"Hornet", "High contrast", "Monokai", "Dracula", "M2000", "Cactus", "Nightwatch", "Buzz", "Gray Alien", "High contrast light"};
+    static const std::vector<const char*> n = {"Hornet", "High contrast", "Monokai", "Dracula", "M2000", "Cactus", "Nightwatch", "Buzz", "Gray Alien", "High contrast light", "Fruity", "Skale"};
     return n;
 }
 
