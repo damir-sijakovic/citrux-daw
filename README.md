@@ -1157,6 +1157,8 @@ program (it asks to save an unsaved song first).
 | Ctrl+C, Ctrl+X, Ctrl+V | piano roll: copy, cut, paste the selected notes (paste: at the beat under the mouse on the grid, else where they were; into any pattern; the pasted notes are selected) |
 | Ctrl+D | piano roll: duplicate the selection right after itself |
 | (☰ > Trim) | piano roll: every note to the start (the first on beat 1, the spacing kept), the pattern to whole bars around them; Ctrl+Z undoes it |
+| (☰ > Spread) | piano roll: the selected notes (none selected: all) stretched in time, the first one staying, so the last one ends at the end of the pattern; Ctrl+Z undoes it |
+| (☰ > Adapt) | piano roll: the selected notes' (none: all) grid guessed, the notes put evenly on it, its step the largest musical value (1/32 to 2 beats, triplets, dotted) that fits them into the pattern; the lengths scale along; Ctrl+Z undoes it |
 | (☰ > Selection > Delete unselected) | piano roll: keep only the selected notes, moved to the start (the first on beat 1; the pattern shrinks to whole bars around them); needs a selection, Ctrl+Z undoes it |
 | Ctrl+Z, Ctrl+Y / Ctrl+Shift+Z | piano roll: undo, redo (up to 200 steps: drawing, moving, resizing, erasing, velocity, the pattern length, delete, cut, paste, duplicate, transpose, quantize, MIDI and recorder drops; an undo in another pattern shows that pattern) |
 | Ctrl+↑/↓ (+Shift) | piano roll: transpose selection by a semitone (octave) |

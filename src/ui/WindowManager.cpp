@@ -1042,6 +1042,24 @@ void WindowManager::ProcessEvent(Rml::Event& e)
             if (const int n = pv ? pv->Trim() : 0) st.notify(std::to_string(n) + " NOTES MOVED TO THE START");
             else st.notify("NO NOTES IN THE PATTERN");
         }
+        else if (verb == "prspread") {
+            ShowMenu(false);
+            PianoRollView* pv = pianoRoll();
+            if (const int n = pv ? pv->Spread() : 0) st.notify(std::to_string(n) + " NOTES SPREAD TO THE END OF THE PATTERN");
+            else st.notify("NO NOTES TO SPREAD");
+        }
+        else if (verb == "pradapt") {
+            ShowMenu(false);
+            PianoRollView* pv = pianoRoll();
+            double step = 0;
+            if (const int n = pv ? pv->Adapt(&step) : 0) {
+                static const std::pair<double, const char*> names[] = {{2, "1/2"}, {1.5, "1/4 D"}, {1, "1/4"}, {.75, "1/8 D"}, {2. / 3, "1/4 T"}, {.5, "1/8"},
+                    {.375, "1/16 D"}, {1. / 3, "1/8 T"}, {.25, "1/16"}, {.1875, "1/32 D"}, {1. / 6, "1/16 T"}, {.125, "1/32"}, {1. / 12, "1/32 T"}, {.0625, "1/64"}};
+                std::string g = "AN EXACT FIT";
+                for (const auto& [b, nm] : names) if (std::fabs(b - step) < 1e-9) g = std::string(nm);
+                st.notify(std::to_string(n) + " NOTES ADAPTED, STEP " + g);
+            } else st.notify("NO NOTES TO ADAPT");
+        }
         else if (verb == "prkeepsel") {
             ShowMenu(false);
             if (PianoRollView* pv = pianoRoll(); pv && pv->HasSelection()) {

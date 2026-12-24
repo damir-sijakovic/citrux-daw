@@ -243,6 +243,90 @@ int PianoRollView::Trim()
     return int(p->notes.size());
 }
 
+int PianoRollView::Spread()
+{
+    Pattern* p = pattern();
+    if (!p) return 0;
+    double first = 1e9, end = 0;
+    int count = 0;
+    for (const Note& n : p->notes)
+        if (sel_.empty() || selected(n.id)) {
+            first = std::min(first, n.start);
+            end = std::max(end, n.start + n.length);
+            ++count;
+        }
+    if (!count || end - first < 1e-9 || p->length - first < 1e-9) return 0;
+    const double f = (p->length - first) / (end - first); // > 1 stretches, < 1 squeezes notes running past the end
+    if (std::fabs(f - 1) < 1e-9) return count;
+    Checkpoint();
+    for (Note& n : p->notes)
+        if (sel_.empty() || selected(n.id)) {
+            n.start = first + (n.start - first) * f;
+            n.length *= f;
+        }
+    State().touch();
+    MarkDirty();
+    return count;
+}
+
+int PianoRollView::Adapt(double* stepOut)
+{
+    Pattern* p = pattern();
+    if (!p) return 0;
+    std::vector<Note*> v;
+    for (Note& n : p->notes)
+        if (sel_.empty() || selected(n.id)) v.push_back(&n);
+    if (v.empty()) return 0;
+    double first = 1e9;
+    for (Note* n : v) first = std::min(first, n->start);
+    std::vector<double> on; // the starts after the first; a chord played a little unevenly is one start
+    for (Note* n : v) on.push_back(n->start - first);
+    std::sort(on.begin(), on.end());
+    std::vector<double> starts{on[0]};
+    for (double o : on)
+        if (o - starts.back() > .05) starts.push_back(o);
+    std::vector<double> gaps;
+    for (size_t i = 1; i < starts.size(); ++i) gaps.push_back(starts[i] - starts[i - 1]);
+    double unit = 0; // the guessed grid: the largest step every gap is (nearly) a whole number of
+    if (gaps.empty())
+        for (Note* n : v) unit = std::max(unit, n->length); // one start (a note or a chord): its length
+    for (double d : gaps)
+        for (int div = 1; div <= 4; ++div) {
+            const double u = d / div;
+            double err = 0;
+            for (double g : gaps) err = std::max(err, std::fabs(g / u - std::round(g / u)));
+            if (err < .2 && u > unit) unit = u;
+        }
+    if (unit <= 1e-6) unit = *std::min_element(gaps.begin(), gaps.end()) / 4;
+    std::vector<double> k{0}; // each start's step, counted gap by gap (the timing's drift does not add up)
+    for (double g : gaps) k.push_back(k.back() + std::max(1.0, std::round(g / unit)));
+    auto stepOf = [&](const Note* n) {
+        size_t best = 0;
+        for (size_t i = 1; i < starts.size(); ++i)
+            if (std::fabs(starts[i] - (n->start - first)) < std::fabs(starts[best] - (n->start - first))) best = i;
+        return k[best];
+    };
+    double steps = 0; // the phrase's length in steps: the last note's end
+    for (Note* n : v) steps = std::max(steps, stepOf(n) + std::max(1.0, std::round(n->length / unit)));
+    const double snap = State().pianoSnap > 0 ? State().pianoSnap : .25;
+    const double from = std::max(0.0, std::round(first / snap) * snap); // the first note on the piano roll's grid
+    const double avail = p->length - from;
+    if (steps < 1 || avail <= 1e-9) return 0;
+    static const double grid[] = {2, 1.5, 1, .75, 2. / 3, .5, .375, 1. / 3, .25, .1875, 1. / 6, .125, 1. / 12, .0625};
+    double step = avail / steps; // too many steps for the musical values: the exact fit
+    for (double g : grid)
+        if (g * steps <= avail + 1e-9) { step = g; break; }
+    Checkpoint();
+    for (Note* n : v) {
+        n->start = from + stepOf(n) * step;
+        n->length = std::clamp(n->length * step / unit, 1e-3, std::max(1e-3, p->length - n->start)); // inside the pattern
+    }
+    if (stepOut) *stepOut = step;
+    State().touch();
+    MarkDirty();
+    return int(v.size());
+}
+
 int PianoRollView::KeepSelection()
 {
     Pattern* p = pattern();

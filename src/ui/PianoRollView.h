@@ -41,6 +41,8 @@ public:
     int Duplicate();
     int KeepSelection(); // delete the unselected notes, the selected ones to the start (first note at 0)
     int Trim();          // every note to the start (the first at 0), the pattern to whole bars around them
+    int Spread();        // the selected notes (none: all) stretched in time so the last one ends at the pattern's end
+    int Adapt(double* step = nullptr); // their grid guessed, the notes evenly on it, the step a musical value filling the pattern
 
 protected:
     void Draw(NVGcontext* vg, float w, float h) override;

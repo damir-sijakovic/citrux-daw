@@ -185,6 +185,8 @@
 					</div>
 				</div>
 				<div class="mitem" act="prtrim" title="Move every note to the start (the first one on beat 1, the spacing kept); the pattern shrinks to whole bars around them. Ctrl+Z undoes it.">Trim</div>
+				<div class="mitem" act="prspread" title="Stretch the selected notes (none selected: all) in time: the first stays, the starts and lengths scale so the last one ends at the end of the pattern. Ctrl+Z undoes it.">Spread</div>
+				<div class="mitem" act="pradapt" title="Guess the selected notes' grid (none selected: all), put them evenly on it and pick the largest musical step (1/32 to 2 beats, triplets, dotted) that fits them into the pattern. Ctrl+Z undoes it.">Adapt</div>
 				<div class="mitem msub">Selection<span class="mcaret">▸</span>
 					<div class="menu submenu metal">
 						<div class="mitem" id="mi-keepsel" act="prkeepsel" title="Delete every note that is not selected; the selected ones move to the start (their first note on beat 1). Needs a selection. Ctrl+Z undoes it.">Delete unselected</div>
