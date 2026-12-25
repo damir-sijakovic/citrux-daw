@@ -171,6 +171,7 @@ struct App {
 // The computer keyboard as notes (GLFW key codes are physical positions: Z is Y on QWERTZ).
 // Default: tracker-style piano, two rows = two octaves from the base octave.
 // Alternative (Settings > PC keys): semitones in order from Z, row by row up (full rows, Z to 0).
+// Blues: the same keys, each one the next note of the C blues scale (C Eb F F# G Bb).
 int noteForKey(int key)
 {
     static const std::pair<int, int> piano[] = {
@@ -189,10 +190,14 @@ int noteForKey(int key)
     };
     // Reverse (Settings > PC keys): the same range, the notes in reverse order (the top one on Z)
     const bool rev = daw::State().keyReverse;
-    if (daw::State().keyLayout == 1) {
+    if (daw::State().keyLayout >= 1) {
+        static const int blues[6] = {0, 3, 5, 6, 7, 10};
         const int n = int(std::size(chromatic));
         for (int i = 0; i < n; ++i)
-            if (chromatic[i] == key) return rev ? n - 1 - i : i;
+            if (chromatic[i] == key) {
+                const int j = rev ? n - 1 - i : i;
+                return daw::State().keyLayout == 2 ? j / 6 * 12 + blues[j % 6] : j;
+            }
         return -1;
     }
     for (const auto& [k, n] : piano)

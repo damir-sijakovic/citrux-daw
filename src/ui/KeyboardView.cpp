@@ -69,11 +69,11 @@ void KeyboardView::Draw(NVGcontext* vg, float w, float h)
     const AppState& st = State();
     nvgBeginPath(vg); nvgRect(vg, 0, 0, w, h); nvgFillColor(vg, screen()); nvgFill(vg);
 
-    // top strip: computer-keyboard range (Default: 29 notes, Z.. / Q..; Alternative: 40, Z to 0)
+    // top strip: computer-keyboard range (Default: 29 notes, Z.. / Q..; Alternative: 40, Z to 0; Blues: 40 scale notes, 78 semitones)
     const int base = (st.octave + 1) * 12;
     {
         const KeyRect a = keyRect(std::clamp(base, kLo, kHi), w, h);
-        const KeyRect b = keyRect(std::clamp(base + (st.keyLayout == 1 ? 39 : 28), kLo, kHi), w, h);
+        const KeyRect b = keyRect(std::clamp(base + (st.keyLayout == 2 ? 78 : st.keyLayout == 1 ? 39 : 28), kLo, kHi), w, h);
         const float boxY = 2.5f, boxH = kTopH - 5;
         nvgBeginPath(vg); nvgRect(vg, a.x + .5f, boxY, b.x + b.w - a.x - 1, boxH);
         nvgFillColor(vg, rgb(183, 222, 167, 60)); nvgFill(vg);

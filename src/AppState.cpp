@@ -1501,7 +1501,7 @@ void LoadSession()
     st.confirmExit = geti("confirm_exit", 1) != 0;
     st.newSongBpm = std::clamp(geti("new_song_bpm", 120), 20, 300);
     st.uiScale = std::clamp(geti("ui_scale", 100), 50, 250) / 100.f;
-    st.keyLayout = std::clamp(geti("keyboard_layout", 0), 0, 1);
+    st.keyLayout = std::clamp(geti("keyboard_layout", 0), 0, 2);
     st.keyReverse = geti("keyboard_reverse", 0) != 0;
     st.keyQwertz = geti("keyboard_qwertz", 0) != 0;
     { // the default backdrop only when the setting is missing (an empty value is the user's "None")

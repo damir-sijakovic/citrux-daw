@@ -403,8 +403,8 @@
 					<div class="irow2"><span class="label">Language</span><select id="set-language" class="wttable" title="The interface's language (resources/locale/*.json); it changes when Citrux starts again"></select></div>
 					<div class="irow2"><span class="label">Backdrop</span><select id="set-backdrop" class="wttable" title="The picture behind the windows: an image from resources/backdrops, tiled (None: the plain background color)"></select>
 						<div class="btn fxtog" id="set-tint" act="set:tint" title="Tint the image with the color scheme's background color">Tint</div></div>
-					<div class="irow2"><span class="label">PC keys</span><select id="set-keys" class="fxsel" title="Playing notes on the computer keyboard. Default: piano rows (Z X C.. white keys, S D G.. black keys; Q W E.. the next octave). Alternative: semitones in order from Z (Y on QWERTZ), row by row up: Z to /, A to ;, Q to P, 1 to 0.">
-						<option value="0">Default</option><option value="1">Alternative</option></select>
+					<div class="irow2"><span class="label">PC keys</span><select id="set-keys" class="fxsel" title="Playing notes on the computer keyboard. Default: piano rows (Z X C.. white keys, S D G.. black keys; Q W E.. the next octave). Alternative: semitones in order from Z (Y on QWERTZ), row by row up: Z to /, A to ;, Q to P, 1 to 0. Blues: the same keys, each the next note of the C blues scale (C Eb F F# G Bb): no wrong notes.">
+						<option value="0">Default</option><option value="1">Alternative</option><option value="2">Blues</option></select>
 						<div class="btn fxtog" id="set-keyrev" act="set:keyrev" title="The PC keys' notes in reverse order: the same range, the top note on Z (Y on QWERTZ), going down to the right">Reverse</div></div>
 					<div class="irow2"><span class="label">Layout</span><select id="set-qwertz" class="fxsel" title="Your keyboard's letter layout, for the shortcuts (Ctrl+Z undo, Ctrl+Y redo). The note keys go by position and work on both.">
 						<option value="0">QWERTY</option><option value="1">QWERTZ</option></select></div>

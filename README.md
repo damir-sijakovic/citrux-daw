@@ -1095,7 +1095,8 @@ songs, presets and recordings in `~/Documents/citrux-files`, settings in `~/.con
     (by whole bars, the beats stay on the grid). Remote: `history_dump <minutes>`. Settings > PC keys > Alternative plays the
     keys as semitones in order, row by row: `Z X C V B N M , . /`, then `A S D F G H J K L ;`,
     `Q W E R T Y U I O P`, `1 2 3 4 5 6 7 8 9 0` (40 notes; keys by position: on QWERTZ it starts at `Y`).
-    **Reverse** (next to it) plays either layout's notes in reverse order: the same range, the top
+    **Blues** uses the same keys, each the next note of the C blues scale (C Eb F F# G Bb, from
+    the Keyboard's octave up): no wrong notes. **Reverse** (next to it) plays any layout's notes in reverse order: the same range, the top
     note on `Z`, going down to the right.
 * **Mixer out per channel.** Each channel renders on its own TinySoundFont instance (they share
   the sample data) and goes through its own strip: fader, pan, mute, solo and a stereo post-fader

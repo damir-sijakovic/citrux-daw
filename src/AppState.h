@@ -52,7 +52,7 @@ struct AppState {
     bool backdropTint = false;
     std::string language = "en"; // Settings > Language: resources/locale/<language>.json (a restart switches it)   // Settings > Tint: the image under the scheme's background color
     int newSongBpm = 120;
-    int keyLayout = 0; // PC keyboard notes: 0 Default (piano rows), 1 Alternative (chromatic, row by row)
+    int keyLayout = 0; // PC keyboard notes: 0 Default (piano rows), 1 Alternative (chromatic, row by row), 2 Blues (the C blues scale, row by row)
     bool keyQwertz = false; // Settings > Layout: QWERTZ (Y and Z swapped for the shortcuts: Ctrl+Z undo, Ctrl+Y redo)
     bool keyReverse = false; // the PC keys' notes in reverse order (the same range, the top note on Z)
     float uiScale = 1.f;      // on top of the screen's own scale

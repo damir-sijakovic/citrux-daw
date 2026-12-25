@@ -150,7 +150,7 @@ void SettingsPanel::ProcessEvent(Rml::Event& e)
         } else if (id == "set-backdrop") { // live
             st.backdrop = v;
             ApplyBackdrop(doc_);
-        } else if (id == "set-keys") st.keyLayout = std::clamp(std::atoi(v.c_str()), 0, 1);
+        } else if (id == "set-keys") st.keyLayout = std::clamp(std::atoi(v.c_str()), 0, 2);
         else if (id == "set-qwertz") st.keyQwertz = v == "1";
         else if (id == "set-bpm") st.newSongBpm = std::clamp(std::atoi(v.c_str()), 20, 300);
         else if (id == "set-metro") eng.SetMetronomeVolume(float(std::atof(v.c_str())) / 100.f);
