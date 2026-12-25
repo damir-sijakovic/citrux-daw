@@ -1,5 +1,7 @@
 # Citrux
 
+[![Citrux video](https://img.youtube.com/vi/UceBGytYe0U/hqdefault.jpg)](https://www.youtube.com/watch?v=UceBGytYe0U)
+
 [![Citrux video](https://img.youtube.com/vi/UexllPHFEkI/hqdefault.jpg)](https://www.youtube.com/watch?v=UexllPHFEkI)
 
 Citrux is an electronic music workstation for IDM, ambient and effects-heavy electronic music.
