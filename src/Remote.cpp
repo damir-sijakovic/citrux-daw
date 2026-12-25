@@ -6,6 +6,7 @@
 #include "Quantize.h"
 #include "Groove.h"
 #include "audio/PlayerFx.h"
+#include "audio/StepSeqFx.h"
 #include "audio/Dx7.h"
 #include "audio/Engine.h"
 #include "audio/OneSynth.h"
@@ -600,6 +601,7 @@ void setFxParams(Effect* fx, const std::map<std::string, std::string>& opts)
     for (const auto& [key, val] : opts) {
         if (key == "bypass") { fx->bypass = toBool(val); continue; }
         if (key == "preset" || key == "target") continue; // target: a modulator's, set by the caller
+        if (auto* sq = dynamic_cast<StepSeqFx*>(fx); sq && key == "lanes") { sq->SetData(val); continue; } // key,rate,steps,velocity,swing,cells;...
         if (auto* pl = dynamic_cast<PlayerFx*>(fx); pl && (key == "midi" || key == "notes")) { // a Player's notes: a MIDI file, or start,length,key,velocity;...
             if (key == "notes") { pl->SetData(val); continue; }
             std::string path = val;

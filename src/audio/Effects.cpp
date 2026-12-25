@@ -564,6 +564,7 @@ std::unique_ptr<Effect> MakeNoteDelay(); // NoteDelay.cpp
 std::unique_ptr<Effect> MakeRecorderFx(); // RecorderFx.cpp
 std::unique_ptr<Effect> MakePlayerFx(); // PlayerFx.cpp
 std::unique_ptr<Effect> MakeMonoFx(); // MonoFx.cpp
+std::unique_ptr<Effect> MakeStepSeqFx(); // StepSeqFx.cpp
 std::unique_ptr<Effect> MakeNotepadFx(); // NotepadFx.cpp
 std::unique_ptr<Effect> MakeShimmer(); // Shimmer.cpp
 std::unique_ptr<Effect> MakeGlitchFx();  // GlitchFx.cpp
@@ -630,6 +631,7 @@ const std::vector<EffectType>& EffectTypes()
         {"notedelay", "Note Delay", "Note effect: a latency; every note comes out later by a set time (ms or a note value)", &MakeNoteDelay},
         {"recorder", "Recorder", "Note effect: records the notes that reach it; drag the recording onto the piano roll", &MakeRecorderFx},
         {"player", "Player", "Note effect: plays a looped clip of notes from its own small piano roll; drop a MIDI file or a Recorder's recording on it", &MakePlayerFx},
+        {"stepseq", "Step Sequencer", "Note effect: eight lanes of 1-16 steps, each its own key, rate, velocity and swing (polyrhythms); rotate, flip, random", &MakeStepSeqFx},
         {"pattern", "Pattern", "Note effect: a 16 / 32-step bass line (note, octave, accent, slide, tie / rest) started by a key", &MakePatternFx},
         {"tracker", "Tracker", "Note effect: one tracker column (note, volume, FX: arpeggio, slides, vibrato, retrigger, delay...) started by a key", &MakeTrackerFx},
         {"velocity", "Velocity", "Note effect: velocities onto a curve and range (drive, compand, random); clip, gate or fixed", &MakeVelocityFx},

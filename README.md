@@ -684,6 +684,22 @@ songs, presets and recordings in `~/Documents/citrux-files`, settings in `~/.con
       press, transposed by how far the key is from C4, and stops when you let go) or Always.
     - **Length**: Auto (the clip rounded up to whole bars) or 1-32 bars. **Transpose**: -24..24.
     - Remote: `notes=start,length,key,vel;...` sets the clip, `midi=path.mid` loads a file.
+  - **Step Sequencer**: eight lanes, each a key played on its own grid of 1-16 steps at its own
+    rate, so lanes of different lengths run against each other (polyrhythms: 3 steps against 4).
+    - Per lane: **Key**, **Rate** (1/32, 1/16T, 1/16, 1/8T, 1/8, 1/4T, 1/4, 1/2, a bar), **Steps**
+      (1-16), **Velocity** and **Swing** (every second step later, or earlier when negative, by up
+      to half a step): drag them up / down or use the wheel (Shift: an octave, 10 %); double-click
+      for the default.
+    - The steps: click turns one on / off, right-click makes it soft (half the velocity, a small
+      square); dragging paints. The step playing shows white.
+    - **←** / **→** rotate the lane's steps, **Flip** reverses them, the **dice** makes random ones,
+      **×** clears them.
+    - **Trigger**: Song plays (the lanes count from the song's start) or Always (its own clock while
+      the song is stopped). **Gate**: how long a note holds, % of its step. Keys you play pass on.
+    - A new one plays General MIDI drums (kick, snare, clap, hats, toms, crash) with a basic beat.
+      In a narrow Effects window each lane takes two lines (the values, then the steps).
+    - Remote: `lanes=key,rate,steps,velocity,swing,cells;...` (rate 0-8, cells a digit per step:
+      0 off, 1 on, 2 soft), the lanes from the bottom one.
   - **Chord**: every note also plays up to six more: **Shift 1-6** (-36..+36 semitones, 0 = off),
     each with an **Amount** (Mode **Velocity**: its velocity, % of the played one; **Chance**: how
     often it sounds). **Strum**: the notes start one after another, upward, Strum ms apart;
