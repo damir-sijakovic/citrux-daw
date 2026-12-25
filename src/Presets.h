@@ -29,7 +29,7 @@ struct PresetBank {
     std::vector<std::string> files;  // its .preset files, sorted
 };
 std::vector<PresetBank> FindPresetBanks(const std::string& kind);
-std::string* PresetNameOf(int ch, std::string** file = nullptr); // Mono / Wavetable 2: the shown preset name (and file), else null
+std::string* PresetNameOf(int ch, std::string** file = nullptr); // Mono / Wavetable 2 / HexWave / Guitar: the shown preset name (and file), else null
 
 bool SaveEffectPreset(const Effect& fx, const std::string& path, std::string& error);
 // The effect type a preset file is for ("" + error if it isn't an effect preset).

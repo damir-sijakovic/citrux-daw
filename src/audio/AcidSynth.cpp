@@ -101,12 +101,10 @@ void AcidSynth::Kill()
     nHeld_ = 0;
     stage_ = 0;
     amp_ = fenv_ = accCap_ = 0;
-    for (float& s : s_) s = 0;
-    for (float& d : d_) d = 0;
-    for (float& v : c_) v = 0;
-    for (float& v : cFwd_) v = 0;
-    for (float& v : cLoop_) v = 0;
-    dc_ = dIn_ = cU_ = 0;
+    ladder_.Reset();
+    diode_.Reset();
+    circuit_.Reset();
+    dc_ = 0;
 }
 
 namespace {
@@ -119,132 +117,6 @@ inline float blep(double t, double dt)
 }
 } // namespace
 
-// The diode ladder, linear (the input saturating), solved implicitly (trapezoidal, prewarped) each
-// sample. Nodes y1..y4 joined by diode pairs (conductance 1), y4 to ground through one more pair; the
-// input current u = x - k (y4 - l) into node 1, whose capacitor is half the others; l: y4 low-passed
-// at 150 Hz, so the feedback is high-passed. It resonates at sqrt(2) x the stage frequency and would
-// oscillate at k = 17 (more with the high pass); k stays below that.
-float AcidSynth::diode(float x, float fc, float r, float sr)
-{
-    constexpr int N = 5;
-    const float k = 16.5f * std::pow(r, .7f); // (the resonance comes in a little earlier on the knob)
-    // the cutoff knob = the resonance frequency at full resonance; up to 2.5 x lower resonance (the
-    // diode ladder's poles spread far apart: without this it would be dull at low resonance)
-    const float fStage = std::min(fc * (1 + 1.5f * (1 - r)) / 1.41421356f, sr * .42f);
-    const float G = std::tan(3.14159265f * fStage / sr), Gh = std::tan(3.14159265f * 150.f / sr);
-    float A[N][N] = {{-2, 2, 0, -2 * k, 2 * k}, // node 1 (x 2: half the capacitance)
-                     {1, -2, 1, 0, 0},
-                     {0, 1, -2, 1, 0},
-                     {0, 0, 1, -2, 0},
-                     {0, 0, 0, 1, -1}}; // the high pass's low pass
-    const float D[N] = {G, G, G, G, Gh};
-    const float xin = std::tanh(x * .8f * 1.3f) / 1.3f;
-    // (I - D A) y' = (I + D A) y + D b (x + x'), b = (2, 0, 0, 0, 0)
-    float M[N][N + 1];
-    for (int i = 0; i < N; ++i) {
-        float rhs = d_[i];
-        for (int j = 0; j < N; ++j) {
-            M[i][j] = (i == j ? 1.f : 0.f) - D[i] * A[i][j];
-            rhs += D[i] * A[i][j] * d_[j];
-        }
-        M[i][N] = rhs + (i == 0 ? D[0] * 2 * (dIn_ + xin) : 0.f);
-    }
-    for (int c = 0; c < N; ++c) { // Gaussian elimination (the matrix is diagonally dominant: no pivoting)
-        for (int i = c + 1; i < N; ++i) {
-            const float f = M[i][c] / M[c][c];
-            if (f == 0) continue;
-            for (int j = c; j <= N; ++j) M[i][j] -= f * M[c][j];
-        }
-    }
-    for (int i = N - 1; i >= 0; --i) {
-        float v = M[i][N];
-        for (int j = i + 1; j < N; ++j) v -= M[i][j] * d_[j];
-        d_[i] = v / M[i][i];
-    }
-    dIn_ = xin;
-    return d_[3] * (1 + .3f * k); // the level resonance takes back (the bass stays: the feedback is high-passed)
-}
-
-namespace {
-// A one-pole section (TPT) whose output is affine in its input for the current state: out = a x + b.
-// p: the corner (rad/s); z: a zero (rad/s) for a shelf (s + z) / (s + p), or < 0 for a high pass s / (s + p).
-struct Sec { float p, z; };
-constexpr float kFwdGain = 1.06f;
-// The signal path: 1.06 s^3 (s+109.9)(s+34.0) / ((s+578.1)(s+97.5)(s+38.5)(s+20.0)(s+4.45))
-constexpr Sec kFwd[5] = {{578.1f, -1}, {97.5f, 109.9f}, {38.5f, -1}, {20.0f, 34.0f}, {4.45f, -1}};
-// The resonance loop: s^4 (s+46.5)(s+4.40) / ((s+578.1)(s+97.5)(s+38.5)(s+20.0)(s+7.41)(s+4.45))
-constexpr Sec kLoop[6] = {{578.1f, -1}, {97.5f, -1}, {38.5f, -1}, {20.0f, -1}, {7.41f, 46.5f}, {4.45f, 4.40f}};
-inline void secAffine(const Sec& q, float s, float sr, float& a, float& b)
-{
-    const float g = std::tan(q.p / (2 * sr)), Gc = g / (1 + g); // low pass: Gc x + (1 - Gc) s
-    if (q.z < 0) { a = 1 - Gc; b = -(1 - Gc) * s; }
-    else { const float c = (q.z - q.p) / q.p; a = 1 + c * Gc; b = c * (1 - Gc) * s; }
-}
-inline float secRun(const Sec& q, float& s, float x, float sr)
-{
-    const float g = std::tan(q.p / (2 * sr)), Gc = g / (1 + g);
-    const float v = (x - s) * Gc, lp = v + s;
-    s = lp + v;
-    return q.z < 0 ? x - lp : x + (q.z - q.p) / q.p * lp;
-}
-} // namespace
-
-// The Circuit filter: the diode core (as diode() above, which matches the circuit's own core: Tim
-// Stinchcombe, "Diode ladder filters", H(s) = -1 / (s^4 + 6.727 s^3 + 14.142 s^2 + 9.514 s + 1)) with
-// the rest of his model of the whole filter around it: the high passes of the coupling capacitors in
-// the signal path and in the resonance loop, and the loop gain 18.7 k (k: the resonance pot, 0..1).
-// The loop's high passes are solved with the core (their output is affine in the core's output), so
-// the whole loop is zero-delay. Linear but for the input saturating.
-float AcidSynth::circuit(float x, float fc, float r, float sr)
-{
-    // 18.7 at full resonance would just oscillate with high cutoffs; the box stops short of it
-    const float K = 18.7f * .9f * r;
-    // the cutoff knob = the resonance frequency (sqrt(2) x the stage frequency); fixed, as in the circuit
-    const float fStage = std::min(fc / 1.41421356f, sr * .42f);
-    const float G = std::tan(3.14159265f * fStage / sr);
-    float xin = x;
-    for (int i = 0; i < 5; ++i) xin = secRun(kFwd[i], cFwd_[i], xin, sr);
-    xin = std::tanh(xin * kFwdGain * .8f * 1.3f) / 1.3f;
-    // the loop's high passes: out = la * y4 + lb
-    float la = 1, lb = 0;
-    for (int i = 0; i < 6; ++i) {
-        float a, b;
-        secAffine(kLoop[i], cLoop_[i], sr, a, b);
-        la *= a;
-        lb = a * lb + b;
-    }
-    // u = xin - K (la y4 + lb) into node 1. Trapezoidal: (I - G A) y' = (I + G A) y + G b (u + u_prev)
-    constexpr int N = 4;
-    const float A[N][N] = {{-2, 2, 0, 0}, {1, -2, 1, 0}, {0, 1, -2, 1}, {0, 0, 1, -2}};
-    float M[N][N + 1];
-    for (int i = 0; i < N; ++i) {
-        float rhs = c_[i];
-        for (int j = 0; j < N; ++j) {
-            M[i][j] = (i == j ? 1.f : 0.f) - G * A[i][j];
-            rhs += G * A[i][j] * c_[j];
-        }
-        M[i][N] = rhs;
-    }
-    M[0][3] += G * 2 * K * la;
-    M[0][N] += G * 2 * (xin - K * lb + cU_);
-    for (int c = 0; c < N; ++c)
-        for (int i = c + 1; i < N; ++i) {
-            const float f = M[i][c] / M[c][c];
-            if (f == 0) continue;
-            for (int j = c; j <= N; ++j) M[i][j] -= f * M[c][j];
-        }
-    for (int i = N - 1; i >= 0; --i) {
-        float v = M[i][N];
-        for (int j = i + 1; j < N; ++j) v -= M[i][j] * c_[j];
-        c_[i] = v / M[i][i];
-    }
-    const float y = c_[3];
-    float fb = y;
-    for (int i = 0; i < 6; ++i) fb = secRun(kLoop[i], cLoop_[i], fb, sr);
-    cU_ = xin - K * fb;
-    return y * 1.25f * (1 + .55f * K); // the level the resonance takes (the passband falls 20 dB)
-}
-
 void AcidSynth::Render(float* out, int frames, int rate)
 {
     if (!params_ || stage_ == 0 || rate <= 0) return;
@@ -253,7 +125,6 @@ void AcidSynth::Render(float* out, int frames, int rate)
     const bool square = int(p.Get(AcidParams::kWave)) == AcidParams::kSquare;
     const float tuning = p.Get(AcidParams::kTuning);
     const float cutoff = p.Get(AcidParams::kCutoff);
-    const float k = p.Get(AcidParams::kResonance) / 100.f * 3.95f; // 4: self-oscillation
     const float envMod = p.Get(AcidParams::kEnvMod) / 100.f * 4.5f; // octaves
     const float accAmt = p.Get(AcidParams::kAccent) / 100.f;
     const float drive = 1 + p.Get(AcidParams::kDrive) / 100.f * 5;
@@ -303,21 +174,9 @@ void AcidSynth::Render(float* out, int frames, int rate)
         const float oct = envMod * fenv_ + accDirect * a + accSweep * accCap_;
         const float fc = std::clamp(cutoff * std::exp2(oct), 20.f, sr * .45f);
         float y;
-        if (filter == AcidParams::kCircuit) y = circuit(x, fc, reso, sr);
-        else if (filter == AcidParams::kDiode) y = diode(x, fc, reso, sr);
-        else {
-        const float g = std::tan(3.14159265f * fc / sr), G = g / (1 + g);
-        const float S = (G * G * G * s_[0] + G * G * s_[1] + G * s_[2] + s_[3]) / (1 + g);
-        float u = (x * .8f - k * S) / (1 + k * G * G * G * G);
-        u = std::tanh(u * 1.3f) / 1.3f;
-        y = u;
-        for (float& s : s_) { // one-pole stages (TPT)
-            const float v = (y - s) * G;
-            y = v + s;
-            s = y + v;
-        }
-        y *= 1 + k * .35f; // some of the level the resonance takes back
-        }
+        if (filter == AcidParams::kCircuit) y = circuit_.Process(x, fc, reso, sr);
+        else if (filter == AcidParams::kDiode) y = diode_.Process(x, fc, reso, sr);
+        else y = ladder_.Process(x, fc, reso, sr);
         if (drive > 1) y = std::tanh(y * drive) / std::tanh(drive) * .9f + y * .1f;
         dc_ += (y - dc_) * dcK; // the DC of a square / resonance
         y -= dc_;

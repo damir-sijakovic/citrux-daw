@@ -95,6 +95,9 @@ songs, presets and recordings in `~/Documents/citrux-files`, settings in `~/.con
   their channels from their patterns, samples and effects.
 * **HexWave synth.** *Add instrument… → HexWave* adds a polyphonic synth built on
   [stb_hexwave](vendor/stb_hexwave.h) (bandlimited oscillators made of six line segments):
+  - **Header**: **Patch** (the preset's name, saved with the song; **<** / **>** step through its
+    bank, **Load preset...**, **Save preset...**) and **Bank** (`presets/instrument/hexwave` and every
+    folder in it, a folder being a bank; then its presets: choosing one loads it).
   - Wave presets Saw, Square, Triangle, Alt saw, Stairs, or a custom shape (Reflect, Peak time,
     Half height, Zero wait; editing them switches the preset to Custom); the Instrument window
     draws one cycle as it sounds
@@ -106,8 +109,9 @@ songs, presets and recordings in `~/Documents/citrux-files`, settings in `~/.con
     without a new attack (off: every note attacks and slides); Porta time: the slide
   - **Unison**: up to 7 detuned copies of A + B per note (random start phases, Unison detune = the
     total spread in cents); **Width** spreads them across the stereo field (unison off: A left, B right)
-  - **Filter**: low pass 12 / 24 dB, high pass, band pass or notch; cutoff, resonance, key track,
-    velocity to cutoff (soft notes darker), and its own ADSR (Filter env -100..100 %)
+  - **Filter**: low pass 12 / 24 dB, high pass, band pass, notch, or Acid's three (**Ladder**,
+    **Diode**, **Circuit**: per voice, the resonance peak at the cutoff; heavier on the CPU); cutoff,
+    resonance, key track, velocity to cutoff (soft notes darker), and its own ADSR (Filter env -100..100 %)
   - **Shape mod**: the wave's shape moves while a note plays (HexWave morphs without clicks or
     aliasing). A decay envelope (Shape env -100..100 %, Shape decay) and the LFO push Peak time,
     Half height, Zero wait, or Peak+half (square toward triangle), on A, B or both
@@ -422,6 +426,9 @@ songs, presets and recordings in `~/Documents/citrux-files`, settings in `~/.con
   `src/audio/GuitarSynth.*`). Six strings, each up to 120 masses joined by springs; a pick pulls a
   string and lets go; frets the string slaps against; a pickup reads the strings; a body of 20
   resonances, and the strings and the body ring into each other. Notes 12-96.
+  - **Header**: **Patch** (the preset's name, saved with the song; **<** / **>** step through its
+    bank, **Load preset...**, **Save preset...**) and **Bank** (`presets/instrument/guitar` and every
+    folder in it, a folder being a bank; then its presets: choosing one loads it).
   - **Pick**: **Pick position** (near the bridge: bright), **Pick width**, **Pick stiffness**,
     **Pick speed**, **Pick noise** (the click of the pick, and a slower pluck), **Pick volume**.
   - **String**: **String type** (how the pick catches), **String damping**, **Bridge damping**

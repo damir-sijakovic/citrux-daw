@@ -50,7 +50,7 @@ const std::vector<ParamInfo>& HexParams::Params()
         {"LFO pitch", K::Linear, 0, 200, 0, "ct"},
         {"LFO cutoff", K::Linear, 0, 100, 0, "%"},
         {"LFO amp", K::Linear, 0, 100, 0, "%"},
-        {"Filter type", K::Choice, 0, 4, 0, "", {"Low pass", "Low 24 dB", "High pass", "Band pass", "Notch"}},
+        {"Filter type", K::Choice, 0, 7, 0, "", {"Low pass", "Low 24 dB", "High pass", "Band pass", "Notch", "Ladder", "Diode", "Circuit"}},
         {"Filter attack", K::Log, 1, 3000, 1, "ms"},
         {"Filter sustain", K::Linear, 0, 100, 0, "%"},
         {"Filter release", K::Log, 5, 5000, 300, "ms"},
@@ -208,6 +208,7 @@ void HexSynth::startVoice(Voice& v)
     std::copy(sa, sa + 4, v.lastA);
     std::copy(sb, sb + 4, v.lastB);
     for (auto& ch : v.ic) for (auto& st : ch) st[0] = st[1] = 0;
+    for (int c = 0; c < 2; ++c) { v.ladder[c].Reset(); v.diode[c].Reset(); v.circuit[c].Reset(); }
     v.env = 0;
     v.fenv = 0;
     v.lfoPhase = 0;
@@ -357,6 +358,7 @@ void HexSynth::Render(float* out, int frames, int rate)
     const int ftype = int(p.Get(HexParams::kFilterType));
     const float cutoff = p.Get(HexParams::kCutoff), envAmt = p.Get(HexParams::kEnvAmount) / 100.f * 5; // +-5 octaves
     const float k = 2.f - 1.95f * p.Get(HexParams::kResonance) / 100.f;                                 // 1/Q
+    const float reso = p.Get(HexParams::kResonance) / 100.f; // Acid's filters (Ladder, Diode, Circuit)
     const float fatt = 1.f / std::max(1.f, p.Get(HexParams::kFilterAttack) / 1000.f * sr);
     const float fdec = mult(p.Get(HexParams::kFilterDecay) / 3), fsus = p.Get(HexParams::kFilterSustain) / 100.f;
     const float frel = mult(p.Get(HexParams::kFilterRelease) / 3);
@@ -487,6 +489,13 @@ void HexSynth::Render(float* out, int frames, int rate)
                     };
                     float band, y;
                     const float x = xs[c];
+                    if (ftype >= HexParams::kLadder) { // Acid's, at about the others' level (resonance takes theirs)
+                        y = ftype == HexParams::kCircuit ? v.circuit[c].Process(x, fc, reso, sr) * 1.4f
+                          : ftype == HexParams::kDiode   ? v.diode[c].Process(x, fc, reso, sr) * (1.6f + 2.2f * reso)
+                                                         : v.ladder[c].Process(x, fc, reso, sr) * (1.3f + 1.1f * reso);
+                        out[2 * (done + i) + c] += y * gain;
+                        continue;
+                    }
                     const float low = svf(x, v.ic[c][0], band, b1, b2, b3);
                     switch (ftype) {
                     case HexParams::kLowPass24: { float bb; y = svf(low, v.ic[c][1], bb, a1, a2, a3); break; }

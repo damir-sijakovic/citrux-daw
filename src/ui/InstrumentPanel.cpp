@@ -824,6 +824,7 @@ void InstrumentPanel::refreshGuitar(bool sliders)
                 if (Rml::Element* row = e->GetParentNode()) row->SetClass("dis", m.Get(ps[size_t(i)].disabledBy) != 0);
     }
     syncing_ = false;
+    syncPresetHead(3);
 }
 
 void InstrumentPanel::refreshWt2(bool sliders)
@@ -1042,8 +1043,14 @@ void InstrumentPanel::fillSy1Patches(int bank)
 }
 
 namespace {
-const char* phPrefix(int w) { return w ? "w2" : "mono"; }
-const char* phKind(int w) { return w ? "wavetable2" : "mono"; }
+const char* phPrefix(int w) { return w == 3 ? "gtr" : w == 2 ? "hex" : w ? "w2" : "mono"; }
+const char* phKind(int w) { return w == 3 ? "guitar" : w == 2 ? "hexwave" : w ? "wavetable2" : "mono"; }
+const char* phLabel(int w) { return w == 3 ? "Guitar" : w == 2 ? "HexWave" : w ? "Wavetable 2" : "Mono"; }
+int phOf(int ch) // the preset header of the channel's synth, -1: none
+{
+    const Engine& eng = Audio();
+    return eng.IsMono(ch) ? 0 : eng.IsWt2(ch) ? 1 : eng.IsHexSynth(ch) ? 2 : eng.IsGuitar(ch) ? 3 : -1;
+}
 } // namespace
 
 void InstrumentPanel::fillPresetBanks(int w)
@@ -1057,7 +1064,7 @@ void InstrumentPanel::fillPresetBanks(int w)
     syncing_ = true;
     sel->RemoveAll();
     for (size_t i = 0; i < h.banks.size(); ++i) {
-        const std::string name = h.banks[i].name.empty() ? std::string(w ? "Wavetable 2" : "Mono") : h.banks[i].name;
+        const std::string name = h.banks[i].name.empty() ? std::string(phLabel(w)) : h.banks[i].name;
         sel->Add(std::string(kNoTrMark) + esc(name + " (" + std::to_string(h.banks[i].files.size()) + ")"), std::to_string(i));
     }
     if (h.banks.empty()) sel->Add("(no presets yet: Save preset... puts one here)", "");
@@ -1115,7 +1122,8 @@ void InstrumentPanel::stepPreset(int dir)
     AppState& st = State();
     std::string* file = nullptr;
     if (!PresetNameOf(st.channel, &file)) return;
-    const int w = Audio().IsWt2(st.channel) ? 1 : 0;
+    const int w = phOf(st.channel);
+    if (w < 0) return;
     PresetHead& h = ph_[w];
     if (h.revision != st.presetRevision) fillPresetBanks(w);
     if (h.banks.empty()) { st.notify("NO PRESETS YET"); return; }
@@ -1402,6 +1410,7 @@ void InstrumentPanel::refreshHex(bool sliders)
                 if (Rml::Element* row = e->GetParentNode()) row->SetClass("dis", hp.Get(p.disabledBy) != 0);
     }
     syncing_ = false;
+    syncPresetHead(2);
 }
 
 void InstrumentPanel::fillPresets(int ch)
@@ -2160,8 +2169,8 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
                 return;
             }
     }
-    if (e.GetId() == Rml::EventId::Change && (eng.IsMono(ch) || eng.IsWt2(ch))) { // the preset header's lists
-        const int w = eng.IsWt2(ch) ? 1 : 0;
+    if (e.GetId() == Rml::EventId::Change && phOf(ch) >= 0) { // the preset header's lists
+        const int w = phOf(ch);
         const std::string pf = phPrefix(w);
         if (t->GetId() == pf + "-pbank") { // its presets listed (loaded when one is chosen)
             if (!syncing_) fillPresetPatches(w, std::atoi(e.GetParameter<Rml::String>("value", "-1").c_str()));
@@ -2963,7 +2972,7 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
         if (!PresetNameOf(ch, &file)) return;
         if (rest == "prev" || rest == "next") stepPreset(rest == "next" ? 1 : -1);
         else if (rest == "load" || rest == "save") {
-            const int w = eng.IsWt2(ch) ? 1 : 0;
+            const int w = phOf(ch);
             const PresetHead& h = ph_[w];
             st.presetDialog = rest == "load" ? "instload" : "instsave";
             st.presetDir = h.bank >= 0 && h.bank < int(h.banks.size()) && !h.banks[size_t(h.bank)].name.empty()

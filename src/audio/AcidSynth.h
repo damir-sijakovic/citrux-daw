@@ -9,6 +9,7 @@
 // into the note (the "wow"), building up over consecutive accents. Slide: a note that starts while the previous one is
 // still held (or a glide from Pattern / Note Glide) slides its pitch over Slide time without
 // restarting the envelopes; releasing it slides back to a key still held. One voice.
+#include "audio/AcidFilters.h"
 #include "audio/Effects.h" // ParamInfo
 #include <atomic>
 #include <cstdint>
@@ -64,13 +65,10 @@ private:
     bool accent_ = false;
     float pitch_ = 60, target_ = 60, slideSec_ = 0; // MIDI key (fractional)
     double phase_ = 0;
-    float s_[4] = {}, dc_ = 0; // filter stages, a DC blocker
-    float d_[5] = {}, dIn_ = 0; // the diode filter: its four nodes and the feedback high pass; the last input
-    float diode(float x, float fc, float r, float sr); // one sample through the diode filter
-    // the Circuit filter: the core's four nodes, its last input current, the high passes (one-pole
-    // sections) in the signal path and in the resonance loop
-    float c_[4] = {}, cU_ = 0, cFwd_[5] = {}, cLoop_[6] = {};
-    float circuit(float x, float fc, float r, float sr);
+    LadderLP ladder_;
+    DiodeLP diode_;
+    CircuitLP circuit_;
+    float dc_ = 0; // a DC blocker
     float bend_ = 0;
 };
 

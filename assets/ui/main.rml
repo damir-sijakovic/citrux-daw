@@ -803,6 +803,12 @@
 					<div id="one-t5" style="display: none;"><div id="one-r5"></div></div>
 				</div>
 				<div id="inst-guitar" class="instbody hexbody">
+					<div class="irow2"><span class="label">Patch</span><div class="screen ival" id="gtr-pname">INIT</div>
+						<div class="btn" act="ph:prev" title="The previous preset in the bank">&lt;</div>
+						<div class="btn" act="ph:next" title="The next preset in the bank">&gt;</div>
+						<div class="btn" act="ph:load" title="Load a Guitar preset file">Load preset...</div>
+						<div class="btn" act="ph:save" title="Save this sound as a preset (in the bank's folder: it is listed there)">Save preset...</div></div>
+					<div class="irow2"><span class="label">Bank</span><select id="gtr-pbank" title="The preset folders: resources/presets/instrument/guitar and every folder in it"></select><select id="gtr-ppatch" title="The bank's presets"></select></div>
 					<div class="vtool metal wrap dxtabs">
 						<div class="btn on" id="gtr-tb0" act="itab:gtr:0" title="The pick: where and how the string is plucked">Pick</div>
 						<div class="btn" id="gtr-tb1" act="itab:gtr:1" title="The strings: type, damping, palm mute, fret slap, sustain, tuning">String</div>
@@ -845,6 +851,12 @@
 					<div id="mn-t4" style="display: none;"><div id="mono-fx"></div></div>
 				</div>
 				<div id="inst-hex" class="instbody hexbody">
+					<div class="irow2"><span class="label">Patch</span><div class="screen ival" id="hex-pname">INIT</div>
+						<div class="btn" act="ph:prev" title="The previous preset in the bank">&lt;</div>
+						<div class="btn" act="ph:next" title="The next preset in the bank">&gt;</div>
+						<div class="btn" act="ph:load" title="Load a HexWave preset file">Load preset...</div>
+						<div class="btn" act="ph:save" title="Save this sound as a preset (in the bank's folder: it is listed there)">Save preset...</div></div>
+					<div class="irow2"><span class="label">Bank</span><select id="hex-pbank" title="The preset folders: resources/presets/instrument/hexwave and every folder in it"></select><select id="hex-ppatch" title="The bank's presets"></select></div>
 					<hexwaveview id="inst-hexwave"/>
 					<div class="vtool metal wrap dxtabs">
 						<div class="btn on" id="hex-tb0" act="itab:hex:0" title="Oscillator A: its wave and shape">Osc A</div>

@@ -14,6 +14,7 @@
 // Sub: a square or sine one or two octaves down; Noise: white noise with its own decay (the
 // longest: no decay); both go into the filter. Porta: Poly off = one voice, the last held key
 // sounds (Legato: overlapping notes slide without a new attack; Porta time: the slide).
+#include "audio/AcidFilters.h"
 #include "audio/Effects.h" // ParamInfo
 #include <atomic>
 #include <cstdint>
@@ -40,7 +41,7 @@ struct HexParams {
     enum { kTargetPeak, kTargetHalf, kTargetZero, kTargetPeakHalf };
     enum { kOscAB, kOscA, kOscB };
     enum { kLfoSine, kLfoTriangle, kLfoSaw, kLfoSquare, kLfoRandom };
-    enum { kLowPass, kLowPass24, kHighPass, kBandPass, kNotch };
+    enum { kLowPass, kLowPass24, kHighPass, kBandPass, kNotch, kLadder, kDiode, kCircuit }; // (the last three: Acid's)
     static constexpr int kMaxUnison = 7;
     static constexpr float kNoiseHold = 5000; // Noise decay at this: no decay
     // the Instrument window's rows: a heading ("Osc A", ...) or a parameter index
@@ -54,6 +55,9 @@ struct HexParams {
     float Get(int i) const { return p_[i].load(std::memory_order_relaxed); }
     void Set(int i, float v);  // clamped; picking a Wave sets the four shape values, editing a shape value makes it Custom
     void Reset();
+
+    std::string presetName = "INIT"; // UI thread: the preset's name (shown, saved with the song)
+    std::string presetFile;          // UI thread: the .preset it came from (< > step through its folder)
 
 private:
     std::atomic<float> p_[kCount];
@@ -89,6 +93,9 @@ private:
         float env = 0, fenv = 0, vel = 1;
         int fstage = 0;               // filter envelope: 1 attack, 2 decay / sustain, 3 release
         float ic[2][2][2] = {};       // filter state: [left / right][stage 1 / 2][ic1, ic2]
+        LadderLP ladder[2];           // Acid's filters, left / right
+        DiodeLP diode[2];
+        CircuitLP circuit[2];
         float pitch = 60, target = 60, glide = 0; // MIDI key (fractional); glide speed in semitones / s
         uint32_t age = 0;
         float senv = 0;               // shape envelope 1 -> 0

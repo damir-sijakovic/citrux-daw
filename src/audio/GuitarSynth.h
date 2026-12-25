@@ -21,6 +21,7 @@
 // alternating, at a speed that follows the tempo).
 #include "audio/Effects.h" // ParamInfo
 #include <atomic>
+#include <string>
 #include <vector>
 
 namespace daw {
@@ -44,6 +45,9 @@ struct GuitarParams {
     float Get(int i) const { return p_[i].load(std::memory_order_relaxed); }
     void Set(int i, float v); // clamped
     void Reset();
+
+    std::string presetName = "INIT"; // UI thread: the preset's name (shown, saved with the song)
+    std::string presetFile;          // UI thread: the .preset it came from (< > step through its folder)
 
 private:
     std::atomic<float> p_[kCount];

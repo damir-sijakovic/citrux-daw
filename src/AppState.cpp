@@ -976,6 +976,9 @@ void applyInstrument(const Values& v, int c, const std::string& n)
         std::stringstream ps(gv->second);
         int k = 0;
         for (std::string pv; std::getline(ps, pv, ',') && k < GuitarParams::kCount; ++k) eng.guitar[c].Set(k, float(std::atof(pv.c_str())));
+        auto nv = v.find("guitarname" + n);
+        eng.guitar[c].presetName = nv != v.end() ? nv->second : "INIT";
+        eng.guitar[c].presetFile.clear();
         eng.SetGuitar(c);
     }
     if (auto pv = v.find("padsynth" + n); pv != v.end()) { // padsynthN=parameters (after the program line)
@@ -1128,6 +1131,9 @@ void applyInstrument(const Values& v, int c, const std::string& n)
         for (int k = 0; k < HexParams::kCount && k < int(vals.size()); ++k)
             if (k != HexParams::kWave) eng.hex[c].Set(k, vals[size_t(k)]);
         if (!vals.empty()) eng.hex[c].Set(HexParams::kWave, vals[0]); // last: a preset sets its own shape, Custom keeps the values
+        auto nv = v.find("hexname" + n);
+        eng.hex[c].presetName = nv != v.end() ? nv->second : "INIT";
+        eng.hex[c].presetFile.clear();
         eng.SetHexSynth(c);
     }
     it = v.find("sample" + n);
@@ -1355,7 +1361,7 @@ void writeInstrument(std::ostream& out, int c, const std::string& n, bool withSo
     if (eng.IsGuitar(c)) { // guitarN=all synth parameters
         out << "guitar" << n << "=";
         for (int k = 0; k < GuitarParams::kCount; ++k) out << (k ? "," : "") << eng.guitar[c].Get(k);
-        out << "\n";
+        out << "\n" << "guitarname" << n << "=" << eng.guitar[c].presetName << "\n";
     }
     if (eng.IsPad(c)) { // padsynthN=all synth parameters
         out << "padsynth" << n << "=";
@@ -1435,7 +1441,7 @@ void writeInstrument(std::ostream& out, int c, const std::string& n, bool withSo
     if (eng.IsHexSynth(c)) { // hexN=all synth parameters
         out << "hex" << n << "=";
         for (int k = 0; k < HexParams::kCount; ++k) out << (k ? "," : "") << eng.hex[c].Get(k);
-        out << "\n";
+        out << "\n" << "hexname" << n << "=" << eng.hex[c].presetName << "\n";
     }
     if (eng.IsSampler(c)) { // sampleN=file ("" = empty), samplerN=settings
         const SamplerParams& sp = eng.sampler[c];

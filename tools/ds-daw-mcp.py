@@ -527,7 +527,7 @@ TOOLS = [
          "\"filterenv\": 60, \"attack\": 5, \"release\": 300}; waves saw/square/triangle/altsaw/stairs; also peaktime, "
          "halfheight, zerowait, oscblevel, oscboctave -2..+2, oscbdetune, filterdecay, decay, sustain, volume; oscbwave sameasa/saw/square/triangle/altsaw/stairs; "
          "shape mod: shapetarget peaktime/halfheight/zerowait/peak+half, shapeosc a+b/a/b, shapeenv -100..100 %, shapedecay ms; "
-         "LFO: lfowave sine/triangle/saw/square/random, lforate Hz, lfodelay ms, lfoshape %, lfopitch cents, lfocutoff %, lfoamp %; filtertype lowpass/low24db/highpass/bandpass/notch, filterattack, filtersustain, "
+         "LFO: lfowave sine/triangle/saw/square/random, lforate Hz, lfodelay ms, lfoshape %, lfopitch cents, lfocutoff %, lfoamp %; filtertype lowpass/low24db/highpass/bandpass/notch/ladder/diode/circuit, filterattack, filtersustain, "
          "filterrelease, keytrack %, vel>cutoff %, unison off/2..7, unisondetune ct, width %; filterenv -100..100; poly on/off, legato on/off, portatime ms; "
          "sublevel %, suboctave -1/-2, subwave square/sine, noiselevel %, noisedecay ms (5000 = no decay)) or "
          "FM (Dexed): an exact Yamaha DX7 (Dexed's engine; fm=true, fm_voice = a DX7 voice \"bank/NAME\" e.g. "
