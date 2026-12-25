@@ -27,7 +27,20 @@ It is built with plain `make`.
 
 ## Build / run
 
+Debian / Ubuntu:
+
     sudo apt install build-essential pkg-config libglfw3-dev libfreetype-dev libasound2-dev zenity
+
+Fedora:
+
+    sudo dnf install gcc-c++ make pkgconf-pkg-config glfw-devel freetype-devel alsa-lib-devel zenity
+
+Arch:
+
+    sudo pacman -S --needed base-devel pkgconf glfw freetype2 alsa-lib zenity
+
+Then:
+
     make -j$(nproc)
     ./citrux [some.sf2]
 
@@ -380,6 +393,9 @@ songs, presets and recordings in `~/Documents/citrux-files`, settings in `~/.con
     Squee channel, or a new one), and **<** / **>** step through the bank's programs, on into the
     next bank. The **Bank** list holds every `.syx` under `Documents/citrux-files/squee` (folders too);
     choosing a program loads it. No programs ship: put your banks there.
+  - **Banks and sampled waves**: both can be found at
+    [github.com/damir-sijakovic/sq80-data](https://github.com/damir-sijakovic/sq80-data); copy them
+    into `Documents/citrux-files/squee` (the waves into its `waves` folder).
   - 21 presets of our own in `presets/instrument/squee` (keys, strings, choir, leads, basses, plucks,
     bells, organ, brass, drones); ☰ presets, Randomize (a new sound; voice settings and volume stay),
     Reset (a plain saw). Every setting can be automated. Songs keep the sound, the program's name, its
@@ -562,10 +578,12 @@ songs, presets and recordings in `~/Documents/citrux-files`, settings in `~/.con
   - **Pattern**: a 16 / 32-step bass-line sequencer. A key starts it from step 1, another key
     restarts it; letting go stops it at once (**Latch**: it runs on until the next key). **Mode**
     Transpose: the key is the root (step note C = the key); Fixed: the steps play their own notes
-    from **Base** (C1 .. C6). **Trigger**: Key held (as above, the default), Song plays (the steps
+    from **Base** (C1 .. C6). **Sync** (Key held, while the song plays): the steps land on the song's
+    step grid (Rate, Swing) instead of counting from the key; step 1 waits for the next grid step, or
+    plays at once when the key came less than a quarter step late. **Trigger**: Key held (as above, the default), Song plays (the steps
     follow the song position, locked to the bars) or Always (runs while stopped too); in those two
     a key sets the root in Transpose (middle C before any), and in Fixed keys pass on to the
-    instrument. Presets keep the Trigger. Each step: **Note** (C .. B, C hi), **Octave** (down / up),
+    instrument. Presets keep the Trigger and Sync. Each step: **Note** (C .. B, C hi), **Octave** (down / up),
     **Accent** (Accent vel. instead of Velocity), **Slide** (glides into the next note without a
     new attack: use a mono / legato instrument, e.g. HexWave with Poly off), **Time** (note, tie,
     rest). Rate 1/8 .. 1/32 with triplets and Swing (song tempo), Gate, Slide time. The grid: drag
@@ -646,6 +664,21 @@ songs, presets and recordings in `~/Documents/citrux-files`, settings in `~/.con
     - **Quantize**: Off or 1/32 .. 1/4, the note starts on dropping.
 
     The view shows the take as a small piano roll, with the playhead while recording.
+    - **Open in**: Player adds a Player right after the Recorder that holds the recording
+      (quantized as set) as its clip.
+  - **Player**: plays a looped clip of notes from its own small piano roll.
+    - **Editing**: click to add a note (drag while adding to make it longer), drag a note to move
+      it, drag its right edge to change its length, right-click to delete it. **CLEAR** empties it.
+    - **QUANTIZE** moves the note starts onto the **Quantize** grid (1/32 .. 1/4, default 1/16).
+    - **Drag to piano roll**: drag the handle onto the piano roll, and the clip becomes notes in the
+      pattern shown, where you drop it (undoable; the pattern grows to whole bars if needed), or onto
+      another Player to copy it there.
+    - **Drops**: drop a .mid file on it (from the file manager or the browser), or the Recorder's
+      handle; the notes replace the clip.
+    - **Trigger**: Song plays (the clip loops with the song), Key held (it starts with the key you
+      press, transposed by how far the key is from C4, and stops when you let go) or Always.
+    - **Length**: Auto (the clip rounded up to whole bars) or 1-32 bars. **Transpose**: -24..24.
+    - Remote: `notes=start,length,key,vel;...` sets the clip, `midi=path.mid` loads a file.
   - **Chord**: every note also plays up to six more: **Shift 1-6** (-36..+36 semitones, 0 = off),
     each with an **Amount** (Mode **Velocity**: its velocity, % of the played one; **Chance**: how
     often it sounds). **Strum**: the notes start one after another, upward, Strum ms apart;

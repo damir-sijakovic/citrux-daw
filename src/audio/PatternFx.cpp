@@ -107,6 +107,7 @@ const std::vector<ParamInfo>& PatternFx::Params() const
             v.push_back(p);
         }
         v.push_back({"Trigger", K::Choice, 0, 2, 0, "", {"Key held", "Song plays", "Always"}});
+        v.push_back({"Sync", K::Toggle, 0, 1, 0});
         return v;
     }();
     return ps;
@@ -147,14 +148,17 @@ void PatternFx::NotesReset()
     slideNext_ = false;
     lastEnd_ = -1;
     freeClock_ = 0;
+    syncK_ = -1;
     playing.store(-1);
 }
 
+// (presets keep the Trigger and Sync: they are patterns, not how they start)
 void PatternFx::ApplyPreset(size_t i)
 {
-    const float trig = Get(kTrigger);
+    const float trig = Get(kTrigger), sync = Get(kSync);
     Effect::ApplyPreset(i);
     Set(kTrigger, trig);
+    Set(kSync, sync);
 }
 
 int PatternFx::keyOf(const Step& s) const
@@ -185,6 +189,7 @@ void PatternFx::Notes(const NoteBuf& in, NoteBuf& out, int frames, const FxConte
             running_ = true;
             step_ = 0;
             clock_ = 0;
+            syncK_ = -1; // (Sync: placed on the grid below)
         } else {
             down_ = std::max(0, down_ - 1);
             if (down_ == 0 && !latch) { // every key up: stop at once
@@ -193,7 +198,10 @@ void PatternFx::Notes(const NoteBuf& in, NoteBuf& out, int frames, const FxConte
             }
         }
     }
-    if (!running_) { playing.store(-1); return; }
+    if (!running_) { playing.store(-1); lastEnd_ = -1; return; }
+    if (Get(kSync) >= .5f && ctx.playing) { notesSynced(out, frames, ctx); return; }
+    lastEnd_ = -1;
+    syncK_ = -1; // (the song stopped: from the key's own clock; Sync places it again when it plays)
 
     static const double kStep[5] = {.5, 1.0 / 3, .25, 1.0 / 6, .125}; // beats
     const double spb = rate_ * 60.0 / std::max(ctx.bpm, 1.0);
@@ -250,6 +258,39 @@ void PatternFx::notesTimed(const NoteBuf& in, NoteBuf& out, int frames, const Fx
         if (start(k) < pos - eps) continue;
         step_ = int(k % n);
         playStep(out, std::max(1.0, len * ((k & 1) ? 1 - sw : 1 + sw) * spb));
+    }
+    lastEnd_ = end;
+}
+
+// Key held + Sync while the song plays: the steps fall on the song's grid (Rate, Swing). A key
+// places step 1 on the next grid step, or on the one just passed when the key came less than a
+// quarter step late (it plays at once); the steps go on from there in order.
+void PatternFx::notesSynced(NoteBuf& out, int frames, const FxContext& ctx)
+{
+    static const double kStep[5] = {.5, 1.0 / 3, .25, 1.0 / 6, .125}; // beats
+    const double len = kStep[std::clamp(int(Get(kRate)), 0, 4)];
+    const double sw = Get(kSwing) / 100.0 * .5; // long-short pairs
+    const double spb = rate_ * 60.0 / std::max(ctx.bpm, 1.0);
+    const double pos = ctx.beat, end = pos + frames / spb, eps = 1e-9;
+    auto start = [&](long k) { return double(k / 2) * 2 * len + (k & 1 ? len * (1 + sw) : 0); };
+    long k = std::max(0L, long(std::floor(pos / len)) - 1);
+    while (start(k + 1) <= pos + eps) ++k; // k: the grid step at or before pos
+    if (lastEnd_ >= 0 && std::fabs(pos - lastEnd_) > 1e-6 && syncK_ >= 0) { // the song jumped: the steps go on from here
+        release(out);
+        const long next = start(k) >= pos - eps ? k : k + 1;
+        syncK_ = next - step_;
+    }
+    const bool placed = syncK_ < 0; // (placed in this block: step 1 may be a little late)
+    if (placed) syncK_ = (pos - start(k) < len * .25 + eps) ? k : k + 1;
+    if (offIn_ >= 0) { // a note ends at its gate (before a step in the same block starts)
+        offIn_ -= frames;
+        if (offIn_ < 0) release(out);
+    }
+    const int n = Length();
+    for (long g = std::max(k, syncK_); start(g) < end - eps; ++g) {
+        if (start(g) < pos - eps && !(placed && g == syncK_)) continue; // (passed, except step 1 just placed a little late)
+        step_ = int(((g - syncK_) % n + n) % n);
+        playStep(out, std::max(1.0, len * ((g & 1) ? 1 - sw : 1 + sw) * spb));
     }
     lastEnd_ = end;
 }

@@ -2,6 +2,7 @@
 #include "AppState.h"
 #include "Locale.h"
 #include "ui/DrumPadsView.h"
+#include "ui/PlayerView.h"
 #include "ui/NvgView.h"
 #include "Presets.h"
 #include "audio/Engine.h"
@@ -425,13 +426,20 @@ void BrowserPanel::endDrag()
 }
 
 // A preset dropped: an instrument preset on the Instrument window, an effect preset on the
-// Effects window, a MIDI file on the piano roll. Each loads into the selected channel / pattern.
+// Effects window, a MIDI file on the piano roll (or on a Player effect: its notes). Each loads into the selected channel / pattern.
 void BrowserPanel::drop(Rml::Element* target)
 {
     std::string win;
     for (Rml::Element* x = target; x; x = x->GetParentNode())
         if (x->IsClassSet("win")) { win = x->GetId(); break; }
     AppState& st = State();
+    if (dragKind_ == "midi") // a MIDI file on a Player (Effects window): its notes
+        if (PlayerView* pv = PlayerViewAt(target)) {
+            std::string err;
+            if (!LoadPlayerMidi(*pv->Target(), dragPath_, err)) st.notify(err);
+            else { st.touch(); st.notify("PLAYER: " + fs::path(dragPath_).stem().string()); }
+            return;
+        }
     if (dragKind_ == "sample" && (win == "win-instrument" || win == "win-channels")) {
         // a sample on the Instrument window: into the selected channel; on a Channel rack row: into that
         // channel (a Sampler, or a Slicer slices it, an Audio Clip keeps its settings)

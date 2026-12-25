@@ -5,7 +5,9 @@
 // the next key, Stop or Panic). Each step: Note (C .. B, C hi), Octave (down / - / up), Accent
 // (Accent velocity instead of Velocity), Slide (the note glides into the next one, no new attack:
 // the instrument gets the glide as from Note Glide), Time (note, tie = the previous note goes on,
-// rest). Rate and Swing follow the song tempo; Gate: how much of its step a note sounds.
+// rest). Rate and Swing follow the song tempo; Gate: how much of its step a note sounds. Sync (Key
+// held, while the song plays): step 1 starts on the song's step grid (a key a little late: at once),
+// and every step after it lands on the grid, instead of counting from the key.
 // The steps are parameters too (one packed value each), so songs and presets keep them.
 #include "audio/Effects.h"
 #include <atomic>
@@ -17,7 +19,8 @@ public:
     enum { kLength, kRate, kSwing, kGate, kVelocity, kAccent, kSlideTime, kMode, kBase, kLatch, kFirstStep };
     static constexpr int kSteps = 32;
     static constexpr int kTrigger = kFirstStep + kSteps; // (after the steps: older songs keep Key held)
-    static constexpr int kCount = kTrigger + 1;
+    static constexpr int kSync = kTrigger + 1;           // Key held: the steps on the song's grid while it plays
+    static constexpr int kCount = kSync + 1;
     enum { kTrigKey, kTrigSong, kTrigAlways };
     enum { kTranspose, kFixed };
     enum Time { kNote, kTie, kRest };
@@ -58,6 +61,7 @@ public:
 private:
     void playStep(NoteBuf& out, double stepSamples);
     void notesTimed(const NoteBuf& in, NoteBuf& out, int frames, const FxContext& ctx, int trig);
+    void notesSynced(NoteBuf& out, int frames, const FxContext& ctx);
     void release(NoteBuf& out);
     int keyOf(const Step& s) const;
 
@@ -69,6 +73,7 @@ private:
     double clock_ = 0;       // samples until the next step (Key held)
     double lastEnd_ = -1;    // Song plays / Always: the beat the last block ended on (a jump: notes end)
     double freeClock_ = 0;   // Always: beats while the song is stopped
+    long syncK_ = -1;        // Sync: the grid step (counted from the song's start) that plays step 1 (-1: not yet placed)
     int sounding_ = -1;      // the key sounding
     double offIn_ = -1;      // samples until its note-off (-1: held into the next step)
     bool slideNext_ = false; // the sounding note glides into the next step

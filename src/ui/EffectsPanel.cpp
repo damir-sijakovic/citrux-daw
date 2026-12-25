@@ -5,6 +5,7 @@
 #include "Presets.h"
 #include "Automation.h"
 #include "ui/FxView.h"
+#include "ui/PlayerView.h"
 #include <RmlUi/Core/Element.h>
 #include <RmlUi/Core/ElementDocument.h>
 #include <RmlUi/Core/Elements/ElementFormControlInput.h>
@@ -189,6 +190,9 @@ void EffectsPanel::renderOptions()
         rml += "</select><div class=\"grow\"/></div>";
     }
     if (const char* tag = fx->ViewTag()) rml += std::string("<") + tag + " id=\"fx-view\"/>";
+    if (dynamic_cast<RecorderFx*>(fx)) // the recording into another note effect, below this one
+        rml += "<div class=\"fxp\"><span class=\"fxpn\">Open in</span><select class=\"fxsel\" id=\"fx-openin\"><option value=\"\">-</option>"
+               "<option value=\"player\">Player</option></select><div class=\"grow\"/></div>";
     if (dynamic_cast<NotepadFx*>(fx)) rml += "<textarea id=\"fx-notepad\" class=\"fxnotepad\" rows=\"14\" wrap=\"hard\"/>"; // its text: set below
     if (!fx->Presets().empty()) { // a menu of named settings
         rml += "<div class=\"fxp\"><span class=\"fxpn\">Preset</span><select class=\"fxsel\" id=\"fx-preset\"><option value=\"\">-</option>";
@@ -343,6 +347,23 @@ void EffectsPanel::ProcessEvent(Rml::Event& e)
                 const std::string v = e.GetParameter<Rml::String>("value", "");
                 if (v != np->Text()) { np->SetText(v); State().touch(); }
             }
+            return;
+        }
+        if (!syncing_ && t->GetId() == "fx-openin") { // Recorder > Open in: a new Player right below it, with the recording
+            const std::string v = e.GetParameter<Rml::String>("value", "");
+            auto* rec = dynamic_cast<RecorderFx*>(selected());
+            if (!rec || v != "player") return;
+            const auto ev = rec->Recorded();
+            if (ev.empty()) { State().notify("NOTHING RECORDED"); rerender_ = true; return; }
+            const double q = rec->QuantizeBeats();
+            if (auto* pl = dynamic_cast<PlayerFx*>(eng.AddFx(ch, "player", sel() + 1))) {
+                const int n = RecordingToPlayer(*pl, ev, q);
+                for (int i = 0; i < eng.FxCount(ch); ++i)
+                    if (eng.Fx(ch, i) == pl) sel() = i;
+                State().touch();
+                State().notify(std::to_string(n) + " NOTES INTO A PLAYER");
+            } else State().notify("NO ROOM FOR ANOTHER EFFECT");
+            rerender_ = true; // (the Player's options, next frame)
             return;
         }
         if (!syncing_ && t->GetId() == "fx-preset") {

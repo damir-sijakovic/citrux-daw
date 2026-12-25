@@ -387,6 +387,7 @@ textarea.fxnotepad { display: block; width: 100%; height: 260dp; margin-bottom: 
 	font-family: Roboto; font-weight: normal; font-size: 13dp; line-height: 17dp; color: #e8ecea; text-transform: none; white-space: pre-wrap; }
 textarea.fxnotepad selection { background-color: #3c5266; }
 fxrecorder { display: block; height: 170dp; margin-bottom: 6dp; drag: drag; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }
+fxplayer { display: block; height: 240dp; margin-bottom: 6dp; drag: drag; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }
 fxdrumcircle { display: block; height: 400dp; margin-bottom: 6dp; drag: drag; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }
 fxnotecircle { display: block; height: 340dp; margin-bottom: 6dp; drag: drag; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }
 fxmultiband { display: block; height: 200dp; margin-bottom: 6dp; drag: drag; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }

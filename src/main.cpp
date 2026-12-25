@@ -46,6 +46,7 @@
 #include "ui/NoteCircleView.h"
 #include "ui/DrumCircleView.h"
 #include "ui/RecorderView.h"
+#include "ui/PlayerView.h"
 #include "ui/LimiterView.h"
 #include "ui/ScaleView.h"
 #include "ui/PitchView.h"
@@ -315,6 +316,14 @@ void setupCallbacks(GLFWwindow* w)
                 else { daw::State().notify("LOADED " + daw::Audio().squee[ch].patchName); daw::State().touch(); }
                 break;
             }
+            if (ext == ".mid" || ext == ".midi") { // a MIDI file on a Player effect's view: its notes
+                daw::PlayerView* pv = daw::PlayerViewAt(app.context ? app.context->GetHoverElement() : nullptr);
+                if (!pv) { daw::State().notify("DROP MIDI FILES ON A PLAYER (EFFECTS WINDOW)"); break; }
+                std::string err;
+                if (!daw::LoadPlayerMidi(*pv->Target(), p, err)) daw::State().notify(err);
+                else { daw::State().touch(); daw::State().notify("PLAYER: " + std::filesystem::path(p).stem().string()); }
+                break;
+            }
             if (ext == ".sy1") { // a One patch: onto the selected One channel, else a new One channel
                 int ch = daw::State().channel;
                 if (!daw::Audio().IsOne(ch)) ch = daw::AddInstrument(daw::Instrument::One);
@@ -457,6 +466,7 @@ int main(int argc, char** argv)
     Rml::ElementInstancerGeneric<daw::NoteCircleView> noteCircleInstancer;
     Rml::ElementInstancerGeneric<daw::DrumCircleView> drumCircleInstancer;
     Rml::ElementInstancerGeneric<daw::RecorderView> recorderInstancer;
+    Rml::ElementInstancerGeneric<daw::PlayerView> playerInstancer;
     Rml::ElementInstancerGeneric<daw::LimiterView> limiterInstancer;
     Rml::ElementInstancerGeneric<daw::ScaleView> scaleInstancer;
     Rml::ElementInstancerGeneric<daw::PitchView> pitchInstancer;
@@ -494,6 +504,7 @@ int main(int argc, char** argv)
     Rml::Factory::RegisterElementInstancer("fxnotecircle", &noteCircleInstancer);
     Rml::Factory::RegisterElementInstancer("fxdrumcircle", &drumCircleInstancer);
     Rml::Factory::RegisterElementInstancer("fxrecorder", &recorderInstancer);
+    Rml::Factory::RegisterElementInstancer("fxplayer", &playerInstancer);
     Rml::Factory::RegisterElementInstancer("fxlimiter", &limiterInstancer);
     Rml::Factory::RegisterElementInstancer("fxscale", &scaleInstancer);
     Rml::Factory::RegisterElementInstancer("fxpitch", &pitchInstancer);

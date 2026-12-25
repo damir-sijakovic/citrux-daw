@@ -733,10 +733,9 @@ bool ApplyEffectPreset(Effect& fx, const std::string& path, std::string& error)
 
 /* ------------------------------------------------------------ MIDI */
 
-bool ImportMidi(Song& song, int patternId, const std::string& path, std::string& error, double at)
+bool ReadMidiNotes(const std::string& path, std::vector<MidiNote>& out, std::string& error)
 {
-    Pattern* pat = song.findPattern(patternId);
-    if (!pat) { error = "no pattern"; return false; }
+    out.clear();
     std::ifstream in(path, std::ios::binary);
     if (!in) { error = "can not read " + path; return false; }
     const std::vector<uint8_t> d((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
@@ -795,17 +794,28 @@ bool ImportMidi(Song& song, int patternId, const std::string& path, std::string&
     if (notes.empty()) { error = fs::path(path).filename().string() + " has no notes"; return false; }
     std::sort(notes.begin(), notes.end(), [](const Raw& a, const Raw& b) { return a.on != b.on ? a.on < b.on : a.key < b.key; });
 
+    for (const Raw& r : notes)
+        out.push_back({double(r.on) / division, std::max(double(r.off - r.on) / division, 1.0 / 64), std::clamp(r.key, 0, 127), std::clamp(r.vel, 1, 127)});
+    return true;
+}
+
+bool ImportMidi(Song& song, int patternId, const std::string& path, std::string& error, double at)
+{
+    Pattern* pat = song.findPattern(patternId);
+    if (!pat) { error = "no pattern"; return false; }
+    std::vector<MidiNote> notes;
+    if (!ReadMidiNotes(path, notes, error)) return false;
     const bool insert = at >= 0; // added where it was dropped (the pattern's notes stay)
     if (!insert) pat->notes.clear();
     const double ofs = insert ? at : 0;
     double last = 0;
-    for (const Raw& r : notes) {
+    for (const MidiNote& r : notes) {
         Note n;
         n.id = song.newId();
-        n.key = std::clamp(r.key, 0, 127);
-        n.start = ofs + double(r.on) / division;
-        n.length = std::max(double(r.off - r.on) / division, 1.0 / 64);
-        n.velocity = std::clamp(r.vel, 1, 127);
+        n.key = r.key;
+        n.start = ofs + r.start;
+        n.length = r.length;
+        n.velocity = r.vel;
         last = std::max(last, n.start + n.length);
         pat->notes.push_back(n);
     }

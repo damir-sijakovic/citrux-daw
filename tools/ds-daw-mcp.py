@@ -31,7 +31,7 @@ def effect_types():
             return ids
     except (OSError, ValueError):
         pass
-    return ["echo", "voicechanger", "vocoder", "tempodelay", "filter", "highpass", "lowpass", "pitchshift", "noise", "glitch", "reverb", "convolution", "shimmer", "compressor", "transient", "distortion", "waveshaper", "chorus", "flanger", "vibrato", "stereo", "analyzer", "oscilloscope", "sidechain", "stereoscope", "multiband", "squash", "lfo", "random", "follower", "steps", "chord", "arp", "glide", "notecircle", "drumcircle", "route", "notedelay", "recorder", "pattern", "tracker", "velocity", "pitch", "scale", "noterandom", "geq", "binaural", "samplereducer", "preamp", "overdrive", "guitarphaser", "guitarreverb", "overdrive2", "distortion1", "wah", "spectral", "sfreeze", "ssmear", "srobot", "swhisper", "sgate", "freqshift", "ringmod", "curvegate", "wowflutter", "guitardelay", "guitarchorus", "limiter"]
+    return ["echo", "voicechanger", "vocoder", "tempodelay", "filter", "highpass", "lowpass", "pitchshift", "noise", "glitch", "reverb", "convolution", "shimmer", "compressor", "transient", "distortion", "waveshaper", "chorus", "flanger", "vibrato", "stereo", "analyzer", "oscilloscope", "sidechain", "stereoscope", "multiband", "squash", "lfo", "random", "follower", "steps", "chord", "arp", "glide", "notecircle", "drumcircle", "route", "notedelay", "recorder", "player", "pattern", "tracker", "velocity", "pitch", "scale", "noterandom", "geq", "binaural", "samplereducer", "preamp", "overdrive", "guitarphaser", "guitarreverb", "overdrive2", "distortion1", "wah", "spectral", "sfreeze", "ssmear", "srobot", "swhisper", "sgate", "freqshift", "ringmod", "curvegate", "wowflutter", "guitardelay", "guitarchorus", "limiter"]
 
 
 EFFECT_TYPES = effect_types()

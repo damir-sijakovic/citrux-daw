@@ -5,6 +5,7 @@
 #include "Automation.h"
 #include "Quantize.h"
 #include "Groove.h"
+#include "audio/PlayerFx.h"
 #include "audio/Dx7.h"
 #include "audio/Engine.h"
 #include "audio/OneSynth.h"
@@ -599,6 +600,18 @@ void setFxParams(Effect* fx, const std::map<std::string, std::string>& opts)
     for (const auto& [key, val] : opts) {
         if (key == "bypass") { fx->bypass = toBool(val); continue; }
         if (key == "preset" || key == "target") continue; // target: a modulator's, set by the caller
+        if (auto* pl = dynamic_cast<PlayerFx*>(fx); pl && (key == "midi" || key == "notes")) { // a Player's notes: a MIDI file, or start,length,key,velocity;...
+            if (key == "notes") { pl->SetData(val); continue; }
+            std::string path = val;
+            if (!path.empty() && path[0] != '/') path = State().root + "/" + path;
+            std::vector<MidiNote> mn;
+            std::string err;
+            if (!ReadMidiNotes(path, mn, err)) fail(err);
+            std::vector<PlayerFx::Note> notes;
+            for (const MidiNote& n : mn) notes.push_back({n.start, n.length, n.key, n.vel});
+            pl->SetNotes(std::move(notes));
+            continue;
+        }
         if (key == "file" && fx->UsesFile()) { // a sample for the effect (Convolution)
             std::string path = val;
             if (!path.empty() && path[0] != '/') path = State().root + "/" + path;

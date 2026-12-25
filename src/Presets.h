@@ -7,6 +7,7 @@
 // then one line per parameter by its name (squashed: "Filter decay" -> filterdecay), and for
 // wavetable a= / b= (the tables), for fm voice= (the DX7 voice as hex) and voicename=.
 #include <string>
+#include <vector>
 
 namespace daw {
 
@@ -28,6 +29,9 @@ bool SaveEffectPreset(const Effect& fx, const std::string& path, std::string& er
 std::string EffectPresetType(const std::string& path, std::string& error);
 bool ApplyEffectPreset(Effect& fx, const std::string& path, std::string& error); // same type only
 
+// A MIDI file's notes (all tracks and channels, in beats from its start), sorted by start.
+struct MidiNote { double start, length; int key, vel; };
+bool ReadMidiNotes(const std::string& path, std::vector<MidiNote>& out, std::string& error);
 // The file's notes (all tracks, from its start) into the pattern: at < 0 replaces its notes (length =
 // whole bars); at >= 0 adds them from that beat, keeping its notes (it grows to whole bars if needed).
 bool ImportMidi(Song& song, int patternId, const std::string& path, std::string& error, double at = -1);

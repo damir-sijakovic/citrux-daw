@@ -108,7 +108,7 @@ private:
     float recX_ = 0, recY_ = 0;   // the drag's last mouse position
     std::string recSig_;          // its buttons as shown
     void dropRecording();         // the recording onto the piano roll (where the mouse is)
-    void dropNoteFx();            // a Recorder effect's notes onto the piano roll
+    void dropNoteFx();            // a Recorder's or Player's notes onto the piano roll (or a Player)
     // notes (beats from 0, on / off pairs) into the pattern shown, at the drop point (starts on a
     // `quant` grid when > 0)
     void dropNotes(const std::vector<RecorderFx::RecNote>& ev, double quant);
