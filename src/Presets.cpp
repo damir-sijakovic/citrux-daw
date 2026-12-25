@@ -218,6 +218,37 @@ std::string InstrumentKind(int ch)
 
 std::string InstrumentPresetDir(const std::string& kind) { return PresetRoot() + "/instrument/" + kind; }
 
+std::vector<PresetBank> FindPresetBanks(const std::string& kind)
+{
+    std::vector<PresetBank> banks;
+    const fs::path root = InstrumentPresetDir(kind);
+    std::error_code ec;
+    std::vector<fs::path> dirs{root};
+    for (fs::recursive_directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec))
+        if (it->is_directory(ec)) dirs.push_back(it->path());
+    std::sort(dirs.begin() + 1, dirs.end());
+    for (const fs::path& d : dirs) {
+        PresetBank b;
+        b.name = d == root ? std::string() : fs::relative(d, root, ec).generic_string();
+        for (fs::directory_iterator it(d, ec), end; !ec && it != end; it.increment(ec))
+            if (it->is_regular_file(ec) && it->path().extension() == ".preset") b.files.push_back(it->path().string());
+        std::sort(b.files.begin(), b.files.end());
+        if (!b.files.empty()) banks.push_back(std::move(b));
+    }
+    return banks;
+}
+
+std::string* PresetNameOf(int ch, std::string** file)
+{
+    Engine& eng = Audio();
+    const std::string kind = InstrumentKind(ch);
+    std::string *n = nullptr, *f = nullptr;
+    if (kind == "mono") { n = &eng.mono[ch].presetName; f = &eng.mono[ch].presetFile; }
+    else if (kind == "wavetable2") { n = &eng.wt2[ch].presetName; f = &eng.wt2[ch].presetFile; }
+    if (file) *file = f;
+    return n;
+}
+
 std::string EffectPresetDir(const Effect& fx)
 {
     std::string name = fx.Name();
@@ -291,7 +322,10 @@ bool SaveInstrumentPreset(int ch, const std::string& path, std::string& error)
         error = "only HexWave, FM, Wavetable, Wavetable 2, Mono, String, Guitar, Pad, One, Acid, Oldtimer, Noise Generator, Chip, Granular, Additive, Spectral and Drum Synth channels have presets";
         return false;
     }
-    return writeFile(path, o.str(), error);
+    if (!writeFile(path, o.str(), error)) return false;
+    std::string* file = nullptr;
+    if (std::string* name = PresetNameOf(ch, &file)) { *name = fs::path(path).stem().string(); *file = path; }
+    return true;
 }
 
 bool LoadInstrumentPreset(int ch, const std::string& path, std::string& error)
@@ -408,6 +442,8 @@ bool LoadInstrumentPreset(int ch, const std::string& path, std::string& error)
     eng.ClearSample(ch);
     startSynth(ch, kind);
     UseChannel(ch);
+    std::string* file = nullptr;
+    if (std::string* name = PresetNameOf(ch, &file)) { *name = fs::path(path).stem().string(); *file = path; }
     State().touch();
     return true;
 }
@@ -666,6 +702,7 @@ void RandomizeInstrument(int ch)
         d.name = "RANDOM";
         eng.SendDexedVoice(ch);
     }
+    if (std::string* name = PresetNameOf(ch)) *name = "RANDOM";
     State().touch();
 }
 
@@ -691,6 +728,7 @@ void ResetInstrument(int ch)
     else if (kind == "wavetable2") { eng.wt2[ch].Reset(); MakeWt2Synth(ch); }
     else if (kind == "squee") eng.squee[ch].Reset();
     else if (kind == "fm") { eng.dexed[ch].Reset(); eng.SendDexedVoice(ch); }
+    if (std::string* name = PresetNameOf(ch)) *name = "INIT";
     State().touch();
 }
 

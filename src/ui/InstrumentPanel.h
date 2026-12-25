@@ -1,4 +1,5 @@
 #pragma once
+#include "Presets.h"
 #include "audio/Dx7.h"
 #include "audio/WtSynth.h"
 #include "audio/OneSynth.h"
@@ -30,6 +31,11 @@ private:
     void showDexedTab();
     void showTab(const std::string& group, int n); // a tab row: <group>-t<n> shown, its button <group>-tb<n> lit
     void refreshMono(bool sliders);
+    // the preset header (Mono: 0, Wavetable 2: 1): name, < >, load / save, the bank and preset lists
+    void fillPresetBanks(int w);
+    void fillPresetPatches(int w, int bank);
+    void syncPresetHead(int w);
+    void stepPreset(int dir);
     void refreshString(bool sliders);
     void refreshGuitar(bool sliders);
     void refreshPad(bool sliders);
@@ -90,6 +96,13 @@ private:
     int slicerChannel_ = -1;
     std::string autoSig_; // automated-name marks: for this channel / song revision
     int monoChannel_ = -1;
+    struct PresetHead {
+        std::vector<PresetBank> banks;
+        int bank = -1;                                   // the bank listed
+        std::string fileShown = "\x01", nameShown = "\x01";
+        int revision = -1;                               // the preset files scanned at (State().presetRevision)
+    };
+    PresetHead ph_[2]; // Mono, Wavetable 2
     std::vector<std::string> guitarShown_, padShown_;
     int padChannel_ = -1;
     int guitarChannel_ = -1;

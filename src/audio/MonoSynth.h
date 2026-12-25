@@ -3,16 +3,18 @@
 // software monos).
 //
 //   OSC   pitch, wave (saw -> pulse morph), pulse width, an oscillator LFO (tempo-synced or free)
-//         with amounts to pitch / wave / width, a sub oscillator one octave down
+//         with amounts to pitch / wave / width, a sub oscillator one octave down, a second saw
+//         detuned (unison)
 //   PORTA legato (overlapping notes glide without a new attack) and glide time
 //   AMP   gain, velocity, ADSR
-//   FLT   24 dB/oct ladder low-pass: cutoff, resonance (self-oscillates at the top), drive,
-//         key tracking, velocity, envelope amount (the ADSR, bipolar), its own LFO
+//   FLT   24 dB/oct ladder, low-pass or high-pass: cutoff, resonance (self-oscillates at the top),
+//         drive, key tracking, velocity, envelope amount (bipolar: the amp ADSR or its own), its own LFO
 //   FX    mod (stereo chorus -> flanger: depth, color) and output drive
 // Band-limited oscillators (PolyBLEP); one voice, last-note priority.
 #include "audio/Effects.h" // ParamInfo
 #include <atomic>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 namespace daw {
@@ -24,11 +26,17 @@ struct MonoParams {
         kGain, kAmpVelo, kAttack, kDecay, kSustain, kRelease,
         kCutoff, kReso, kFilterDrive, kKeyTrack, kFilterVelo, kEnvAmount, kFilterLfo, kFltLfoSync, kFltLfoRate,
         kModDepth, kModColor, kDrive,
+        // (added later: at the end, so songs keep their values)
+        kSaw2, kDetune, kFilterMode, kFltUseAmp, kFAttack, kFDecay, kFSustain, kFRelease,
         kCount
     };
+    enum { kLowPass, kHighPass }; // Filter mode
+    static int Section(int i); // UI section: 0 osc, 1 porta, 2 amp, 3 filter, 4 fx
     static constexpr int kFirstPorta = kLegato, kFirstAmp = kGain, kFirstFilter = kCutoff, kFirstFx = kModDepth; // UI sections
 
     MonoParams() { Reset(); }
+    std::string presetName = "INIT"; // UI thread: the preset's name (shown, saved with the song)
+    std::string presetFile;          // UI thread: the .preset it came from (< > step through its folder)
     static const std::vector<ParamInfo>& Params();
     float Get(int i) const { return p_[i].load(std::memory_order_relaxed); }
     void Set(int i, float v); // clamped
@@ -63,10 +71,10 @@ private:
     float vel_ = 1;
     float pitch_ = 60, glideFrom_ = 60, glideSec_ = 0, glideT_ = 1; // glide: from -> key over glideSec
     // envelope: 0 off, 1 attack, 2 decay, 3 sustain, 4 release
-    int stage_ = 0;
-    float env_ = 0;
+    int stage_ = 0, fstage_ = 0; // the amp's, the filter's own
+    float env_ = 0, fenv_ = 0;
     // oscillators
-    double phase_ = 0, subPhase_ = 0;
+    double phase_ = 0, subPhase_ = 0, phase2_ = .37; // (saw 2 starts apart from saw 1)
     float lfoPhase_[2] = {0, 0};
     // ladder filter
     float s_[4] = {};

@@ -412,9 +412,9 @@ void InstrumentPanel::Attach(Rml::ElementDocument* doc)
     {
         const auto& mps = MonoParams::Params();
         std::string ms[5];
+        ms[3] += paramRow(mps[size_t(MonoParams::kFilterMode)], "mnp", MonoParams::kFilterMode); // the filter's kind first
         for (int i = 0; i < MonoParams::kCount; ++i)
-            ms[i < MonoParams::kFirstPorta ? 0 : i < MonoParams::kFirstAmp ? 1 : i < MonoParams::kFirstFilter ? 2 : i < MonoParams::kFirstFx ? 3 : 4] +=
-                paramRow(mps[size_t(i)], "mnp", i);
+            if (i != MonoParams::kFilterMode) ms[MonoParams::Section(i)] += paramRow(mps[size_t(i)], "mnp", i);
         const char* mbox[5] = {"mono-osc", "mono-porta", "mono-amp", "mono-flt", "mono-fx"};
         for (int k = 0; k < 5; ++k)
             if (Rml::Element* e = doc->GetElementById(mbox[k])) e->SetInnerRML(ms[k]);
@@ -863,6 +863,7 @@ void InstrumentPanel::refreshWt2(bool sliders)
         for (int k = 0; k < 2; ++k)
             if (Rml::Element* b = doc_->GetElementById("w2-set" + std::to_string(o) + "-" + std::to_string(k))) b->SetClass("on", Wt2BarsView::EditSet(o) == k);
     syncing_ = false;
+    syncPresetHead(1);
 }
 
 void InstrumentPanel::refreshOne(bool sliders)
@@ -1040,6 +1041,96 @@ void InstrumentPanel::fillSy1Patches(int bank)
     syncing_ = false;
 }
 
+namespace {
+const char* phPrefix(int w) { return w ? "w2" : "mono"; }
+const char* phKind(int w) { return w ? "wavetable2" : "mono"; }
+} // namespace
+
+void InstrumentPanel::fillPresetBanks(int w)
+{
+    PresetHead& h = ph_[w];
+    h.banks = FindPresetBanks(phKind(w));
+    h.revision = State().presetRevision;
+    h.fileShown = "\x01";
+    auto* sel = dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById(std::string(phPrefix(w)) + "-pbank"));
+    if (!sel) return;
+    syncing_ = true;
+    sel->RemoveAll();
+    for (size_t i = 0; i < h.banks.size(); ++i) {
+        const std::string name = h.banks[i].name.empty() ? std::string(w ? "Wavetable 2" : "Mono") : h.banks[i].name;
+        sel->Add(std::string(kNoTrMark) + esc(name + " (" + std::to_string(h.banks[i].files.size()) + ")"), std::to_string(i));
+    }
+    if (h.banks.empty()) sel->Add("(no presets yet: Save preset... puts one here)", "");
+    syncing_ = false;
+    fillPresetPatches(w, h.banks.empty() ? -1 : 0);
+}
+
+void InstrumentPanel::fillPresetPatches(int w, int bank)
+{
+    PresetHead& h = ph_[w];
+    h.bank = bank;
+    auto* sel = dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById(std::string(phPrefix(w)) + "-ppatch"));
+    if (!sel) return;
+    syncing_ = true;
+    sel->RemoveAll();
+    if (bank >= 0 && bank < int(h.banks.size())) {
+        const auto& files = h.banks[size_t(bank)].files;
+        for (size_t k = 0; k < files.size(); ++k)
+            sel->Add(std::string(kNoTrMark) + esc(std::to_string(k + 1) + "  " + std::filesystem::path(files[k]).stem().string()), std::to_string(k));
+        if (auto* b = dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById(std::string(phPrefix(w)) + "-pbank"))) b->SetValue(std::to_string(bank));
+    }
+    sel->Add("(choose a preset)", "");
+    sel->SetValue(""); // listed; the loaded preset stays until one is chosen
+    syncing_ = false;
+}
+
+void InstrumentPanel::syncPresetHead(int w)
+{
+    PresetHead& h = ph_[w];
+    if (h.revision != State().presetRevision) fillPresetBanks(w); // first time, or a preset saved
+    std::string* file = nullptr;
+    const std::string* name = PresetNameOf(State().channel, &file);
+    if (!name) return;
+    if (*file != h.fileShown) { // a preset loaded (here, the menu, the browser, the remote): its bank and place in the lists
+        h.fileShown = *file;
+        for (size_t b = 0; b < h.banks.size(); ++b) {
+            const auto& fs = h.banks[b].files;
+            const auto it = std::find(fs.begin(), fs.end(), *file);
+            if (it == fs.end()) continue;
+            if (int(b) != h.bank) fillPresetPatches(w, int(b));
+            syncing_ = true;
+            if (auto* sel = dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById(std::string(phPrefix(w)) + "-ppatch"))) sel->SetValue(std::to_string(it - fs.begin()));
+            syncing_ = false;
+            break;
+        }
+    }
+    if (*name != h.nameShown) {
+        h.nameShown = *name;
+        if (Rml::Element* n = doc_->GetElementById(std::string(phPrefix(w)) + "-pname")) n->SetInnerRML(std::string(kNoTrMark) + esc(*name));
+    }
+}
+
+void InstrumentPanel::stepPreset(int dir)
+{
+    AppState& st = State();
+    std::string* file = nullptr;
+    if (!PresetNameOf(st.channel, &file)) return;
+    const int w = Audio().IsWt2(st.channel) ? 1 : 0;
+    PresetHead& h = ph_[w];
+    if (h.revision != st.presetRevision) fillPresetBanks(w);
+    if (h.banks.empty()) { st.notify("NO PRESETS YET"); return; }
+    int b = -1, at = -1;
+    for (size_t i = 0; i < h.banks.size() && b < 0; ++i) {
+        const auto& fs = h.banks[i].files;
+        if (const auto it = std::find(fs.begin(), fs.end(), *file); it != fs.end()) { b = int(i); at = int(it - fs.begin()); }
+    }
+    if (b < 0) { b = std::clamp(h.bank, 0, int(h.banks.size()) - 1); at = dir > 0 ? -1 : 0; } // not from a bank: from the listed one's start / end
+    const auto& fs = h.banks[size_t(b)].files;
+    const int n = int(fs.size());
+    std::string err;
+    if (!LoadInstrumentPreset(st.channel, fs[size_t(((at + dir) % n + n) % n)], err)) st.notify(err);
+}
+
 void InstrumentPanel::stepSy1(int dir)
 {
     AppState& st = State();
@@ -1090,6 +1181,7 @@ void InstrumentPanel::refreshMono(bool sliders)
                 if (Rml::Element* row = e->GetParentNode()) row->SetClass("dis", m.Get(ps[size_t(i)].disabledBy) != 0);
     }
     syncing_ = false;
+    syncPresetHead(0);
 }
 
 void InstrumentPanel::refreshDrum(bool sliders)
@@ -2068,6 +2160,24 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
                 return;
             }
     }
+    if (e.GetId() == Rml::EventId::Change && (eng.IsMono(ch) || eng.IsWt2(ch))) { // the preset header's lists
+        const int w = eng.IsWt2(ch) ? 1 : 0;
+        const std::string pf = phPrefix(w);
+        if (t->GetId() == pf + "-pbank") { // its presets listed (loaded when one is chosen)
+            if (!syncing_) fillPresetPatches(w, std::atoi(e.GetParameter<Rml::String>("value", "-1").c_str()));
+            return;
+        }
+        if (t->GetId() == pf + "-ppatch") {
+            const std::string v = e.GetParameter<Rml::String>("value", "");
+            const PresetHead& h = ph_[w];
+            if (syncing_ || v.empty() || h.bank < 0 || h.bank >= int(h.banks.size())) return;
+            const auto& files = h.banks[size_t(h.bank)].files;
+            const size_t k = size_t(std::atoi(v.c_str()));
+            std::string err;
+            if (k < files.size() && !LoadInstrumentPreset(ch, files[k], err)) st.notify(err);
+            return;
+        }
+    }
     if (eng.IsOne(ch)) { // One rows (whole steps: its values are integers)
         OneParams& op = eng.one[ch];
         if (e.GetId() == Rml::EventId::Change && t->GetId() == "one-bank") { // its patches listed (loaded when one is chosen)
@@ -2846,6 +2956,19 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
         if (!eng.IsSquee(ch)) return;
         if (rest == "load") st.chooseSqueeBank = 1;
         else if (rest == "prev" || rest == "next") stepSquee(rest == "next" ? 1 : -1);
+        return;
+    }
+    if (verb == "ph") { // the preset header (Mono, Wavetable 2): the previous / next in the bank, load / save (a file dialog)
+        std::string* file = nullptr;
+        if (!PresetNameOf(ch, &file)) return;
+        if (rest == "prev" || rest == "next") stepPreset(rest == "next" ? 1 : -1);
+        else if (rest == "load" || rest == "save") {
+            const int w = eng.IsWt2(ch) ? 1 : 0;
+            const PresetHead& h = ph_[w];
+            st.presetDialog = rest == "load" ? "instload" : "instsave";
+            st.presetDir = h.bank >= 0 && h.bank < int(h.banks.size()) && !h.banks[size_t(h.bank)].name.empty()
+                               ? InstrumentPresetDir(phKind(w)) + "/" + h.banks[size_t(h.bank)].name : InstrumentPresetDir(phKind(w));
+        }
         return;
     }
     if (verb == "one") { // One: .sy1 patches (load / save: a file dialog), the previous / next in the folder

@@ -539,6 +539,12 @@
 					</div>
 				</div>
 				<div id="inst-wt2" class="instbody hexbody">
+					<div class="irow2"><span class="label">Patch</span><div class="screen ival" id="w2-pname">INIT</div>
+						<div class="btn" act="ph:prev" title="The previous preset in the bank">&lt;</div>
+						<div class="btn" act="ph:next" title="The next preset in the bank">&gt;</div>
+						<div class="btn" act="ph:load" title="Load a Wavetable 2 preset file">Load preset...</div>
+						<div class="btn" act="ph:save" title="Save this sound as a preset (in the bank's folder: it is listed there)">Save preset...</div></div>
+					<div class="irow2"><span class="label">Bank</span><select id="w2-pbank" title="The preset folders: resources/presets/instrument/wavetable2 and every folder in it"></select><select id="w2-ppatch" title="The bank's presets"></select></div>
 					<div class="vtool metal wrap dxtabs">
 						<div class="btn on" id="w2-tb0" act="itab:w2:0" title="Oscillator A: its table, position, warp, tuning, level, pan, unison, start phase, ring / phase modulation">Osc A</div>
 						<div class="btn" id="w2-tb1" act="itab:w2:1" title="Oscillator B">Osc B</div>
@@ -819,16 +825,24 @@
 					<div id="string-sound"></div>
 				</div>
 				<div id="inst-mono" class="instbody hexbody">
-					<div class="fmhead">Oscillator</div>
-					<div id="mono-osc"></div>
-					<div class="fmhead">Porta</div>
-					<div id="mono-porta"></div>
-					<div class="fmhead">Amp</div>
-					<div id="mono-amp"></div>
-					<div class="fmhead">Filter</div>
-					<div id="mono-flt"></div>
-					<div class="fmhead">FX</div>
-					<div id="mono-fx"></div>
+					<div class="irow2"><span class="label">Patch</span><div class="screen ival" id="mono-pname">INIT</div>
+						<div class="btn" act="ph:prev" title="The previous preset in the bank">&lt;</div>
+						<div class="btn" act="ph:next" title="The next preset in the bank">&gt;</div>
+						<div class="btn" act="ph:load" title="Load a Mono preset file">Load preset...</div>
+						<div class="btn" act="ph:save" title="Save this sound as a preset (in the bank's folder: it is listed there)">Save preset...</div></div>
+					<div class="irow2"><span class="label">Bank</span><select id="mono-pbank" title="The preset folders: resources/presets/instrument/mono and every folder in it"></select><select id="mono-ppatch" title="The bank's presets"></select></div>
+					<div class="vtool metal wrap dxtabs">
+						<div class="btn on" id="mn-tb0" act="itab:mn:0" title="The oscillator, its LFO, the sub oscillator, Saw 2 (detuned)">Osc</div>
+						<div class="btn" id="mn-tb1" act="itab:mn:1" title="Legato and portamento">Porta</div>
+						<div class="btn" id="mn-tb2" act="itab:mn:2" title="Gain, velocity, the amp ADSR">Amp</div>
+						<div class="btn" id="mn-tb3" act="itab:mn:3" title="The filter (low or high pass), its envelope and LFO">Filter</div>
+						<div class="btn" id="mn-tb4" act="itab:mn:4" title="The chorus / flanger and the output drive">FX</div>
+					</div>
+					<div id="mn-t0"><div id="mono-osc"></div></div>
+					<div id="mn-t1" style="display: none;"><div id="mono-porta"></div></div>
+					<div id="mn-t2" style="display: none;"><div id="mono-amp"></div></div>
+					<div id="mn-t3" style="display: none;"><div id="mono-flt"></div></div>
+					<div id="mn-t4" style="display: none;"><div id="mono-fx"></div></div>
 				</div>
 				<div id="inst-hex" class="instbody hexbody">
 					<hexwaveview id="inst-hexwave"/>

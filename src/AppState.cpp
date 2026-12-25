@@ -992,6 +992,9 @@ void applyInstrument(const Values& v, int c, const std::string& n)
         for (std::string pv; std::getline(ps, pv, ',') && k < Wt2Params::kCount; ++k) eng.wt2[c].Set(k, float(std::atof(pv.c_str())));
         for (int o = 0; o < Wt2Params::kOscs; ++o)
             if (auto tb = v.find(std::string("wavetable2") + char('a' + o) + n); tb != v.end() && !tb->second.empty()) eng.wt2[c].table[o] = tb->second;
+        auto nv = v.find("wavetable2name" + n);
+        eng.wt2[c].presetName = nv != v.end() ? nv->second : "INIT";
+        eng.wt2[c].presetFile.clear();
         MakeWt2Synth(c);
     }
     if (auto qv = v.find("squee" + n); qv != v.end()) { // squeeN=parameters, squeenameN=the program's name, squeebankN=its .syx
@@ -1112,6 +1115,9 @@ void applyInstrument(const Values& v, int c, const std::string& n)
         std::stringstream ps(mv->second);
         int k = 0;
         for (std::string pv; std::getline(ps, pv, ',') && k < MonoParams::kCount; ++k) eng.mono[c].Set(k, float(std::atof(pv.c_str())));
+        auto nv = v.find("mononame" + n);
+        eng.mono[c].presetName = nv != v.end() ? nv->second : "INIT";
+        eng.mono[c].presetFile.clear();
         eng.SetMonoSynth(c);
     }
     if (auto hx = v.find("hex" + n); hx != v.end()) { // after the program line: a preset would switch the synth off
@@ -1360,7 +1366,7 @@ void writeInstrument(std::ostream& out, int c, const std::string& n, bool withSo
         for (int o = 0; o < Wt2Params::kOscs; ++o) out << "wavetable2" << char('a' + o) << n << "=" << eng.wt2[c].table[o] << "\n";
         out << "wavetable2" << n << "=";
         for (int k = 0; k < Wt2Params::kCount; ++k) out << (k ? "," : "") << eng.wt2[c].Get(k);
-        out << "\n";
+        out << "\n" << "wavetable2name" << n << "=" << eng.wt2[c].presetName << "\n";
     }
     if (eng.IsSquee(c)) { // squeeN=all synth parameters, squeenameN / squeebankN=the program's name, its .syx
         out << "squee" << n << "=";
@@ -1424,7 +1430,7 @@ void writeInstrument(std::ostream& out, int c, const std::string& n, bool withSo
     if (eng.IsMono(c)) { // monoN=all synth parameters
         out << "mono" << n << "=";
         for (int k = 0; k < MonoParams::kCount; ++k) out << (k ? "," : "") << eng.mono[c].Get(k);
-        out << "\n";
+        out << "\n" << "mononame" << n << "=" << eng.mono[c].presetName << "\n";
     }
     if (eng.IsHexSynth(c)) { // hexN=all synth parameters
         out << "hex" << n << "=";

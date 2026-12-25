@@ -23,6 +23,13 @@ bool SaveInstrumentPreset(int ch, const std::string& path, std::string& error);
 bool LoadInstrumentPreset(int ch, const std::string& path, std::string& error); // makes the channel that synth
 void RandomizeInstrument(int ch);
 void ResetInstrument(int ch);                     // the synth's defaults
+// Preset banks of a synth: its preset folder and every folder below it holding .preset files.
+struct PresetBank {
+    std::string name;                // "" for the synth's own folder, else the folder below it
+    std::vector<std::string> files;  // its .preset files, sorted
+};
+std::vector<PresetBank> FindPresetBanks(const std::string& kind);
+std::string* PresetNameOf(int ch, std::string** file = nullptr); // Mono / Wavetable 2: the shown preset name (and file), else null
 
 bool SaveEffectPreset(const Effect& fx, const std::string& path, std::string& error);
 // The effect type a preset file is for ("" + error if it isn't an effect preset).

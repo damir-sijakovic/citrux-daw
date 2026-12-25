@@ -56,9 +56,24 @@ const std::vector<ParamInfo>& MonoParams::Params()
             {"Mod depth", K::Linear, 0, 100, 0, "%"},
             {"Mod color", K::Linear, 0, 100, 30, "%"},
             {"Drive", K::Linear, 0, 100, 0, "%"},
+            {"Saw 2", K::Linear, 0, 100, 0, "%"},           // a second saw, detuned: unison
+            {"Detune", K::Linear, 0, 50, 12, "ct"},
+            {"Filter mode", K::Choice, 0, 1, 0, "", {"Low pass", "High pass"}},
+            {"Use amp ADSR", K::Toggle, 0, 1, 1},             // off: the filter's own ADSR below
+            {"Filter attack", K::Log, 1, 5000, 1, "ms", {}, kFltUseAmp},
+            {"Filter decay", K::Log, 5, 5000, 300, "ms", {}, kFltUseAmp},
+            {"Filter sustain", K::Linear, 0, 100, 0, "%", {}, kFltUseAmp},
+            {"Filter release", K::Log, 5, 5000, 200, "ms", {}, kFltUseAmp},
         };
     }();
     return ps;
+}
+
+int MonoParams::Section(int i)
+{
+    if (i == kSaw2 || i == kDetune) return 0;
+    if (i >= kFilterMode) return 3;
+    return i < kFirstPorta ? 0 : i < kFirstAmp ? 1 : i < kFirstFilter ? 2 : i < kFirstFx ? 3 : 4;
 }
 
 void MonoParams::Reset()
@@ -87,6 +102,7 @@ void MonoSynth::Prepare(int rate)
 void MonoSynth::trigger(bool retrigger)
 {
     if (retrigger || stage_ == 0 || stage_ == 4) stage_ = 1; // from the current level: no click
+    if (retrigger || fstage_ == 0 || fstage_ == 4) fstage_ = 1;
 }
 
 void MonoSynth::NoteOn(int key, float velocity, int from, float glideSec)
@@ -127,20 +143,20 @@ void MonoSynth::NoteOff(int key)
         glideT_ = 0;
         key_ = held_[nHeld_ - 1];
         if (params_ && params_->Get(MonoParams::kLegato) < .5f) trigger(true);
-    } else if (stage_ != 0) stage_ = 4;
+    } else if (stage_ != 0) stage_ = fstage_ = 4;
 }
 
 void MonoSynth::ReleaseAll()
 {
     nHeld_ = 0;
-    if (stage_ != 0) stage_ = 4;
+    if (stage_ != 0) stage_ = fstage_ = 4;
 }
 
 void MonoSynth::Kill()
 {
     nHeld_ = 0;
-    stage_ = 0;
-    env_ = 0;
+    stage_ = fstage_ = 0;
+    env_ = fenv_ = 0;
     std::fill(std::begin(s_), std::end(s_), 0.f);
     std::fill(modBuf_.begin(), modBuf_.end(), 0.f);
     modFb_[0] = modFb_[1] = 0;
@@ -182,6 +198,13 @@ void MonoSynth::Render(float* out, int frames, int rate, double bpm)
     const float modDepth = p.Get(MonoParams::kModDepth) / 100.f, color = p.Get(MonoParams::kModColor) / 100.f;
     const float drive = p.Get(MonoParams::kDrive) / 100.f, dGain = 1.f + drive * 9.f, dNorm = 1.f / std::sqrt(dGain);
     const float velGain = 1.f - ampVelo + ampVelo * vel_;
+    const float saw2 = p.Get(MonoParams::kSaw2) / 100.f, det2 = std::exp2(p.Get(MonoParams::kDetune) / 1200.f);
+    const bool highPass = int(p.Get(MonoParams::kFilterMode)) == MonoParams::kHighPass;
+    const bool useAmp = p.Get(MonoParams::kFltUseAmp) >= .5f;
+    const float faC = 1.f - std::exp(-1.f / (p.Get(MonoParams::kFAttack) / 1000.f * fr * .4f));
+    const float fdC = 1.f - std::exp(-1.f / (p.Get(MonoParams::kFDecay) / 1000.f * fr * .25f));
+    const float frC = 1.f - std::exp(-1.f / (p.Get(MonoParams::kFRelease) / 1000.f * fr * .25f));
+    const float fsus = p.Get(MonoParams::kFSustain) / 100.f;
     // mod effect: chorus (12 ms +-4, no feedback) .. flanger (2 ms +-1.5, feedback)
     const float modCenter = (12.f - 10.f * color) * fr / 1000.f, modSwing = (4.f - 2.5f * color) * fr / 1000.f;
     const float modFbAmt = .7f * color * color, modInc = (.5f - .3f * color) / fr;
@@ -198,6 +221,14 @@ void MonoSynth::Render(float* out, int frames, int rate, double bpm)
         case 4: env_ += (0.f - env_) * rC; if (env_ < 1e-5f) { env_ = 0; stage_ = 0; modTail_ = float(modN); } break;
         default: break;
         }
+        switch (fstage_) { // the filter's own ADSR
+        case 1: fenv_ += (1.25f - fenv_) * faC; if (fenv_ >= 1.f) { fenv_ = 1.f; fstage_ = 2; } break;
+        case 2: fenv_ += (fsus - fenv_) * fdC; if (std::fabs(fenv_ - fsus) < 1e-4f) { fenv_ = fsus; fstage_ = 3; } break;
+        case 3: fenv_ = fsus; break;
+        case 4: fenv_ += (0.f - fenv_) * frC; if (fenv_ < 1e-5f) { fenv_ = 0; fstage_ = 0; } break;
+        default: break;
+        }
+        if (stage_ == 0) fstage_ = 0;
         // LFOs (sine)
         lfoPhase_[0] += oscLfoInc; if (lfoPhase_[0] >= 1) lfoPhase_[0] -= 1;
         lfoPhase_[1] += fltLfoInc; if (lfoPhase_[1] >= 1) lfoPhase_[1] -= 1;
@@ -223,13 +254,19 @@ void MonoSynth::Render(float* out, int frames, int rate, double bpm)
             float sq = subPhase_ < .5 ? 1.f : -1.f;
             sq += polyBlep(subPhase_, inc * .5);
             sq -= polyBlep(std::fmod(subPhase_ + .5, 1.0), inc * .5);
+            float s2 = 0;
+            if (saw2 > 0) {
+                const double inc2 = std::min(.45, inc * det2);
+                s2 = float(2.0 * phase2_ - 1.0) - polyBlep(phase2_, inc2);
+                phase2_ += inc2; if (phase2_ >= 1) phase2_ -= 1;
+            }
             phase_ += inc; if (phase_ >= 1) phase_ -= 1;
             subPhase_ += inc * .5; if (subPhase_ >= 1) subPhase_ -= 1;
-            const float osc = ((1.f - w) * saw + w * pulse + sub * sq) * .5f;
+            const float osc = ((1.f - w) * saw + w * pulse + saw2 * s2 + sub * sq) * .5f;
 
             // ladder filter (TPT, 24 dB/oct, tanh at the input), cutoff updated every 8 samples
             if ((i & 7) == 0) {
-                const float oct = keyTrack * (pitch_ - 60.f) / 12.f + envAmt * env_ * 6.f + fVelo * 3.f * (vel_ - .5f) + fLfo * 3.f * l2;
+                const float oct = keyTrack * (pitch_ - 60.f) / 12.f + envAmt * (useAmp ? env_ : fenv_) * 6.f + fVelo * 3.f * (vel_ - .5f) + fLfo * 3.f * l2;
                 const float fc = std::clamp(cutoff * std::exp2(oct), 20.f, fr * .45f);
                 g = std::tan(3.14159265f * fc / fr);
                 G = g / (1.f + g);
@@ -237,15 +274,21 @@ void MonoSynth::Render(float* out, int frames, int rate, double bpm)
             }
             const float G2 = G * G, G4 = G2 * G2;
             const float sigma = beta * (G2 * G * s_[0] + G2 * s_[1] + G * s_[2] + s_[3]);
-            const float x = osc * fDrive * (1.f + .5f * k); // resonance thins the bass: give some back
+            // (resonance thins the low-pass's bass: give some back)
+            const float x = osc * fDrive * (highPass ? 1.f : 1.f + .5f * k);
             const float y4 = (G4 * x + sigma) / (1.f + k * G4);
             float u = std::tanh(x - k * y4);
+            const float u0 = u;
+            float st4[4];
             for (int st = 0; st < 4; ++st) {
                 const float v = (u - s_[st]) * G;
                 const float yy = v + s_[st];
                 s_[st] = yy + v;
                 u = yy;
+                st4[st] = yy;
             }
+            // high pass: the input less the low passes, binomially ((1 - LP)^4), the resonance kept
+            if (highPass) u = u0 - 4 * st4[0] + 6 * st4[1] - 4 * st4[2] + st4[3];
             y = u / std::sqrt(fDrive) * env_ * velGain * gain;
         }
         // output drive and DC block

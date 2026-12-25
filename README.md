@@ -214,7 +214,10 @@ songs, presets and recordings in `~/Documents/citrux-files`, settings in `~/.con
   - band-limited: every frame is kept in per-octave copies (1024 harmonics down to 1), so high
     notes do not alias
 * **Wavetable 2** (*Add instrument… → Wavetable 2*): the wavetable synth grown up; the plain
-  Wavetable above stays as it is. Its window in tabs:
+  Wavetable above stays as it is. Its window: a header, then tabs.
+  - **Header**: **Patch** (the preset's name, saved with the song; **<** / **>** step through its
+    bank, **Load preset...**, **Save preset...**) and **Bank** (`presets/instrument/wavetable2` and every
+    folder in it, a folder being a bank; then its presets: choosing one loads it).
   - **Osc A / Osc B / Osc C**: the table (the built-ins and `.wav` tables of Wavetable, *Load...*, **From
     audio...**, **Draw**), the 3D frame view, then position, a **warp** and its amount, octave /
     semitone / fine, level, pan, unison 1-8 (detune, spread), start phase and its randomness.
@@ -436,13 +439,19 @@ songs, presets and recordings in `~/Documents/citrux-files`, settings in `~/.con
   - 48 presets from Revitar's bank in `presets/instrument/guitar` (CLN- acoustic, ELCT- electric:
     put a distortion / amp after them, FX-, BAS- bass). Remote: `guitar <ch> preset=elct-rawk-solo mode=mono`.
 * **Mono** (Add instrument… > Mono): a monophonic bass / lead synth, last-note priority, PolyBLEP
-  oscillators (clean low notes).
+  oscillators (clean low notes). Its window: a header, then tabs (Osc, Porta, Amp, Filter, FX).
+  - **Header**: **Patch** (the preset's name, saved with the song; **<** / **>** step through its
+    bank, **Load preset...**, **Save preset...**) and **Bank** (`presets/instrument/mono` and every
+    folder in it, a folder being a bank; then its presets: choosing one loads it).
   - **Oscillator**: Pitch, Wave (saw -> pulse), Width (pulse width), an oscillator LFO (synced
-    1/32-4 bars or free) with amounts to pitch / wave / width, Sub osc (square, one octave down).
+    1/32-4 bars or free) with amounts to pitch / wave / width, Sub osc (square, one octave down),
+    Saw 2 and Detune (a second saw a few cents up: a fat unison bass).
   - **Porta**: Legato (overlapping notes glide, no new attack; a separate note jumps) and Porta time.
   - **Amp**: Gain, Velocity, Attack / Decay / Sustain / Release.
-  - **Filter**: 24 dB/oct ladder low-pass with Cutoff, Resonance (self-oscillates at the top),
-    Drive, Key track, Velocity, Envelope (the ADSR, -100..+100 %) and its own LFO (synced or free).
+  - **Filter**: 24 dB/oct ladder, **Filter mode** Low pass or High pass (resonant too), with Cutoff,
+    Resonance (self-oscillates at the top), Drive, Key track, Velocity, Envelope (-100..+100 %) and
+    its own LFO (synced or free). The Envelope follows the amp ADSR, or with **Use amp ADSR** off the
+    filter's own: Filter attack / decay / sustain / release.
   - **FX**: Mod (stereo chorus turning into a flanger: Depth, Color) and output Drive.
   - Presets in `presets/instrument/mono` (deep-sub, acid-line, reese, pluck-bass, funky-square,
     wobble, pwm-bass, slide-lead, distorted-bass, flanged-bass); ☰ menu: load / save / randomize / reset.
