@@ -364,7 +364,9 @@ void InstrumentPanel::Attach(Rml::ElementDocument* doc)
             default: return 1; // the filter
             }
         };
-        for (int i = 0; i < AcidParams::kCount; ++i) as[section(i)] += paramRow(aps[size_t(i)], "acp", i);
+        as[1] += paramRow(aps[size_t(AcidParams::kFilter)], "acp", AcidParams::kFilter); // the filter's kind first
+        for (int i = 0; i < AcidParams::kCount; ++i)
+            if (i != AcidParams::kFilter) as[section(i)] += paramRow(aps[size_t(i)], "acp", i);
         const char* abox[3] = {"acid-osc", "acid-filter", "acid-play"};
         for (int k = 0; k < 3; ++k)
             if (Rml::Element* e = doc->GetElementById(abox[k])) e->SetInnerRML(as[k]);

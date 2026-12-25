@@ -482,7 +482,7 @@ TOOLS = [
          "self-oscillation), contouramount 0-10, filterattack / filterdecay ms, filtersustain 0-10, loudattack / louddecay ms, "
          "loudsustain 0-10; volume dB, a440, drift %. "
          "Or Acid (acid=true, acid_params): a mono bass-line synth: wave saw/square, tuning st, cutoff Hz, resonance %, "
-         "envmod %, decay ms, accent %, slidetime ms, drive %, volume dB; velocity 100+ = accent, overlapping notes "
+         "envmod %, decay ms, accent %, slidetime ms, drive %, volume dB, filter ladder/diode/circuit; velocity 100+ = accent, overlapping notes "
          "slide; pair it with the 'pattern' note effect (a 16/32-step bass line). "
          "Or the String (string=true, string_params): a plucked string (waveguide model): decay s, color %, "
          "position % (where it is plucked: low = near the bridge, bright), stiffness % (piano-wire overtones), tension % "

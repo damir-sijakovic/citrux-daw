@@ -162,7 +162,14 @@ songs, presets and recordings in `~/Documents/citrux-files`, settings in `~/.con
   resonance, a quick bright stab; high, the sweep rises more slowly and peaks some 40 ms into the
   note (the "wow"), and accents in a row build up, then settle soon after (Pattern: Accent vel. 127,
   Velocity 90). A note that starts while the previous one is held (or a Pattern
-  slide) **slides** without a new attack. Presets in `presets/instrument/acid`.
+  slide) **slides** without a new attack. **Filter** picks the low-pass: **Ladder** (the default:
+  round and full, sings on its own at high Resonance) or **Diode** (the kind in the classic box:
+  coupled stages, leaner and more squelchy, keeps its bass with Resonance up and doesn't
+  self-oscillate) or **Circuit** (the same diode filter with everything around it as in the classic
+  box's circuit, after Tim Stinchcombe's analysis of it: the high passes of its coupling capacitors in
+  the signal path and in the resonance loop, which take the low bass, and its resonance range; it
+  follows his model within 0.1 dB, the resonance peak at the Cutoff knob, darker at low Resonance
+  than the other two). Presets in `presets/instrument/acid`.
 * **FM (Dexed).** *Add instrument… → FM (Dexed)*: a Yamaha DX7 — it plays DX7 voices with the sound engine of
   [Dexed](vendor/dexed-master) — the msfa engine, tuned against real DX7s, so everything a voice
   holds sounds as on the DX7 (pitch envelope, all LFO shapes and delay, keyboard rate and level

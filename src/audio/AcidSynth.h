@@ -17,8 +17,10 @@
 namespace daw {
 
 struct AcidParams {
-    enum { kWave, kTuning, kCutoff, kResonance, kEnvMod, kDecay, kAccent, kSlide, kDrive, kVolume, kCount };
+    // (new parameters go at the end: songs store them in this order)
+    enum { kWave, kTuning, kCutoff, kResonance, kEnvMod, kDecay, kAccent, kSlide, kDrive, kVolume, kFilter, kCount };
     enum { kSaw, kSquare };
+    enum { kLadder, kDiode, kCircuit }; // Filter
 
     AcidParams() { Reset(); }
     static const std::vector<ParamInfo>& Params();
@@ -30,6 +32,12 @@ private:
     std::atomic<float> p_[kCount];
 };
 
+// Filter: Ladder (four separate one-pole stages, resonance up to self-oscillation: round and full) or
+// Diode (the classic bass-line box's kind: four coupled stages, the first capacitor half the others,
+// a high pass in the resonance feedback: leaner, about 20 dB/oct near cutoff, the bass kept with
+// resonance up, stopping short of self-oscillation) or Circuit (the same diode core with everything
+// around it as in the classic box's circuit, after Tim Stinchcombe's analysis of it: the coupling
+// capacitors' high passes in the resonance loop and in the signal path, the resonance range).
 // One Acid channel. Audio thread only.
 class AcidSynth {
 public:
@@ -57,6 +65,12 @@ private:
     float pitch_ = 60, target_ = 60, slideSec_ = 0; // MIDI key (fractional)
     double phase_ = 0;
     float s_[4] = {}, dc_ = 0; // filter stages, a DC blocker
+    float d_[5] = {}, dIn_ = 0; // the diode filter: its four nodes and the feedback high pass; the last input
+    float diode(float x, float fc, float r, float sr); // one sample through the diode filter
+    // the Circuit filter: the core's four nodes, its last input current, the high passes (one-pole
+    // sections) in the signal path and in the resonance loop
+    float c_[4] = {}, cU_ = 0, cFwd_[5] = {}, cLoop_[6] = {};
+    float circuit(float x, float fc, float r, float sr);
     float bend_ = 0;
 };
 
