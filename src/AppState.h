@@ -59,6 +59,8 @@ struct AppState {
     float screenScale = 1.f;  // the monitor's content scale (main.cpp)
     std::string showWindow, hideWindow; // requests (the remote): a window to open / close
     int chooseSqueeBank = 0;            // request: a file dialog for the selected Squee channel: 1 load a .syx bank
+    bool chooseDx7Syx = false;          // request: a file dialog for the selected FM channel: a DX7 .syx
+    std::string dx7Loaded;              // a DX7 .syx chosen or dropped: the FM panel lists it and plays its first voice
     int chooseWt2 = -1;                 // request: a file dialog for the selected Wavetable 2 channel: osc 0..2 a .wav table, 3..5 any audio to make one from
     int chooseSy1 = 0;                  // request: a file dialog for the selected One channel: 1 load a .sy1, 2 save one
     bool chooseSpectralPicture = false; // request: file dialog for the selected Spectral channel's picture

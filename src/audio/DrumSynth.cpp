@@ -41,8 +41,8 @@ constexpr double kMetal[6] = {205.3, 304.4, 369.6, 522.7, 540.0, 800.0};
 float drive(float x, float d) { return d <= 0 ? x : (1 - d) * x + d * std::tanh(2.5f * x); }
 
 // every model to about the same peak (0.9) at Level 0 dB (measured over many hits)
-constexpr float kModelGain[kDrumModels] = {.70f, .43f, .57f, .91f, .91f, 1.02f, .75f, .69f, .39f, .91f, .73f, .90f,
-                                           0.567f, 0.475f, 0.719f, 0.592f, 0.653f, 0.376f, 0.536f, 0.976f, 0.470f};
+constexpr float kModelGain[kDrumModels] = {.80f, .54f, .57f, .79f, .62f, .90f, .65f, 1.09f, .31f, .91f, .73f, .90f,
+                                           0.39f, 0.34f, 0.719f, 0.592f, 0.653f, 0.376f, 0.536f, 0.976f, 0.58f};
 
 } // namespace
 
@@ -78,8 +78,8 @@ const char* DrumPadParams::GmName(int key) { return key < kFirstGm || key > kLas
 
 float DrumPadParams::DefaultDecay(int model)
 {
-    static const float d[kDrumModels] = {450, 220, 260, 70, 420, 1500, 420, 45, 280, 140, 70, 260,
-                                         300, 450, 800, 260, 400, 300, 70, 400, 900};
+    static const float d[kDrumModels] = {140, 220, 180, 145, 860, 2000, 1350, 25, 230, 140, 70, 260,
+                                         300, 1000, 800, 275, 400, 300, 70, 400, 3700};
     return d[std::clamp(model, 0, kDrumModels - 1)];
 }
 
@@ -125,27 +125,27 @@ void DrumKit::Reset()
     // pads 1-16: the common kit; 17-47: the rest of General MIDI (keys up); 48: a zap, no key.
     // choke groups: 1 hats, 2 high congas, 3 whistles, 4 guiros, 5 cuicas, 6 triangles
     static const Def kit[kPads] = {
-        {kKick, 36, 0, 480, 45, 55, 0, 0, 0},         {kRim, 37, 0, 45, 50, 50, -4, 0, 0},
-        {kSnare, 38, 0, 230, 55, 55, -2, 0, 0},       {kClap, 39, 0, 280, 50, 60, -3, 0, 0},
-        {kClosedHat, 42, 0, 65, 60, 40, -6, 15, 1},   {kClosedHat, 44, -2, 45, 45, 30, -8, 15, 1},
-        {kOpenHat, 46, 0, 450, 60, 40, -7, 15, 1},    {kSnare, 40, 4, 180, 75, 70, -3, 0, 0},
-        {kTom, 45, -3, 470, 45, 40, -3, -15, 0},      {kTom, 47, 0, 430, 45, 40, -3, 0, 0},
-        {kTom, 50, 6, 360, 45, 40, -3, 30, 0},        {kCymbal, 49, 0, 1800, 60, 50, -9, -20, 0},
-        {kCymbal, 51, -7, 1400, 35, 20, -11, 20, 0},  {kCowbell, 56, 0, 280, 50, 50, -8, 10, 0},
-        {kShaker, 70, 0, 140, 60, 50, -10, -10, 0},   {kClave, 75, 0, 70, 50, 50, -8, 10, 0},
+        {kKick, 36, .6f, 140, 5, 45, 0, 0, 0},        {kRim, 37, 0, 20, 25, 80, -4, 0, 0},
+        {kSnare, 38, -4.5f, 225, 80, 13, -2, 0, 0},   {kClap, 39, -4.6f, 180, 75, 19, -3, 0, 0},
+        {kClosedHat, 42, -7.3f, 145, 79, 62, -6, 15, 1}, {kClosedHat, 44, -9, 100, 70, 55, -8, 15, 1},
+        {kOpenHat, 46, -.4f, 860, 46, 60, -7, 15, 1}, {kSnare, 40, -3.4f, 220, 84, 17, -3, 0, 0},
+        {kTom, 45, -4.3f, 1320, 98, 98, -3, -15, 0},  {kTom, 47, 1.1f, 1380, 75, 91, -3, 0, 0},
+        {kTom, 50, 3.7f, 1440, 100, 86, -3, 30, 0},   {kCymbal, 49, 9.2f, 2240, 83, 26, -9, -20, 0},
+        {kCymbal, 51, 13.7f, 1270, 97, 64, -11, 20, 0}, {kCowbell, 56, 0, 230, 26, 7, -8, 10, 0},
+        {kShaker, 70, -1.2f, 130, 40, 86, -10, -10, 0}, {kClave, 75, 0, 70, 50, 50, -8, 10, 0},
         // the rest of General MIDI
-        {kKick, 35, -2, 550, 35, 40, 0, 0, 0},        {kTom, 41, -9, 520, 45, 40, -3, -40, 0},
-        {kTom, 43, -6, 500, 45, 40, -3, -30, 0},      {kTom, 48, 3, 400, 45, 40, -3, 15, 0},
-        {kCymbal, 52, -3, 1300, 80, 85, -10, -30, 0}, {kBell, 53, 0, 900, 40, 50, -10, 20, 0},
-        {kTambourine, 54, 0, 260, 60, 50, -9, 25, 0}, {kCymbal, 55, 5, 700, 75, 60, -11, -25, 0},
-        {kCymbal, 57, -2, 2200, 55, 50, -9, 25, 0},   {kVibraslap, 58, 0, 900, 50, 50, -9, -15, 0},
-        {kCymbal, 59, -9, 1600, 30, 15, -11, -20, 0}, {kConga, 60, 10, 180, 40, 50, -5, 20, 0},
-        {kConga, 61, 5, 220, 40, 50, -5, 15, 0},      {kConga, 62, 2, 90, 40, 85, -5, -10, 2},
-        {kConga, 63, 2, 320, 40, 30, -5, -10, 2},     {kConga, 64, -3, 380, 40, 30, -5, -20, 0},
-        {kTimbale, 65, 3, 450, 50, 50, -7, 25, 0},    {kTimbale, 66, -2, 520, 50, 50, -7, 20, 0},
+        {kKick, 35, -3, 145, 13, 27, 0, 0, 0},        {kTom, 41, -10, 1300, 95, 95, -3, -40, 0},
+        {kTom, 43, -7, 1300, 95, 95, -3, -30, 0},     {kTom, 48, 2.5f, 1400, 90, 90, -3, 15, 0},
+        {kCymbal, 52, 6, 1300, 90, 85, -10, -30, 0},  {kBell, 53, 0, 900, 40, 50, -10, 20, 0},
+        {kTambourine, 54, 3.2f, 275, 2, 98, -9, 25, 0}, {kCymbal, 55, 14, 700, 90, 50, -11, -25, 0},
+        {kCymbal, 57, 7, 2200, 80, 30, -9, 25, 0},    {kVibraslap, 58, 6.2f, 3700, 73, 85, -9, -15, 0},
+        {kCymbal, 59, 11, 1600, 90, 55, -11, -20, 0}, {kConga, 60, 16.9f, 140, 0, 100, -5, 20, 0},
+        {kConga, 61, 5.2f, 300, 0, 100, -5, 15, 0},   {kConga, 62, 17, 140, 0, 80, -5, -10, 2},
+        {kConga, 63, 8.5f, 340, 0, 53, -5, -10, 2},   {kConga, 64, 1.6f, 900, 0, 47, -5, -20, 0},
+        {kTimbale, 65, .6f, 930, 79, 100, -7, 25, 0}, {kTimbale, 66, -2.8f, 1085, 70, 98, -7, 20, 0},
         {kBell, 67, 8, 350, 55, 60, -9, 30, 0},       {kBell, 68, 3, 400, 55, 60, -9, 30, 0},
-        {kShaker, 69, 0, 110, 80, 60, -11, -25, 0},   {kWhistle, 71, 0, 180, 30, 20, -10, 0, 3},
-        {kWhistle, 72, 0, 900, 30, 40, -10, 0, 3},    {kGuiro, 73, 0, 160, 50, 50, -9, 10, 4},
+        {kShaker, 69, 11, 155, 0, 0, -11, -25, 0},    {kWhistle, 71, 5.3f, 260, 0, 0, -10, 0, 3},
+        {kWhistle, 72, 5.6f, 900, 0, 20, -10, 0, 3},  {kGuiro, 73, 0, 160, 50, 50, -9, 10, 4},
         {kGuiro, 74, 0, 600, 50, 50, -9, 10, 4},      {kWoodBlock, 76, 4, 70, 50, 50, -8, 15, 0},
         {kWoodBlock, 77, -1, 80, 50, 50, -8, 15, 0},  {kCuica, 78, 3, 180, 50, 40, -8, -15, 5},
         {kCuica, 79, 0, 500, 50, 60, -8, -15, 5},     {kBell, 80, 24, 120, 70, 50, -12, 20, 6},
@@ -236,29 +236,29 @@ void DrumSynth::start(Voice& v, int pad, float velocity)
     v.phase[0] = 0; // bodies start at 0: the punch
     const float r = rate_;
     switch (v.model) {
-    case kSnare: v.f1.set(900 + 6500 * v.tone, .7f, r); break;                    // noise: high pass
+    case kSnare: v.f1.set(2000 + 9000 * v.tone, .7f, r); v.f2.set(350, .7f, r); break; // noise: low pass, then high pass
     case kClap: v.f1.set((900 + 1600 * v.tone) * v.tune, 1.6f, r); break;         // noise: band pass
     case kClosedHat: case kOpenHat:
-        v.f1.set((7000 + 5000 * v.tone) * std::min(v.tune, 1.5f), 1.2f, r);       // metal: band pass
-        v.f2.set(6000 + 3000 * v.tone, .7f, r);                                   // then high pass
+        v.f1.set((4000 + 6000 * v.tone) * std::min(v.tune, 1.5f), .7f, r);       // metal and noise: a wide band pass
+        v.f2.set(1000 + 1000 * v.tone, .4f, r);                                   // and a little of the middle
         break;
     case kCymbal:
-        v.f1.set((4200 + 5000 * v.tone) * std::min(v.tune, 1.5f), .9f, r);
-        v.f2.set(3500 + 3000 * v.tone, .7f, r);
+        v.f1.set((2500 + 6000 * v.tone) * std::min(v.tune, 1.5f), .5f, r);
+        v.f2.set(800 + 1500 * v.tone, .4f, r);
         break;
-    case kTom: v.f1.set(1800, 1.f, r); break;                                     // the stick: band pass
-    case kRim: v.f1.set(1700 * v.tune, 3.f, r); break;
-    case kCowbell: v.f1.set((900 + 1800 * v.tone) * v.tune, 2.5f, r); break;
+    case kTom: v.f1.set(1000, .5f, r); break;                                     // the skin: a wide band pass
+    case kRim: v.f1.set(1100 * v.tune, 1.2f, r); break;
+    case kCowbell: v.f1.set((400 + 1200 * v.tone) * v.tune, 1.5f, r); break;
     case kShaker: v.f1.set(4500 + 5000 * v.tone, .8f, r); break;
     case kConga: v.f1.set(1800 + 2400 * v.tone, 1.5f, r); break;                  // the slap
-    case kTimbale: v.f1.set(3500, 2.f, r); break;                                 // the rim
+    case kTimbale: v.f1.set(1500, .7f, r); break;                                 // the shell
     case kBell: v.f1.set(4000, .7f, r); break;                                    // the strike (high pass)
     case kTambourine: v.f1.set(6000 + 3000 * v.tone, .7f, r); break;
     case kWhistle: v.f1.set(2100 * v.tune, 3.f, r); break;                        // the breath
     case kGuiro: v.f1.set((2200 + 3000 * v.tone) * v.tune, 4.f, r); v.f2.set(1500, .7f, r); v.phase[5] = .999; break;
     case kWoodBlock: v.f1.set(3000 * v.tune, 2.f, r); break;
-    case kVibraslap: v.f1.set((2400 + 2000 * v.tone) * v.tune, 8.f, r); v.f2.set(4300 * v.tune, 6.f, r); v.phase[5] = .999; break;
-    default: v.f1.set(3000, .7f, r); break;                                        // kick click
+    case kVibraslap: v.f1.set((760 + 1000 * v.tone) * v.tune, 6.f, r); v.f2.set((1730 + 2000 * v.tone) * v.tune, 4.f, r); v.phase[5] = .999; break;
+    default: v.f1.set(1500, .6f, r); break;                                        // kick click: a wide band pass
     }
 }
 
@@ -310,7 +310,7 @@ float DrumSynth::sample(Voice& v)
         v.phase[0] += f * dt;
         const float body = std::sin(float(kTwoPi) * float(v.phase[0])) * env(tau);
         v.f1.run(noise(v), lp, bp, hp);
-        const float click = hp * env(.0012f) * v.snap * .9f;
+        const float click = bp * env(.003f) * v.snap * 2.5f;
         out = body + click;
         break;
     }
@@ -318,9 +318,11 @@ float DrumSynth::sample(Voice& v)
         const float sweep = 1 + .4f * env(.004f);
         v.phase[0] += 185.f * v.tune * sweep * dt;
         v.phase[1] += 330.f * v.tune * sweep * dt;
-        const float body = (std::sin(float(kTwoPi * v.phase[0])) + .55f * std::sin(float(kTwoPi * v.phase[1]))) * env(std::min(tau * .45f, .05f));
+        const float body = (std::sin(float(kTwoPi * v.phase[0])) + .55f * std::sin(float(kTwoPi * v.phase[1]))) * env(std::min(tau * .8f, .12f));
         v.f1.run(noise(v), lp, bp, hp);
-        out = body * (1.05f - .6f * v.snap) + hp * env(tau) * (.35f + 1.1f * v.snap);
+        float lp2, bp2, hp2;
+        v.f2.run(lp, lp2, bp2, hp2);
+        out = body * (1.05f - .6f * v.snap) + hp2 * env(tau) * (.35f + 1.1f * v.snap);
         break;
     }
     case kClap: { // band-passed noise in four quick bursts, then the tail (Snap = sharper bursts)
@@ -343,33 +345,33 @@ float DrumSynth::sample(Voice& v)
             v.phase[i] -= std::floor(v.phase[i]);
             m += v.phase[i] < .5 ? 1.f : -1.f;
         }
-        m = m / 6 + noise(v) * .5f * v.snap;
+        m = m / 6 * (1 - .8f * v.snap) + noise(v) * (.15f + .85f * v.snap);
         v.f1.run(m, lp, bp, hp);
         float lp2, bp2, hp2;
-        v.f2.run(bp, lp2, bp2, hp2);
+        v.f2.run(m, lp2, bp2, hp2);
         const float attack = v.model == kCymbal ? std::min(1.f, t / .002f) : 1.f;
-        out = hp2 * attack * env(tau) * (v.model == kCymbal ? 2.2f : 2.6f);
+        out = (bp + .5f * bp2) * attack * env(tau) * (v.model == kCymbal ? 1.6f : 1.8f);
         break;
     }
     case kTom: { // sine with a small pitch drop (Tone), a stick click (Snap)
         const float f = 110.f * v.tune * (1 + (.25f + .9f * v.tone) * env(.05f));
         v.phase[0] += f * dt;
         v.f1.run(noise(v), lp, bp, hp);
-        out = std::sin(float(kTwoPi * v.phase[0])) * env(tau) + bp * env(.004f) * v.snap * 1.2f;
+        out = std::sin(float(kTwoPi * v.phase[0])) * env(tau) + bp * env(.006f + .04f * v.snap) * v.snap * 1.6f;
         break;
     }
     case kRim: { // a short high tone and a resonant noise click
-        v.phase[0] += 1700.f * v.tune * dt;
-        v.phase[1] += 480.f * v.tune * dt;
+        v.phase[0] += 1500.f * v.tune * dt;
+        v.phase[1] += 900.f * v.tune * dt;
         v.f1.run(noise(v), lp, bp, hp);
         out = (std::sin(float(kTwoPi * v.phase[0])) * .6f + std::sin(float(kTwoPi * v.phase[1])) * .4f) * env(tau)
-              + bp * env(.003f + .004f * v.snap) * (.6f + v.snap);
+              + bp * env(.003f + .012f * v.snap) * (.6f + v.snap);
         break;
     }
-    case kCowbell: { // two squares (540 / 800 Hz) through a band pass: a quick drop, then the ring
+    case kCowbell: { // two squares (545 / 1045 Hz) through a band pass: a quick drop, then the ring
         float m = 0;
         for (int i = 0; i < 2; ++i) {
-            v.phase[i] += (i ? 800.0 : 540.0) * v.tune * dt;
+            v.phase[i] += (i ? 1045.0 : 545.0) * v.tune * dt;
             v.phase[i] -= std::floor(v.phase[i]);
             m += v.phase[i] < .5 ? .5f : -.5f;
         }
@@ -393,21 +395,24 @@ float DrumSynth::sample(Voice& v)
         out = std::sin(float(kTwoPi * v.phase[0])) * env(tau);
         break;
     }
-    case kConga: { // a sine with a quick pitch drop (Tone) and a slap of noise (Snap; muted: a short Decay)
+    case kConga: { // a sine with a quick pitch drop (Tone), two skin overtones (1.59, 2.14) and a slap of noise (Snap; muted: a short Decay)
         const float f = 196.f * v.tune * (1 + (.08f + .5f * v.tone) * env(.015f));
         v.phase[0] += f * dt;
+        v.phase[1] += f * 1.59f * dt;
+        v.phase[2] += f * 2.14f * dt;
         v.f1.run(noise(v), lp, bp, hp);
-        out = std::sin(float(kTwoPi * v.phase[0])) * env(tau) + bp * env(.0025f + .004f * v.snap) * v.snap * 1.4f;
+        const float skin = (.15f + .5f * v.snap) * (std::sin(float(kTwoPi * v.phase[1])) + .7f * std::sin(float(kTwoPi * v.phase[2]))) * env(tau * .4f);
+        out = std::sin(float(kTwoPi * v.phase[0])) * env(tau) + skin + bp * env(.003f + .012f * v.snap) * v.snap * 1.4f;
         break;
     }
-    case kTimbale: { // a ringing metal shell: three tones (1 : 1.58 : 2.4, Tone = how much ring) and a rim click
-        v.phase[0] += 330.f * v.tune * dt;
-        v.phase[1] += 330.f * 1.58f * v.tune * dt;
-        v.phase[2] += 330.f * 2.4f * v.tune * dt;
+    case kTimbale: { // a ringing metal shell: three tones (1 : 1.95 : 2.76, Tone = how much ring) and a rim click
+        v.phase[0] += 180.f * v.tune * dt;
+        v.phase[1] += 180.f * 1.95f * v.tune * dt;
+        v.phase[2] += 180.f * 2.76f * v.tune * dt;
         v.f1.run(noise(v), lp, bp, hp);
-        out = (std::sin(float(kTwoPi * v.phase[0])) + (.3f + .5f * v.tone) * std::sin(float(kTwoPi * v.phase[1])) * env(tau * .6f)
-               + .25f * v.tone * std::sin(float(kTwoPi * v.phase[2])) * env(tau * .4f)) * env(tau)
-              + bp * env(.004f) * v.snap * 1.2f;
+        out = std::sin(float(kTwoPi * v.phase[0])) * env(tau * .7f) + (.4f + .8f * v.tone) * std::sin(float(kTwoPi * v.phase[1])) * env(tau)
+              + .5f * v.tone * std::sin(float(kTwoPi * v.phase[2])) * env(tau * .8f)
+              + bp * env(.005f + .04f * v.snap) * v.snap * 1.2f;
         break;
     }
     case kBell: { // four inharmonic partials (1, 2.76, 5.40, 8.93): the higher, the shorter (Tone = how bright); Snap = the strike
@@ -471,7 +476,7 @@ float DrumSynth::sample(Voice& v)
         break;
     }
     case kVibraslap: { // a rattle: clicks slowing down through two metallic band passes
-        v.phase[5] += (8 + 32 * std::exp(-t / (v.decay * .35f))) * dt;
+        v.phase[5] += (25 + 30 * std::exp(-t / (v.decay * .35f))) * dt;
         float x = noise(v) * .05f;
         if (v.phase[5] >= 1) { v.phase[5] -= std::floor(v.phase[5]); x += 3; }
         v.f1.run(x, lp, bp, hp);

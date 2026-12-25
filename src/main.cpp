@@ -305,6 +305,11 @@ void setupCallbacks(GLFWwindow* w)
             for (char& c : ext) c = char(std::tolower(static_cast<unsigned char>(c)));
             if (ext == ".sf2") { daw::State().pendingSf = p; break; }
             if (ext == ".wav" || ext == ".flac" || ext == ".ogg") { daw::UseChannel(daw::State().channel); daw::AssignSample(daw::State().channel, p); break; }
+            if (ext == ".syx" && daw::Audio().IsDexed(daw::State().channel)) { // a DX7 .syx onto the selected FM channel
+                daw::Dx7Bank bank;
+                std::string err;
+                if (daw::Dx7ReadSyx(p, bank, err)) { daw::State().dx7Loaded = p; break; }
+            }
             if (ext == ".syx") { // a Squee program dump: onto the selected Squee channel, else a new one (other .syx: not here)
                 std::vector<daw::SqueeProgram> progs;
                 std::string err;

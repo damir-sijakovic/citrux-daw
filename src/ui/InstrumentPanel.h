@@ -52,6 +52,10 @@ private:
     void refreshAdditive(bool sliders); // Additive: its rows (the partials: the bars view)
     void refreshSpectral(bool sliders); // Spectral: its rows, the paint tool (the picture: the canvas)
     void fillDexedVoices(int bank);
+    void fillDexedBanks(int select);             // FM: the banks into the Bank list, one selected (its voices listed)
+    void loadDexedVoice(int bank, int k);        // FM: a bank's voice onto the selected channel
+    void stepDexed(int dir);                     // FM: the previous / next voice, on into the neighbouring bank
+    void openDexedFile(const std::string& path); // FM: a .syx listed (if new), its first voice played
     // text: the readout instead of FormatParam's (One: the engine's own units)
     void syncRow(const ParamInfo& p, const std::string& prefix, int i, float v, std::string& shown, bool sliders, const std::string* text = nullptr);
 

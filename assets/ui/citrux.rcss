@@ -312,8 +312,7 @@ select selectbox option:hover, select selectbox option:checked { background-colo
 	font-family: Roboto; font-weight: normal; font-size: 12dp; color: #b7dea7; }
 #inst-smpname { color: #8fd0ff; }
 #inst-preset { flex: 1; width: auto; }
-#dexed-bank { width: 70dp; flex-shrink: 0; margin-right: 4dp; }
-#dexed-voice { flex: 1; width: auto; }
+#dexed-bank, #dexed-voice { flex: 1; width: auto; }
 .dexedinfo { height: 20dp; line-height: 20dp; padding: 0 6dp; white-space: nowrap; overflow: hidden; font-family: Roboto; font-weight: normal; font-size: 12dp; color: #b7dea7; }
 #dexed-params { display: block; }
 wavetableview { display: block; height: 120dp; flex-shrink: 0; border-width: 1dp; border-color: #000000 #56676d #56676d #000000; }

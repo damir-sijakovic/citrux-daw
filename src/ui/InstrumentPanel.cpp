@@ -252,11 +252,7 @@ void InstrumentPanel::Attach(Rml::ElementDocument* doc)
     wtShown_.assign(size_t(WtParams::kCount), std::string("\x01"));
 
     // Dexed: DX7 bank / voice, operator switches, settings
-    if (auto* sel = dynamic_cast<Rml::ElementFormControlSelect*>(doc->GetElementById("dexed-bank"))) {
-        for (size_t i = 0; i < dx7Banks_.size(); ++i) sel->Add(esc(dx7Banks_[i].name), std::to_string(i));
-        if (dx7Banks_.empty()) sel->Add("(no banks: put .syx files in resources/dx7 or Documents/citrux-files/dx7)", "");
-    }
-    fillDexedVoices(0);
+    fillDexedBanks(0);
     std::string dxOps = "<span class=\"label\">Operators</span>";
     for (int op = 0; op < 6; ++op)
         dxOps += "<div class=\"btn sq fmopb\" id=\"dxop" + std::to_string(op) + "\" act=\"dxop:" + std::to_string(op) + "\" title=\"Operator on / off\">" + std::to_string(op + 1) + "</div>";
@@ -563,6 +559,70 @@ void InstrumentPanel::fillDexedVoices(int bank)
     dexedVoiceShown_ = "\x01";
 }
 
+void InstrumentPanel::fillDexedBanks(int select)
+{
+    auto* sel = dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("dexed-bank"));
+    if (!sel) return;
+    syncing_ = true;
+    sel->RemoveAll();
+    for (size_t i = 0; i < dx7Banks_.size(); ++i) sel->Add(esc(dx7Banks_[i].name), std::to_string(i));
+    if (dx7Banks_.empty()) sel->Add("(no banks: put .syx files in resources/dx7 or Documents/citrux-files/dx7)", "");
+    select = dx7Banks_.empty() ? -1 : std::clamp(select, 0, int(dx7Banks_.size()) - 1);
+    sel->SetValue(select >= 0 ? std::to_string(select) : "");
+    syncing_ = false;
+    fillDexedVoices(select < 0 ? 0 : select);
+}
+
+void InstrumentPanel::loadDexedVoice(int bank, int k)
+{
+    const int ch = State().channel;
+    if (!Audio().IsDexed(ch) || bank < 0 || bank >= int(dx7Banks_.size())) return;
+    const auto& vs = dx7Banks_[size_t(bank)].voices;
+    if (k < 0 || k >= int(vs.size())) return;
+    DexedParams& d = Audio().dexed[ch];
+    const uint8_t ops = d.voice[155];
+    std::copy(vs[size_t(k)].d.begin(), vs[size_t(k)].d.end(), d.voice.begin());
+    d.voice[155] = ops ? ops : 0x3f;
+    d.name = vs[size_t(k)].name;
+    Audio().SendDexedVoice(ch);
+    State().touch();
+}
+
+void InstrumentPanel::stepDexed(int dir)
+{
+    const int n = int(dx7Banks_.size());
+    if (n == 0) { State().notify("NO DX7 BANKS: LOAD A .SYX"); return; }
+    const DexedParams& d = Audio().dexed[State().channel];
+    int b = std::clamp(dexedBank_, 0, n - 1), k = -1;
+    const auto& vs = dx7Banks_[size_t(b)].voices;
+    for (int i = 0; i < int(vs.size()) && k < 0; ++i)
+        if (vs[size_t(i)].name == d.name && std::equal(vs[size_t(i)].d.begin(), vs[size_t(i)].d.end(), d.voice.begin())) k = i;
+    int nk = k < 0 ? (dir > 0 ? 0 : int(vs.size()) - 1) : k + dir;
+    if (nk < 0 || nk >= int(vs.size())) { // on into the neighbouring bank
+        b = ((b + dir) % n + n) % n;
+        nk = dir > 0 ? 0 : int(dx7Banks_[size_t(b)].voices.size()) - 1;
+    }
+    if (b != dexedBank_) fillDexedBanks(b);
+    loadDexedVoice(b, nk);
+}
+
+void InstrumentPanel::openDexedFile(const std::string& path)
+{
+    int b = -1;
+    for (int i = 0; i < int(dx7Banks_.size()) && b < 0; ++i)
+        if (dx7Banks_[size_t(i)].path == path) b = i;
+    if (b < 0) {
+        Dx7Bank bank;
+        std::string err;
+        if (!Dx7ReadSyx(path, bank, err)) { State().notify(err); return; }
+        dx7Banks_.push_back(std::move(bank));
+        b = int(dx7Banks_.size()) - 1;
+    }
+    fillDexedBanks(b);
+    loadDexedVoice(b, 0);
+    State().notify("LOADED " + dx7Banks_[size_t(b)].name);
+}
+
 void InstrumentPanel::showTab(const std::string& group, int n)
 {
     for (int k = 0;; ++k) {
@@ -627,7 +687,14 @@ void InstrumentPanel::refreshDexedVoice(bool sliders)
 
 void InstrumentPanel::refreshDexed(bool sliders)
 {
+    if (!State().dx7Loaded.empty()) { // a .syx chosen in the file dialog or dropped on the window
+        const std::string f = State().dx7Loaded;
+        State().dx7Loaded.clear();
+        openDexedFile(f);
+    }
     const DexedParams& d = Audio().dexed[State().channel];
+    if (Rml::Element* e = doc_->GetElementById("dexed-cur"))
+        if (e->GetInnerRML() != esc(d.name.empty() ? "INIT VOICE" : d.name)) e->SetInnerRML(esc(d.name.empty() ? "INIT VOICE" : d.name));
     syncing_ = true;
     const auto& ps = DexedParams::Params();
     for (size_t i = 0; i < ps.size(); ++i) syncRow(ps[i], "dxp", int(i), d.Get(int(i)), dexedShown_[i], sliders);
@@ -1632,16 +1699,7 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
         if (syncing_ || !eng.IsDexed(ch)) return;
         const std::string v = e.GetParameter<Rml::String>("value", "");
         if (v.empty() || dexedBank_ < 0 || dexedBank_ >= int(dx7Banks_.size())) return;
-        const auto& vs = dx7Banks_[size_t(dexedBank_)].voices;
-        const size_t k = size_t(std::atoi(v.c_str()));
-        if (k >= vs.size()) return;
-        DexedParams& d = eng.dexed[ch];
-        const uint8_t ops = d.voice[155];
-        std::copy(vs[k].d.begin(), vs[k].d.end(), d.voice.begin());
-        d.voice[155] = ops ? ops : 0x3f;
-        d.name = vs[k].name;
-        eng.SendDexedVoice(ch);
-        st.touch();
+        loadDexedVoice(dexedBank_, std::atoi(v.c_str()));
         return;
     }
     if (e.GetId() == Rml::EventId::Change && t->HasAttribute("dxp")) {
@@ -2710,18 +2768,10 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
         std::string path, err;
         if (!Dx7SaveVoice(UserFilesDir() + "/dx7", u, path, err)) { st.notify(err); return; }
         dx7Banks_ = Dx7Banks(State().root, UserFilesDir() + "/dx7");
-        if (auto* sel = dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("dexed-bank"))) {
-            syncing_ = true;
-            sel->RemoveAll();
-            int mine = 0;
-            for (size_t i = 0; i < dx7Banks_.size(); ++i) {
-                sel->Add(esc(dx7Banks_[i].name), std::to_string(i));
-                if (dx7Banks_[i].path == path) mine = int(i);
-            }
-            sel->SetValue(std::to_string(mine));
-            syncing_ = false;
-            fillDexedVoices(mine);
-        }
+        int mine = 0;
+        for (size_t i = 0; i < dx7Banks_.size(); ++i)
+            if (dx7Banks_[i].path == path) mine = int(i);
+        fillDexedBanks(mine);
         st.notify("VOICE SAVED IN DX7/MY VOICES.SYX");
         return;
     }
@@ -2782,6 +2832,12 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
             });
         }
         refreshWt2(true);
+        return;
+    }
+    if (verb == "dexed") { // FM: a DX7 .syx (a file dialog), the previous / next voice
+        if (!eng.IsDexed(ch)) return;
+        if (rest == "load") st.chooseDx7Syx = true;
+        else if (rest == "prev" || rest == "next") stepDexed(rest == "next" ? 1 : -1);
         return;
     }
     if (verb == "squee") { // Squee: a .syx (a file dialog), the previous / next program

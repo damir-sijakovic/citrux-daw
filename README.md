@@ -165,7 +165,10 @@ songs, presets and recordings in `~/Documents/citrux-files`, settings in `~/.con
   [Dexed](vendor/dexed-master) — the msfa engine, tuned against real DX7s, so everything a voice
   holds sounds as on the DX7 (pitch envelope, all LFO shapes and delay, keyboard rate and level
   scaling, the DX7's level and envelope curves). 16 voices:
-  - **DX7**: a bank and a voice; a line shows its algorithm, feedback, LFO and transpose.
+  - **Voice** (at the top, as on Squee): the voice's name, **<** / **>** step through the bank's
+    voices (on into the next bank), *Load .syx…* opens a DX7 bank or single voice from anywhere (a
+    DX7 `.syx` dropped on the window also loads, when the selected channel is FM). **Bank**: a bank
+    and a voice. The Voice tab's line shows its algorithm, feedback, LFO and transpose.
     228 banks ship in `resources/dx7/` (a public-domain DX7 patch collection, see
     `resources/dx7/credit.txt`). Your own `.syx` files (32-voice banks or single voices) go in
     `~/Documents/citrux-files/dx7/` (any folder below it), then
@@ -511,17 +514,18 @@ songs, presets and recordings in `~/Documents/citrux-files`, settings in `~/.con
     it: an automation lane for that pad (all but Model, Key and Choke).
   - models (Tone / Snap mean what fits each):
     - **Kick**: a sine with a fast pitch drop (Tone: how far) and a click (Snap)
-    - **Snare**: two tones (185 / 330 Hz) and high-passed noise (Tone: noise brightness, Snap: noise against tone)
+    - **Snare**: two tones (185 / 330 Hz) and band-limited noise (Tone: noise brightness, Snap: noise against tone)
     - **Clap**: band-passed noise in three quick bursts, then a tail (Snap: sharper bursts)
     - **Closed hat**, **Open hat**, **Cymbal**: six detuned square waves (the classic analog
-      metal) through a band pass and a high pass (Tone: brightness, Snap: noise in it)
-    - **Tom**: a sine with a small pitch drop and a stick click
-    - **Rim**: a short high tone and a resonant noise click
-    - **Cowbell**: two squares (540 / 800 Hz) through a band pass
+      metal) and noise through a wide band pass, plus a little of the middle (Tone: brightness,
+      Snap: noise against metal)
+    - **Tom**: a sine with a small pitch drop and a burst of skin noise (Snap)
+    - **Rim**: two short tones (900 / 1500 Hz) and a resonant noise click
+    - **Cowbell**: two squares (545 / 1045 Hz) through a band pass
     - **Shaker**: high-passed noise with a soft attack (Snap: a shorter attack)
     - **Clave**: a short bright tone; **Zap**: a sine falling fast from high
-    - **Conga** (bongos too): a sine with a quick pitch drop and a slap (Snap); muted = a short Decay
-    - **Timbale**: a ringing metal shell (three tones, Tone = how much ring) and a rim click
+    - **Conga** (bongos too): a sine with a quick pitch drop, two skin overtones and a slap (Snap); muted = a short Decay
+    - **Timbale**: a ringing metal shell (three tones, 1 : 1.95 : 2.76, Tone = how much ring) and shell noise (Snap)
     - **Bell** (agogo, ride bell, triangle): four inharmonic partials, the higher ones shorter (Tone: brighter)
     - **Tambourine**: high jingles in short shakes; **Whistle**: a held tone with trill (Snap) and breath (Tone)
     - **Guiro**: a scrape of clicks (Snap: faster) rising and falling over Decay; **Wood block**: two resonant modes
@@ -531,7 +535,8 @@ songs, presets and recordings in `~/Documents/citrux-files`, settings in `~/.con
     47 / 50, crash 49, ride 51, cowbell 56, maracas 70, claves 75), pads 17-47 the rest (bass drum
     35, floor toms, china, ride bell, tambourine, splash, crash 2, vibraslap, ride 2, bongos, congas,
     timbales, agogos, cabasa, whistles, guiros, wood blocks, cuicas, triangles), pad 48 a spare zap;
-    so GM drum MIDI files play right.
+    so GM drum MIDI files play right. The kit's sounds were fitted (pitch, decay, spectrum over
+    time) to the classic digital drum machine samples in `resources/samples/drums`.
   - ☰ menu: load / save kits (`presets/instrument/drumsynth`), randomize (the same kit, other
     sounds), reset (the GM kit).
 * **Sampler channels.** Any channel can play a WAV, FLAC or Ogg Vorbis file instead of a SoundFont preset. Load
@@ -1028,6 +1033,7 @@ songs, presets and recordings in `~/Documents/citrux-files`, settings in `~/.con
     mid to the side: widens even mono sources), Bass mono (keeps the side out below 20-500 Hz),
     Auto gain (keeps the loudness). The header shows the stereo correlation (+1 mono, 0 wide,
     negative = phase problems in mono).
+  - **Mono**: the chain from here on in mono: both sides become (L + R) / 2. No settings.
   - **Notepad**: a text area for your own notes (ideas, settings, lyrics, to-dos) in any effect
     chain, the master's too. The sound passes unchanged. The text is saved with the song and in
     effect presets; while you type in it, keys type instead of playing notes or triggering shortcuts.

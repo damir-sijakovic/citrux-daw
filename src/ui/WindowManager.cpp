@@ -654,6 +654,10 @@ void WindowManager::Update(double dt)
                 else if (!AssignWt2Table(st.channel, osc, (audio ? "audio:" : "") + dialogResult_, err)) st.notify(err);
                 else { st.notify(std::string(audio ? "MADE A TABLE FROM " : "LOADED ") + std::filesystem::path(dialogResult_).stem().string()); st.touch(); }
             }
+            else if (dialogKind_ == "dx7syx") {
+                if (!Audio().IsDexed(st.channel)) st.notify("the channel is no longer an FM synth");
+                else st.dx7Loaded = dialogResult_;
+            }
             else if (dialogKind_ == "squeesyx") {
                 if (!Audio().IsSquee(st.channel)) st.notify("the channel is no longer a Squee synth");
                 else if (!Audio().squee[st.channel].LoadProgram(dialogResult_, 0, err)) st.notify(err);
@@ -841,6 +845,10 @@ void WindowManager::Update(double dt)
         else
             fileDialog(std::string("w2load") + char('0' + osc), "--title='Wavetable for oscillator " + ab +
                                                                    "' --file-filter='Wavetable (*.wav) | *.wav *.WAV' --file-filter='All files | *' --filename=" + shq(start));
+    }
+    if (st.chooseDx7Syx) { // FM: a DX7 .syx (a bank or a single voice)
+        st.chooseDx7Syx = false;
+        fileDialog("dx7syx", "--title='Load a DX7 .syx (FM)' --file-filter='DX7 voices (*.syx) | *.syx *.SYX' --file-filter='All files | *' --filename=" + shq(UserFilesDir() + "/dx7/"));
     }
     if (st.chooseSqueeBank) { // Squee: a .syx program dump
         st.chooseSqueeBank = 0;
