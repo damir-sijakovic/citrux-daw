@@ -36,6 +36,10 @@ private:
     void refreshOne(bool sliders); // One: its rows (by tab), the patch's name, the effect knobs' names
     void stepSy1(int dir);         // One: the previous / next .sy1 in the patch's folder
     void fillSy1Patches(int bank); // One: the bank's patches into the Patch list
+    void refreshSquee(bool sliders);  // Squee: its rows (by tab), the program's name, the bank and program lists
+    void fillSqueeBanks();            // Squee: the .syx files in Documents/citrux-files/squee (and the loaded one)
+    void fillSqueePrograms(int bank); // Squee: a bank's programs into the Program list
+    void stepSquee(int dir);          // Squee: the previous / next program, on into the neighbouring bank
     void refreshAcid(bool sliders);
     void refreshOld(bool sliders);
     void refreshNoise(bool sliders);
@@ -91,6 +95,12 @@ private:
     std::vector<Sy1Bank> sy1Banks_; // resources/sy1, Documents/citrux-files/sy1
     int sy1Bank_ = -1;              // the bank listed
     std::string sy1FileShown_ = "\x01";
+    std::vector<std::string> sqShown_;
+    std::string sqNameShown_ = "\x01", sqSelShown_ = "\x01";
+    int squeeChannel_ = -1;
+    std::vector<std::string> squeeBanks_;         // .syx paths
+    std::vector<std::string> squeeProgs_;         // the listed bank's program names
+    int squeeBank_ = -1;                          // the bank listed
     std::vector<std::string> stringShown_, acidShown_, oldShown_, ngenShown_, chipShown_;
     int stringChannel_ = -1, acidChannel_ = -1, oldChannel_ = -1, ngenChannel_ = -1, chipChannel_ = -1;
     std::vector<std::string> drumShown_, dsampShown_;

@@ -1,0 +1,4 @@
+kind=groove
+base=0.25
+timing=0,-0.05,0.06,-0.02
+velocity=1,0.7,0.85,1.05

@@ -7,6 +7,7 @@
 #include "NoteNames.h"
 #include <fstream>
 #include "Presets.h"
+#include "Groove.h"
 #include "audio/Engine.h"
 #include "audio/MidiIn.h"
 #include "ui/NvgView.h"
@@ -77,7 +78,7 @@ void WindowManager::Attach(Rml::ElementDocument* doc)
         doc->AddEventListener(id, this);
 
     const struct { const char* id; float minW, minH; } defs[] = {
-        {"playlist", 420, 200}, {"pianoroll", 520, 240}, {"channels", 400, 220}, {"keyboard", 420, 140}, {"mixer", 480, 300}, {"effects", 560, 220}, {"instrument", 460, 300}, {"quantize", 300, 260}, {"automation", 520, 200}, {"settings", 380, 320}, {"clips", 420, 140}};
+        {"playlist", 420, 200}, {"pianoroll", 520, 240}, {"channels", 400, 220}, {"keyboard", 420, 140}, {"mixer", 480, 300}, {"effects", 560, 220}, {"instrument", 460, 300}, {"quantize", 300, 260}, {"groove", 300, 250}, {"automation", 520, 200}, {"settings", 380, 320}, {"clips", 420, 140}};
     for (const auto& d : defs) {
         Win w;
         w.el = doc->GetElementById(std::string("win-") + d.id);
@@ -122,7 +123,7 @@ void WindowManager::ShowWindow(const std::string& id, bool show)
         const struct { const char* id; float x, y, w, h; } P[] = {
             {"playlist", .01f, .01f, .60f, .45f}, {"channels", .62f, .01f, .37f, .45f}, {"pianoroll", .01f, .47f, .98f, .52f},
             {"mixer", .12f, .08f, .80f, .62f}, {"keyboard", .01f, .70f, .98f, .29f},
-            {"effects", .20f, .12f, .60f, .45f}, {"instrument", .30f, .08f, .45f, .60f}, {"quantize", .60f, .06f, .28f, .62f}, {"automation", .02f, .55f, .96f, .40f},
+            {"effects", .20f, .12f, .60f, .45f}, {"instrument", .30f, .08f, .45f, .60f}, {"quantize", .60f, .06f, .28f, .62f}, {"groove", .56f, .10f, .28f, .50f}, {"automation", .02f, .55f, .96f, .40f},
             {"settings", .32f, .08f, .36f, .72f}, {"clips", .58f, .10f, .40f, .35f}};
         for (const auto& p : P)
             if (id == p.id) {
@@ -310,6 +311,27 @@ void WindowManager::syncSelects()
             sel->Add("+ New pattern", "new");
             sel->SetValue(std::to_string(st.currentPattern));
         }
+    }
+    // the piano roll's groove list, the pattern's groove chosen
+    {
+        const Pattern* gp = st.pattern();
+        const std::string cur = gp && gp->groove.on() ? gp->groove.name : "";
+        const std::string gsig = std::to_string(st.presetRevision) + "|" + std::to_string(st.currentPattern) + "|" + cur;
+        if (gsig != grooveSig_)
+            if (auto* sel = dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("pr-groove"))) {
+                grooveSig_ = gsig;
+                syncingGroove_ = true;
+                sel->RemoveAll();
+                sel->Add("None", "");
+                bool found = cur.empty();
+                for (const GrooveFile& f : GrooveFiles()) {
+                    sel->Add(esc(f.name), esc(f.path));
+                    if (!found && f.name == cur) { sel->SetValue(esc(f.path)); found = true; }
+                }
+                if (!found) { sel->Add(esc(cur) + " (in the song)", "*"); sel->SetValue("*"); }
+                if (cur.empty()) sel->SetValue("");
+                syncingGroove_ = false;
+            }
     }
     // channel list of the piano roll (shows each channel's instrument)
     const Pattern* p = st.pattern();
@@ -589,7 +611,7 @@ void WindowManager::Update(double dt)
         if (!dialogResult_.empty()) {
             std::string err;
             if (dialogKind_ == "sf") st.pendingSf = dialogResult_;
-            else if (dialogKind_ == "instload" || dialogKind_ == "fxload") { st.fileKind = dialogKind_; st.filePath = dialogResult_; }
+            else if (dialogKind_ == "instload" || dialogKind_ == "fxload" || dialogKind_ == "groovemidi") { st.fileKind = dialogKind_; st.filePath = dialogResult_; }
             else if (dialogKind_ == "instsave" || dialogKind_ == "fxsave" || dialogKind_ == "blocksave" || dialogKind_ == "midisave") {
                 std::string path = dialogResult_;
                 const char* ext = dialogKind_ == "blocksave" ? ".block" : dialogKind_ == "midisave" ? ".mid" : ".preset";
@@ -609,6 +631,11 @@ void WindowManager::Update(double dt)
                 if (!Audio().IsWt2(st.channel)) st.notify("the channel is no longer a Wavetable 2 synth");
                 else if (!AssignWt2Table(st.channel, osc, (audio ? "audio:" : "") + dialogResult_, err)) st.notify(err);
                 else { st.notify(std::string(audio ? "MADE A TABLE FROM " : "LOADED ") + std::filesystem::path(dialogResult_).stem().string()); st.touch(); }
+            }
+            else if (dialogKind_ == "squeesyx") {
+                if (!Audio().IsSquee(st.channel)) st.notify("the channel is no longer a Squee synth");
+                else if (!Audio().squee[st.channel].LoadProgram(dialogResult_, 0, err)) st.notify(err);
+                else { st.notify("LOADED " + Audio().squee[st.channel].patchName); st.touch(); }
             }
             else if (dialogKind_ == "sy1load" || dialogKind_ == "sy1save") {
                 OneParams& op = Audio().one[st.channel];
@@ -683,12 +710,12 @@ void WindowManager::Update(double dt)
         std::error_code ec;
         std::filesystem::create_directories(st.presetDir, ec);
         const bool save = kind == "instsave" || kind == "fxsave" || kind == "blocksave" || kind == "midisave";
-        const bool midi = kind == "midisave";
-        const std::string filter = kind == "blocksave" ? "Block (*.block) | *.block" : midi ? "MIDI (*.mid *.midi) | *.mid *.midi" : "Preset (*.preset) | *.preset";
+        const bool midi = kind == "midisave", grooveMidi = kind == "groovemidi";
+        const std::string filter = kind == "blocksave" ? "Block (*.block) | *.block" : midi || grooveMidi ? "MIDI (*.mid *.midi) | *.mid *.midi" : "Preset (*.preset) | *.preset";
         std::string file = st.presetDir + "/";
         if (midi)
             if (const Pattern* p = st.song.findPattern(st.currentPattern); p && !p->name.empty()) file += p->name + ".mid";
-        fileDialog(kind, std::string("--title='") + (midi ? "Save as MIDI" : save ? "Save preset" : "Load preset") + "'" + (save ? " --save --confirm-overwrite" : "") +
+        fileDialog(kind, std::string("--title='") + (midi ? "Save as MIDI" : grooveMidi ? "A groove from a MIDI file" : save ? "Save preset" : "Load preset") + "'" + (save ? " --save --confirm-overwrite" : "") +
                              " --file-filter='" + filter + "' --file-filter='All files | *' --filename=" + shq(file));
     }
     if (st.fileKind == "blocksave") { // Save Block: the piano roll's pattern with its channel's instrument and effects
@@ -697,6 +724,20 @@ void WindowManager::Update(double dt)
         std::string err;
         if (SaveBlockFile(path, st.currentPattern, err)) { ++st.presetRevision; st.notify("SAVED BLOCK " + std::filesystem::path(path).stem().string()); }
         else st.notify(err);
+    }
+    if (st.fileKind == "groovemidi" || st.fileKind == "grooveload") { // a groove from a MIDI file (saved, then used) / a .groove dropped on the piano roll
+        const bool midi = st.fileKind == "groovemidi";
+        std::string path = st.filePath, err;
+        st.fileKind.clear();
+        Pattern* p = st.pattern();
+        Groove g;
+        if (!p) st.notify("NO PATTERN IN THE PIANO ROLL");
+        else if (midi && (!GrooveFromMidi(path, p->groove.on() ? p->groove.base : .25, g, err) || !SaveNewGroove(g, path, err))) st.notify(err);
+        else if (!AssignGroove(*p, path, err)) st.notify(err);
+        else {
+            if (midi) ++st.presetRevision;
+            st.notify("GROOVE " + p->groove.name + (midi ? " (FROM THE MIDI FILE)" : ""));
+        }
     }
     if (st.fileKind == "midisave") { // Save as MIDI: the piano roll's pattern
         const std::string path = st.filePath;
@@ -778,6 +819,12 @@ void WindowManager::Update(double dt)
         else
             fileDialog(std::string("w2load") + char('0' + osc), "--title='Wavetable for oscillator " + ab +
                                                                    "' --file-filter='Wavetable (*.wav) | *.wav *.WAV' --file-filter='All files | *' --filename=" + shq(start));
+    }
+    if (st.chooseSqueeBank) { // Squee: a .syx program dump
+        st.chooseSqueeBank = 0;
+        const SqueeParams& q = eng.squee[st.channel];
+        const std::string start = q.bankFile.empty() ? UserFilesDir() + "/squee/" : q.bankFile;
+        fileDialog("squeesyx", "--title='Load a .syx program dump (Squee)' --file-filter='Program dump (*.syx) | *.syx *.SYX' --file-filter='All files | *' --filename=" + shq(start));
     }
     if (st.chooseSy1) { // One: a .sy1 patch to load, or where to save one
         const bool save = st.chooseSy1 == 2;
@@ -1015,6 +1062,27 @@ void WindowManager::ProcessEvent(Rml::Event& e)
                          {{"New song", [] { NewSong(); }, DialogButton::Danger, true}, {"Cancel", nullptr, DialogButton::Cancel}});
         } else if (verb == "sidebar") ToggleSidebar();
         else if (verb == "qzopen") ShowWindow("quantize", true);
+        else if (verb == "groovewin") ShowWindow("groove", true);
+        else if (verb == "grextract") { // a groove from the pattern's notes, saved as a file (for other patterns)
+            Pattern* p = st.pattern();
+            Groove g;
+            std::string path, err;
+            const double base = p && p->groove.on() ? p->groove.base : .25;
+            if (!p || p->notes.empty()) st.notify("THE PATTERN HAS NO NOTES");
+            else if (!ExtractGroove(p->notes, p->length, base, p->name, g) || !SaveNewGroove(g, path, err)) st.notify(err.empty() ? "NO GROOVE" : err);
+            else { ++st.presetRevision; st.notify("GROOVE " + g.name + " SAVED: PICK IT FOR OTHER PATTERNS"); }
+        }
+        else if (verb == "grcommit") { // the groove into the notes (undoable), then off
+            Pattern* p = st.pattern();
+            if (!p || !p->groove.on()) st.notify("THE PATTERN HAS NO GROOVE");
+            else {
+                if (PianoRollView* pv = pianoRoll()) pv->Checkpoint();
+                const std::string name = p->groove.name;
+                CommitGroove(*p, st.song.grooveAmount);
+                st.touch();
+                st.notify("GROOVE " + name + " WRITTEN INTO THE NOTES");
+            }
+        }
         else if (verb == "clip2pl") { // the Audio Clips window: the selected clip onto the playlist, at the playhead
             std::string err;
             const int c = st.clipSel;
@@ -1262,6 +1330,13 @@ void WindowManager::ProcessEvent(Rml::Event& e)
         }
         else if (id == "pl-snap") st.snap = std::atof(v.c_str());
         else if (id == "pr-snap") st.pianoSnap = std::atof(v.c_str());
+        else if (id == "pr-groove") {
+            Pattern* p = st.pattern();
+            std::string err;
+            if (syncingGroove_ || v == "*" || !p) {}
+            else if (!AssignGroove(*p, v, err)) st.notify(err);
+            else st.notify(p->groove.on() ? "GROOVE " + p->groove.name : "NO GROOVE");
+        }
         else if (id == "pl-pat" || id == "pr-pat") {
             if (v == "new") {
                 Pattern& p = st.song.addPattern(st.channel);

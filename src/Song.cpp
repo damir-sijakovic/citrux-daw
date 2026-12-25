@@ -109,6 +109,7 @@ bool Song::load(const std::string& path)
 bool Song::save(std::ostream& o) const
 {
     o << "dsdaw2-song 1\nbpm " << bpm << "\nlastid " << lastId << "\n";
+    if (grooveAmount != 1) o << "grooveamount " << grooveAmount << "\n";
     for (size_t i = 0; i < tracks.size(); ++i) {
         const Track& t = tracks[i];
         o << "track " << i << " " << int(t.color.r) << " " << int(t.color.g) << " " << int(t.color.b) << " " << t.muted << " " << t.name << "\n";
@@ -117,6 +118,12 @@ bool Song::save(std::ostream& o) const
         o << "pattern " << p.id << " " << p.length << " " << p.channel << " " << int(p.color.r) << " " << int(p.color.g) << " "
           << int(p.color.b) << " " << p.name << "\n";
         for (const Note& n : p.notes) o << "note " << n.id << " " << n.key << " " << n.start << " " << n.length << " " << n.velocity << "\n";
+        if (p.groove.on()) { // groove <base> <quantize> <timing> <random> <velocity> <steps> (offset factor)... <name>
+            const Groove& g = p.groove;
+            o << "groove " << g.base << " " << g.quantize << " " << g.amountTiming << " " << g.random << " " << g.amountVelocity << " " << g.timing.size();
+            for (size_t i = 0; i < g.timing.size(); ++i) o << " " << g.timing[i] << " " << (i < g.velocity.size() ? g.velocity[i] : 1.f);
+            o << " " << g.name << "\n";
+        }
     }
     for (const Clip& c : clips) o << "clip " << c.id << " " << c.track << " " << c.patternId << " " << c.start << " " << c.length << " " << c.muted << "\n";
     if (loopStart >= 0 || loopEnd > 0) o << "loop " << loopStart << " " << loopEnd << "\n"; // the song loop, when set
@@ -141,6 +148,21 @@ bool Song::load(std::istream& in)
         std::string kw;
         is >> kw;
         if (kw == "bpm") is >> s.bpm;
+        else if (kw == "grooveamount") { is >> s.grooveAmount; s.grooveAmount = std::clamp(s.grooveAmount, 0.0, 1.3); }
+        else if (kw == "groove" && cur) {
+            Groove g;
+            size_t n = 0;
+            is >> g.base >> g.quantize >> g.amountTiming >> g.random >> g.amountVelocity >> n;
+            n = std::min<size_t>(n, 256);
+            for (size_t i = 0; i < n && is; ++i) {
+                float t = 0, v = 1;
+                is >> t >> v;
+                g.timing.push_back(std::clamp(t, -.5f, .5f));
+                g.velocity.push_back(std::clamp(v, .2f, 2.f));
+            }
+            g.name = rest(is);
+            if (!g.name.empty() && !g.timing.empty() && g.base > 0) cur->groove = std::move(g);
+        }
         else if (kw == "loop") is >> s.loopStart >> s.loopEnd;
         else if (kw == "auto") {
             AutoLane l;

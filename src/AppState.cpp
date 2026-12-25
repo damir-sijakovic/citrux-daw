@@ -1,4 +1,5 @@
 #include "AppState.h"
+#include "Groove.h"
 #include <RmlUi/Core/ElementDocument.h>
 #include "Automation.h"
 #include "audio/Engine.h"
@@ -358,6 +359,10 @@ size_t StateHash()
             o << "wt2" << eng.wt2[c].table[0] << '|' << eng.wt2[c].table[1] << '|' << eng.wt2[c].table[2];
             for (int k = 0; k < Wt2Params::kCount; ++k) o << ',' << eng.wt2[c].Get(k);
         }
+        if (eng.IsSquee(c)) {
+            o << "squee" << eng.squee[c].patchName << '|' << eng.squee[c].bankFile;
+            for (int k = 0; k < SqueeParams::kCount; ++k) o << ',' << eng.squee[c].Get(k);
+        }
         if (eng.IsOne(c)) {
             o << "one" << eng.one[c].patchName;
             for (int k = 0; k < OneParams::kCount; ++k) o << ',' << eng.one[c].Get(k);
@@ -493,6 +498,7 @@ static void setInstrument(int ch, Instrument kind)
     else if (kind == Instrument::Pad) { eng.pad[ch].Reset(); eng.SetPad(ch); }
     else if (kind == Instrument::One) { eng.one[ch].Reset(); eng.SetOne(ch); }
     else if (kind == Instrument::Wavetable2) { eng.wt2[ch].Reset(); MakeWt2Synth(ch); }
+    else if (kind == Instrument::Squee) { eng.squee[ch].Reset(); eng.SetSquee(ch); }
     else if (kind == Instrument::Acid) { eng.acid[ch].Reset(); eng.SetAcidSynth(ch); }
     else if (kind == Instrument::Oldtimer) { eng.old[ch].Reset(); eng.SetOldtimer(ch); }
     else if (kind == Instrument::NoiseGen) { eng.ngen[ch].Reset(); eng.SetNoiseGen(ch); }
@@ -698,13 +704,18 @@ static std::shared_ptr<Sequence> buildSequence(bool songMode)
     auto seq = std::make_shared<Sequence>();
     auto addPattern = [&](const Pattern& p, double at, double len) {
         if (p.length <= 0) return;
-        for (double rep = 0; rep < len - 1e-9; rep += p.length)
+        const bool groove = p.groove.on() && song.grooveAmount > 0;
+        int r = 0;
+        for (double rep = 0; rep < len - 1e-9; rep += p.length, ++r)
             for (const Note& n : p.notes) {
                 if (n.start >= p.length) continue;
-                const double b = at + rep + n.start;
+                double start = n.start;
+                int vel = n.velocity;
+                if (groove) GrooveNote(p.groove, song.grooveAmount, n, r, start, vel); // the pattern's feel (its notes stay)
+                const double b = at + rep + std::min(start, p.length - 1.0 / 64);
                 if (b >= at + len - 1e-9) continue;
                 const double l = std::min(n.length, at + len - b);
-                seq->notes.push_back({b, std::max(l, 1.0 / 64), uint8_t(p.channel), uint8_t(n.key), uint8_t(std::clamp(n.velocity, 1, 127))});
+                seq->notes.push_back({b, std::max(l, 1.0 / 64), uint8_t(p.channel), uint8_t(n.key), uint8_t(std::clamp(vel, 1, 127))});
             }
     };
     if (songMode) {
@@ -982,6 +993,17 @@ void applyInstrument(const Values& v, int c, const std::string& n)
         for (int o = 0; o < Wt2Params::kOscs; ++o)
             if (auto tb = v.find(std::string("wavetable2") + char('a' + o) + n); tb != v.end() && !tb->second.empty()) eng.wt2[c].table[o] = tb->second;
         MakeWt2Synth(c);
+    }
+    if (auto qv = v.find("squee" + n); qv != v.end()) { // squeeN=parameters, squeenameN=the program's name, squeebankN=its .syx
+        eng.squee[c].Reset();
+        std::stringstream ps(qv->second);
+        int k = 0;
+        for (std::string x; std::getline(ps, x, ',') && k < SqueeParams::kCount; ++k) eng.squee[c].Set(k, float(std::atof(x.c_str())));
+        auto nv = v.find("squeename" + n), bv = v.find("squeebank" + n);
+        eng.squee[c].patchName = nv != v.end() ? nv->second : "INIT";
+        eng.squee[c].bankFile = bv != v.end() ? bv->second : "";
+        if (auto pv2 = v.find("squeeprog" + n); pv2 != v.end()) eng.squee[c].program = std::atoi(pv2->second.c_str());
+        eng.SetSquee(c);
     }
     if (auto ov = v.find("onesynth" + n); ov != v.end()) { // onesynthN=parameters, onenameN=the patch's name
         eng.one[c].Reset();
@@ -1340,6 +1362,12 @@ void writeInstrument(std::ostream& out, int c, const std::string& n, bool withSo
         for (int k = 0; k < Wt2Params::kCount; ++k) out << (k ? "," : "") << eng.wt2[c].Get(k);
         out << "\n";
     }
+    if (eng.IsSquee(c)) { // squeeN=all synth parameters, squeenameN / squeebankN=the program's name, its .syx
+        out << "squee" << n << "=";
+        for (int k = 0; k < SqueeParams::kCount; ++k) out << (k ? "," : "") << eng.squee[c].Get(k);
+        out << "\n" << "squeename" << n << "=" << eng.squee[c].patchName << "\n";
+        if (!eng.squee[c].bankFile.empty()) out << "squeebank" << n << "=" << eng.squee[c].bankFile << "\n" << "squeeprog" << n << "=" << eng.squee[c].program << "\n";
+    }
     if (eng.IsOne(c)) { // onesynthN=all synth parameters, onenameN=the patch's name
         out << "onesynth" << n << "=";
         for (int k = 0; k < OneParams::kCount; ++k) out << (k ? "," : "") << eng.one[c].Get(k);
@@ -1644,6 +1672,7 @@ void MakeUserFilesDir()
     for (const auto& e : fs::directory_iterator(fs::path(State().root) / "resources", ec)) // resources/'s folders (not their contents)
         if (e.is_directory(ec)) fs::create_directories(user / e.path().filename(), ec);
     fs::create_directories(user / "voices", ec); // MBROLA voices for the Vocal instrument (not shipped: their licences)
+    fs::create_directories(user / "squee", ec);  // the user's .syx program dumps for Squee (none shipped)
     fs::create_directories(user / "dx7", ec);    // the user's DX7 .syx banks for the FM instrument (resources/dx7 ships a public-domain collection)
 }
 

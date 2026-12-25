@@ -56,9 +56,9 @@ void BrowserPanel::Attach(Rml::ElementDocument* doc)
     doc->AddEventListener(Rml::EventId::Mousemove, this); // dragging a preset out of the browser
     doc->AddEventListener(Rml::EventId::Mouseup, this);
     std::error_code ec;
-    for (const char* d : {"instrument/hexwave", "instrument/fm", "instrument/wavetable", "instrument/mono", "instrument/drumsynth", "effect", "midi", "block"})
+    for (const char* d : {"instrument/hexwave", "instrument/fm", "instrument/wavetable", "instrument/mono", "instrument/drumsynth", "effect", "midi", "block", "groove"})
         fs::create_directories(fs::path(PresetRoot()) / d, ec);
-    for (const char* d : {"instrument", "effect", "midi", "block"}) openPresetDirs_.insert(d);
+    for (const char* d : {"instrument", "effect", "midi", "block", "groove"}) openPresetDirs_.insert(d);
     RescanFiles();
     scanPresets();
 }
@@ -77,7 +77,7 @@ void BrowserPanel::scanPresets()
         for (auto it = fs::recursive_directory_iterator(root, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
             const bool dir = it->is_directory(ec);
             const std::string ext = lower(it->path().extension().string());
-            if (!dir && ext != ".preset" && ext != ".mid" && ext != ".midi" && ext != ".block") continue;
+            if (!dir && ext != ".preset" && ext != ".mid" && ext != ".midi" && ext != ".block" && ext != ".groove") continue;
             const std::string rel = prefix + fs::relative(it->path(), root, ec).generic_string();
             presets_.push_back({it->path().string(), rel, it->path().filename().string(), dir, it.depth() + (prefix.empty() ? 0 : 1)});
         }
@@ -85,7 +85,7 @@ void BrowserPanel::scanPresets()
     }
     auto rank = [](const std::string& rel) {
         const std::string top = rel.substr(0, rel.find('/'));
-        return top == "instrument" ? 0 : top == "effect" ? 1 : top == "midi" ? 2 : top == "block" ? 3 : top == "my presets" ? 5 : 4;
+        return top == "instrument" ? 0 : top == "effect" ? 1 : top == "midi" ? 2 : top == "block" ? 3 : top == "groove" ? 4 : top == "my presets" ? 6 : 5;
     };
     // sort by path, folders before files at each level
     std::sort(presets_.begin(), presets_.end(), [&](const PresetFile& a, const PresetFile& b) {
@@ -239,10 +239,10 @@ void BrowserPanel::render()
                        "</span><div class=\"ic ic-cat" + (open ? " open" : "") + "\"/><span class=\"nm\">" + NoTr(esc(f.name)) +
                        "</span><span class=\"mt\">" + std::to_string(n) + "</span></div>";
             } else {
-                const std::string top = f.rel.substr(0, f.rel.find('/'));
-                const char* icon = top == "midi" ? "ic-preset" : top == "effect" ? "ic-plugin" : top == "block" ? "ic-cat" : "ic-wav";
+                const std::string top = lower(fs::path(f.path).extension().string()) == ".groove" ? "groove" : f.rel.substr(0, f.rel.find('/')); // (the user's grooves too)
+                const char* icon = top == "midi" || top == "groove" ? "ic-preset" : top == "effect" ? "ic-plugin" : top == "block" ? "ic-cat" : "ic-wav";
                 rml += "<div class=\"row\" pfile=\"" + esc(f.path) + "\" pkind=\"" + esc(top) + "\" title=\"Drag onto the " +
-                       (top == "midi" ? "piano roll" : top == "effect" ? "Effects window" : top == "block" ? "playlist" : "Instrument window") + "\">" + pad +
+                       (top == "midi" || top == "groove" ? "piano roll" : top == "effect" ? "Effects window" : top == "block" ? "playlist" : "Instrument window") + "\">" + pad +
                        "<span class=\"tw\"/><div class=\"ic " + icon + "\"/><span class=\"nm\">" + NoTr(esc(fs::path(f.name).stem().string())) + "</span></div>";
             }
         }
@@ -449,15 +449,15 @@ void BrowserPanel::drop(Rml::Element* target)
         }
         return;
     }
-    const std::string want = dragKind_ == "midi" ? "win-pianoroll" : dragKind_ == "effect" ? "win-effects"
+    const std::string want = dragKind_ == "midi" || dragKind_ == "groove" ? "win-pianoroll" : dragKind_ == "effect" ? "win-effects"
                              : dragKind_ == "block" || dragKind_ == "sample" ? "win-playlist" : "win-instrument";
     if (win != want) {
-        st.notify(dragKind_ == "midi" ? "DROP MIDI ON THE PIANO ROLL" : dragKind_ == "effect" ? "DROP EFFECT PRESETS ON THE EFFECTS WINDOW"
+        st.notify(dragKind_ == "midi" ? "DROP MIDI ON THE PIANO ROLL" : dragKind_ == "groove" ? "DROP GROOVES ON THE PIANO ROLL" : dragKind_ == "effect" ? "DROP EFFECT PRESETS ON THE EFFECTS WINDOW"
                   : dragKind_ == "block" ? "DROP BLOCKS ON THE PLAYLIST" : dragKind_ == "sample" ? "DROP SAMPLES ON THE PLAYLIST, A CHANNEL OR THE INSTRUMENT WINDOW"
                   : "DROP INSTRUMENT PRESETS ON THE INSTRUMENT WINDOW");
         return;
     }
-    st.fileKind = dragKind_ == "midi" ? "midi" : dragKind_ == "effect" ? "fxload" : dragKind_ == "block" ? "block" : dragKind_ == "sample" ? "clipsample" : "instload";
+    st.fileKind = dragKind_ == "midi" ? "midi" : dragKind_ == "groove" ? "grooveload" : dragKind_ == "effect" ? "fxload" : dragKind_ == "block" ? "block" : dragKind_ == "sample" ? "clipsample" : "instload";
     st.filePath = dragPath_;
 }
 

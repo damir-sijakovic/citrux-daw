@@ -318,6 +318,26 @@ void InstrumentPanel::Attach(Rml::ElementDocument* doc)
             if (Rml::Element* e = doc->GetElementById("w2-r" + std::to_string(k))) e->SetInnerRML(rs[k]);
         w2Shown_.assign(size_t(Wt2Params::kCount), std::string("\x01"));
     }
+    // Squee: rows by tab with section headings, the banks
+    {
+        const auto& ps = SqueeParams::Params();
+        std::string rs[SqueeParams::kTabs];
+        for (const SqueeParams::Row& r : SqueeParams::Layout()) {
+            if (r.heading) rs[r.tab] += "<div class=\"fmhead\">" + esc(r.heading) + "</div>";
+            else { // shown without its "Osc 1 " / "Env 2 " / "LFO 3 " (the heading says it)
+                ParamInfo shown = ps[size_t(r.param)];
+                std::string label = shown.name;
+                for (const char* pre : {"Osc ", "Env ", "LFO "})
+                    if (label.rfind(pre, 0) == 0 && label.size() > 6) { label = label.substr(std::strlen(pre) + 2); label[0] = char(std::toupper(static_cast<unsigned char>(label[0]))); }
+                shown.name = label.c_str();
+                rs[r.tab] += paramRow(shown, "sqp", r.param);
+            }
+        }
+        for (int k = 0; k < SqueeParams::kTabs; ++k)
+            if (Rml::Element* e = doc->GetElementById("sq-r" + std::to_string(k))) e->SetInnerRML(rs[k]);
+        sqShown_.assign(size_t(SqueeParams::kCount), std::string("\x01"));
+        fillSqueeBanks();
+    }
     // One: rows by tab (Osc, Filter, Amp, Mod, Voice, Effects), with section headings
     {
         const auto& ops = OneParams::Params();
@@ -815,6 +835,125 @@ void InstrumentPanel::refreshOne(bool sliders)
     syncing_ = false;
 }
 
+void InstrumentPanel::refreshSquee(bool sliders)
+{
+    SqueeParams& q = Audio().squee[State().channel];
+    syncing_ = true;
+    const auto& ps = SqueeParams::Params();
+    for (int i = 0; i < SqueeParams::kCount; ++i) {
+        const ParamInfo& p = ps[size_t(i)];
+        if (p.kind != ParamInfo::Kind::Linear || i == SqueeParams::kVolume) { syncRow(p, "sqp", i, q.Get(i), sqShown_[size_t(i)], sliders); continue; }
+        const std::string text = std::to_string(int(std::lround(q.Get(i)))) + (p.unit[0] ? std::string(" ") + p.unit : ""); // the classic whole numbers
+        syncRow(p, "sqp", i, q.Get(i), sqShown_[size_t(i)], sliders, &text);
+    }
+    const std::string sel = q.bankFile + "|" + std::to_string(q.program);
+    if (sel != sqSelShown_) { // a program loaded (here, < >, a file, the remote, a song): its bank and number in the lists
+        sqSelShown_ = sel;
+        int b = -1;
+        for (size_t k = 0; k < squeeBanks_.size(); ++k)
+            if (squeeBanks_[k] == q.bankFile) b = int(k);
+        if (b < 0 && !q.bankFile.empty()) { fillSqueeBanks(); for (size_t k = 0; k < squeeBanks_.size(); ++k) if (squeeBanks_[k] == q.bankFile) b = int(k); }
+        if (b != squeeBank_) fillSqueePrograms(b);
+        syncing_ = true;
+        if (auto* s1 = dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("sq-bank"))) s1->SetValue(b < 0 ? "" : std::to_string(b));
+        if (auto* s2 = dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("sq-patch"))) s2->SetValue(q.program >= 0 && q.program < int(squeeProgs_.size()) ? std::to_string(q.program) : "");
+    }
+    if (q.patchName != sqNameShown_) {
+        sqNameShown_ = q.patchName;
+        if (Rml::Element* n = doc_->GetElementById("sq-name")) n->SetInnerRML(std::string(kNoTrMark) + esc(q.patchName)); // a program name: not translated
+    }
+    syncing_ = false;
+}
+
+void InstrumentPanel::fillSqueeBanks()
+{
+    namespace fs = std::filesystem;
+    squeeBanks_.clear();
+    std::error_code ec;
+    for (const std::string& dir : {State().root + "/resources/squee", UserFilesDir() + "/squee"})
+        for (fs::recursive_directory_iterator it(dir, fs::directory_options::skip_permission_denied, ec), end; it != end; it.increment(ec)) {
+            std::string ext = it->path().extension().string();
+            std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+            if (ext == ".syx" && it->is_regular_file(ec)) squeeBanks_.push_back(it->path().string());
+        }
+    std::sort(squeeBanks_.begin(), squeeBanks_.end());
+    std::vector<std::string> ok; // only files that hold programs of this kind (a folder may have other synths' dumps)
+    for (const std::string& f : squeeBanks_) {
+        std::vector<SqueeProgram> progs;
+        std::string err;
+        if (ReadSqueeBank(f, progs, err)) ok.push_back(f);
+    }
+    squeeBanks_ = std::move(ok);
+    for (int c = 0; c < kChannels; ++c) // a bank a song or the remote loaded from elsewhere: listed too
+        if (Audio().IsSquee(c)) {
+            const std::string& f = Audio().squee[c].bankFile;
+            if (!f.empty() && std::find(squeeBanks_.begin(), squeeBanks_.end(), f) == squeeBanks_.end()) squeeBanks_.push_back(f);
+        }
+    auto* sel = dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("sq-bank"));
+    if (!sel) return;
+    syncing_ = true;
+    sel->RemoveAll();
+    for (size_t i = 0; i < squeeBanks_.size(); ++i) {
+        const std::string name = fs::path(squeeBanks_[i]).stem().string(); // (sorted by path: a folder's banks together)
+        sel->Add(std::string(kNoTrMark) + esc(name), std::to_string(i));
+    }
+    sel->Add(squeeBanks_.empty() ? "(no banks: put .syx files in Documents/citrux-files/squee)" : "(choose a bank)", "");
+    sel->SetValue("");
+    syncing_ = false;
+    squeeBank_ = -2; // (the programs listed again)
+    sqSelShown_ = "\x01";
+}
+
+void InstrumentPanel::fillSqueePrograms(int bank)
+{
+    squeeBank_ = bank;
+    squeeProgs_.clear();
+    auto* sel = dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("sq-patch"));
+    if (!sel) return;
+    syncing_ = true;
+    sel->RemoveAll();
+    if (bank >= 0 && bank < int(squeeBanks_.size())) {
+        std::vector<SqueeProgram> progs;
+        std::string err;
+        ReadSqueeBank(squeeBanks_[size_t(bank)], progs, err);
+        for (size_t k = 0; k < progs.size(); ++k) {
+            squeeProgs_.push_back(progs[k].name);
+            sel->Add(std::string(kNoTrMark) + esc(std::to_string(k + 1) + "  " + progs[k].name), std::to_string(k));
+        }
+    }
+    sel->Add("(choose a program)", "");
+    sel->SetValue("");
+    syncing_ = false;
+}
+
+void InstrumentPanel::stepSquee(int dir)
+{
+    AppState& st = State();
+    SqueeParams& q = Audio().squee[st.channel];
+    if (q.bankFile.empty()) {
+        if (squeeBanks_.empty()) { st.notify("LOAD A .SYX FIRST: < AND > STEP THROUGH ITS PROGRAMS"); return; }
+        std::string err;
+        if (!q.LoadProgram(squeeBanks_[dir > 0 ? 0 : squeeBanks_.size() - 1], 0, err)) st.notify(err);
+        else st.touch();
+        return;
+    }
+    std::vector<SqueeProgram> progs;
+    std::string err, file = q.bankFile;
+    if (!ReadSqueeBank(file, progs, err)) { st.notify(err); return; }
+    int k = q.program + dir;
+    if (k < 0 || k >= int(progs.size())) { // on into the neighbouring bank (the listed ones), else around this one
+        const auto it = std::find(squeeBanks_.begin(), squeeBanks_.end(), file);
+        if (it != squeeBanks_.end() && squeeBanks_.size() > 1) {
+            const int n = int(squeeBanks_.size()), b = int(it - squeeBanks_.begin());
+            file = squeeBanks_[size_t(((b + dir) % n + n) % n)];
+            if (!ReadSqueeBank(file, progs, err)) { st.notify(err); return; }
+        }
+        k = dir > 0 ? 0 : int(progs.size()) - 1;
+    }
+    if (!q.LoadProgram(file, k, err)) st.notify(err);
+    else st.touch();
+}
+
 void InstrumentPanel::fillSy1Patches(int bank)
 {
     sy1Bank_ = bank;
@@ -1185,6 +1324,9 @@ void InstrumentPanel::Update()
     const bool w2On = eng.IsWt2(ch);
     if (w2On) refreshWt2(ch != w2Channel_);
     w2Channel_ = w2On ? ch : -1;
+    const bool sqOn = eng.IsSquee(ch);
+    if (sqOn) refreshSquee(ch != squeeChannel_);
+    squeeChannel_ = sqOn ? ch : -1;
     const bool onOn = eng.IsOne(ch);
     if (onOn) refreshOne(ch != oneChannel_);
     oneChannel_ = onOn ? ch : -1;
@@ -1204,8 +1346,8 @@ void InstrumentPanel::Update()
         std::string asig = std::to_string(ch) + "|" + std::to_string(st.songRevision) + "|" + std::to_string(eng.FxRevision());
         if (asig != autoSig_) {
             autoSig_ = asig;
-            static const std::pair<const char*, const char*> kRows[] = {{"mnp", "mono"}, {"wtp", "wt"}, {"hx", "hex"}, {"dxp", "fm"}, {"sfp", "sfenv"}, {"slp", "slicer"}, {"stp", "string"}, {"acp", "acid"}, {"olp", "oldtimer"}, {"ngp", "noise"}, {"chp", "chip"}, {"vcp", "vocal"}, {"grp", "granular"}, {"adp", "additive"}, {"spp", "spectral"}, {"gtp", "guitar"}, {"pdp", "pad"}, {"onp", "one"}, {"w2p", "wt2"}};
-            static const int kCounts[] = {MonoParams::kCount, WtParams::kCount, HexParams::kCount, DexedParams::kCount, SfParams::kCount, SlicerParams::kCount, StringParams::kCount, AcidParams::kCount, OldParams::kCount, NoiseGenParams::kCount, ChipParams::kCount, VocalParams::kCount, GranularParams::kCount, AdditiveParams::kCount, SpectralParams::kCount, GuitarParams::kCount, PadParams::kCount, OneParams::kCount, Wt2Params::kCount};
+            static const std::pair<const char*, const char*> kRows[] = {{"mnp", "mono"}, {"wtp", "wt"}, {"hx", "hex"}, {"dxp", "fm"}, {"sfp", "sfenv"}, {"slp", "slicer"}, {"stp", "string"}, {"acp", "acid"}, {"olp", "oldtimer"}, {"ngp", "noise"}, {"chp", "chip"}, {"vcp", "vocal"}, {"grp", "granular"}, {"adp", "additive"}, {"spp", "spectral"}, {"gtp", "guitar"}, {"pdp", "pad"}, {"onp", "one"}, {"w2p", "wt2"}, {"sqp", "squee"}};
+            static const int kCounts[] = {MonoParams::kCount, WtParams::kCount, HexParams::kCount, DexedParams::kCount, SfParams::kCount, SlicerParams::kCount, StringParams::kCount, AcidParams::kCount, OldParams::kCount, NoiseGenParams::kCount, ChipParams::kCount, VocalParams::kCount, GranularParams::kCount, AdditiveParams::kCount, SpectralParams::kCount, GuitarParams::kCount, PadParams::kCount, OneParams::kCount, Wt2Params::kCount, SqueeParams::kCount};
             static_assert(std::size(kRows) == std::size(kCounts), "a count for every instrument's rows");
             for (size_t r = 0; r < std::size(kRows); ++r)
                 for (int i = 0; i < kCounts[r]; ++i)
@@ -1279,6 +1421,7 @@ void InstrumentPanel::Update()
         show("inst-pad", eng.IsPad(ch));
         show("inst-one", eng.IsOne(ch));
         show("inst-wt2", eng.IsWt2(ch));
+        show("inst-squee", eng.IsSquee(ch));
         show("inst-acid", eng.IsAcid(ch));
         show("inst-oldtimer", eng.IsOldtimer(ch));
         show("inst-noise", eng.IsNoiseGen(ch));
@@ -1358,7 +1501,7 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
                 if (AddAutomationLane(target)) { st.openAutomation = true; st.notify("AUTOMATION: " + DescribeAutoTarget(target).label); }
                 return;
             }
-        static const std::pair<const char*, const char*> kRows[] = {{"mnpdef", "mono"}, {"wtpdef", "wt"}, {"hxdef", "hex"}, {"dxpdef", "fm"}, {"sfpdef", "sfenv"}, {"slpdef", "slicer"}, {"stpdef", "string"}, {"acpdef", "acid"}, {"olpdef", "oldtimer"}, {"ngpdef", "noise"}, {"chpdef", "chip"}, {"vcpdef", "vocal"}, {"grpdef", "granular"}, {"adpdef", "additive"}, {"sppdef", "spectral"}, {"gtpdef", "guitar"}, {"pdpdef", "pad"}, {"onpdef", "one"}, {"w2pdef", "wt2"}};
+        static const std::pair<const char*, const char*> kRows[] = {{"mnpdef", "mono"}, {"wtpdef", "wt"}, {"hxdef", "hex"}, {"dxpdef", "fm"}, {"sfpdef", "sfenv"}, {"slpdef", "slicer"}, {"stpdef", "string"}, {"acpdef", "acid"}, {"olpdef", "oldtimer"}, {"ngpdef", "noise"}, {"chpdef", "chip"}, {"vcpdef", "vocal"}, {"grpdef", "granular"}, {"adpdef", "additive"}, {"sppdef", "spectral"}, {"gtpdef", "guitar"}, {"pdpdef", "pad"}, {"onpdef", "one"}, {"w2pdef", "wt2"}, {"sqpdef", "squee"}};
         for (Rml::Element* x = t; x; x = x->GetParentNode())
             for (const auto& [attr, token] : kRows)
                 if (x->HasAttribute(attr)) {
@@ -1801,6 +1944,67 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
                 const int i = g->GetAttribute<int>("w2ptog", -1);
                 if (i >= 0 && i < Wt2Params::kCount) w.Set(i, w.Get(i) >= .5f ? 0.f : 1.f);
                 refreshWt2(true);
+                return;
+            }
+    }
+    if (eng.IsSquee(ch)) { // Squee: the bank and program lists, its rows (whole steps: the classic numbers)
+        SqueeParams& q = eng.squee[ch];
+        if (e.GetId() == Rml::EventId::Change && t->GetId() == "sq-bank") { // its programs listed (loaded when one is chosen)
+            const std::string v = e.GetParameter<Rml::String>("value", "");
+            if (!syncing_ && !v.empty()) fillSqueePrograms(std::atoi(v.c_str()));
+            return;
+        }
+        if (e.GetId() == Rml::EventId::Change && t->GetId() == "sq-patch") {
+            const std::string v = e.GetParameter<Rml::String>("value", "");
+            if (syncing_ || v.empty() || squeeBank_ < 0 || squeeBank_ >= int(squeeBanks_.size())) return;
+            std::string err;
+            if (!q.LoadProgram(squeeBanks_[size_t(squeeBank_)], std::atoi(v.c_str()), err)) st.notify(err);
+            else st.touch();
+            return;
+        }
+        auto edited = [&] { q.program = -1; }; // (an edited program: no longer the bank's)
+        if (e.GetId() == Rml::EventId::Change && t->HasAttribute("sqp")) {
+            if (syncing_) return;
+            const int i = t->GetAttribute<int>("sqp", -1);
+            if (i < 0 || i >= SqueeParams::kCount) return;
+            const ParamInfo& p = SqueeParams::Params()[size_t(i)];
+            const float raw = float(std::atof(e.GetParameter<Rml::String>("value", "0").c_str()));
+            q.Set(i, p.kind == ParamInfo::Kind::Choice ? raw : ParamFromNorm(p, raw));
+            if (SqueeParams::IsPatch(i)) edited();
+            refreshSquee(false);
+            return;
+        }
+        if (e.GetId() == Rml::EventId::Dblclick) {
+            Rml::Element* d = t;
+            while (d && !d->HasAttribute("sqpdef")) d = d->GetParentNode();
+            if (d) {
+                const int i = d->GetAttribute<int>("sqpdef", -1);
+                if (i >= 0 && i < SqueeParams::kCount) { q.Set(i, SqueeParams::Params()[size_t(i)].def); if (SqueeParams::IsPatch(i)) edited(); }
+                refreshSquee(true);
+                return;
+            }
+        }
+        if (e.GetId() == Rml::EventId::Mousescroll) {
+            Rml::Element* s = t;
+            while (s && !s->HasAttribute("sqp")) s = s->GetParentNode();
+            if (s) {
+                const int i = s->GetAttribute<int>("sqp", -1);
+                if (i < 0 || i >= SqueeParams::kCount) return;
+                const ParamInfo& p = SqueeParams::Params()[size_t(i)];
+                const int dir = e.GetParameter<float>("wheel_delta_y", 0.f) < 0 ? 1 : -1;
+                const float step = e.GetParameter<int>("shift_key", 0) || p.max - p.min <= 31 ? 1.f : 2.f; // Shift: one at a time
+                q.Set(i, q.Get(i) + float(dir) * step);
+                if (SqueeParams::IsPatch(i)) edited();
+                refreshSquee(true);
+                e.StopPropagation();
+                return;
+            }
+        }
+        if (e.GetId() == Rml::EventId::Click)
+            if (Rml::Element* g = [&] { Rml::Element* x = t; while (x && !x->HasAttribute("sqptog")) x = x->GetParentNode(); return x; }()) {
+                const int i = g->GetAttribute<int>("sqptog", -1);
+                if (i >= 0 && i < SqueeParams::kCount) { q.Set(i, q.Get(i) >= .5f ? 0.f : 1.f); if (SqueeParams::IsPatch(i)) edited(); }
+                refreshSquee(true);
                 return;
             }
     }
@@ -2578,6 +2782,12 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
             });
         }
         refreshWt2(true);
+        return;
+    }
+    if (verb == "squee") { // Squee: a .syx (a file dialog), the previous / next program
+        if (!eng.IsSquee(ch)) return;
+        if (rest == "load") st.chooseSqueeBank = 1;
+        else if (rest == "prev" || rest == "next") stepSquee(rest == "next" ? 1 : -1);
         return;
     }
     if (verb == "one") { // One: .sy1 patches (load / save: a file dialog), the previous / next in the folder

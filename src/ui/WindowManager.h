@@ -91,6 +91,8 @@ private:
     void showSongMode();
     double pubBpm_ = -1;
     std::string patSig_, chSig_;
+    std::string grooveSig_;
+    bool syncingGroove_ = false;
     bool wasPlaying_ = false;
     std::map<int, std::pair<double, int>> recPending_; // key -> (start beat, velocity)
 

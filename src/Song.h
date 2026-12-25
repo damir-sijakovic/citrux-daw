@@ -17,6 +17,21 @@ struct Note {
     int velocity = 100;  // 1..127
 };
 
+// A groove (piano roll toolbar / Groove window): a timing and velocity feel the pattern plays with,
+// its notes unchanged. Steps on a grid of `base` beats, repeating; each step an offset (in steps,
+// + later) and a velocity factor (1 = as written). The amounts: how much of it is used.
+struct Groove {
+    std::string name;            // "" = none
+    double base = .25;           // beats a step
+    std::vector<float> timing;   // per step: -0.5..0.5 steps
+    std::vector<float> velocity; // per step: a factor (0.2..2)
+    float quantize = 0;          // 0..1: the notes first pulled to the grid
+    float amountTiming = 1;      // 0..1: of the groove's timing
+    float random = 0;            // 0..1: random timing (up to 1/4 step), different on every loop
+    float amountVelocity = 1;    // 0..1: of the groove's velocities
+    bool on() const { return !name.empty() && !timing.empty() && base > 0; }
+};
+
 // A pattern is a piece of MIDI for one rack channel.
 struct Pattern {
     int id = 0;
@@ -25,6 +40,7 @@ struct Pattern {
     double length = 4; // beats; loops inside longer clips
     int channel = 0;   // rack channel 0..15
     std::vector<Note> notes;
+    Groove groove;     // played with (none: as written)
 
     Note* findNote(int id);
 };
@@ -67,6 +83,7 @@ struct Song {
     std::vector<Clip> clips;
     std::vector<AutoLane> automation;
     double bpm = 120.0;
+    double grooveAmount = 1; // every pattern's groove scaled by this (0..1.3)
 
     Pattern* findPattern(int id);
     Clip* findClip(int id);

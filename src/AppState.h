@@ -58,6 +58,7 @@ struct AppState {
     float uiScale = 1.f;      // on top of the screen's own scale
     float screenScale = 1.f;  // the monitor's content scale (main.cpp)
     std::string showWindow, hideWindow; // requests (the remote): a window to open / close
+    int chooseSqueeBank = 0;            // request: a file dialog for the selected Squee channel: 1 load a .syx bank
     int chooseWt2 = -1;                 // request: a file dialog for the selected Wavetable 2 channel: osc 0..2 a .wav table, 3..5 any audio to make one from
     int chooseSy1 = 0;                  // request: a file dialog for the selected One channel: 1 load a .sy1, 2 save one
     bool chooseSpectralPicture = false; // request: file dialog for the selected Spectral channel's picture
@@ -132,7 +133,7 @@ std::vector<int> UsedChannels();
 std::vector<int> RackChannels(); // in use, without the Audio Clips (the Channel rack, mixer, pickers)
 std::vector<int> ClipChannels(); // the Audio Clips (the Audio Clips window)
 void UseChannel(int ch);         // show a slot in the rack (e.g. when something gives it an instrument)
-enum class Instrument { SoundFont, Sample, HexWave, Wavetable, Dexed, Mono, Slicer, PlaylistSample, Drums, String, Acid, Oldtimer, NoiseGen, Empty, Chip, DrumSampler, Vocal, Granular, Additive, Spectral, Guitar, Pad, One, Wavetable2 }; // Dexed = "FM (Dexed)"
+enum class Instrument { SoundFont, Sample, HexWave, Wavetable, Dexed, Mono, Slicer, PlaylistSample, Drums, String, Acid, Oldtimer, NoiseGen, Empty, Chip, DrumSampler, Vocal, Granular, Additive, Spectral, Guitar, Pad, One, Wavetable2, Squee }; // Dexed = "FM (Dexed)"
 int AddInstrument(Instrument kind); // lowest free slot: SoundFont piano, empty sampler or HexWave synth; -1 if full
 void ReplaceInstrument(int ch, Instrument kind); // a new instrument on the channel; its patterns, mixer and effects stay
 // Blocks (resources/presets/block): a pattern with its channel's instrument and effects (no

@@ -137,7 +137,7 @@ void PianoRollView::Checkpoint()
     Pattern* p = pattern();
     if (!p) return;
     if (!undo_.empty() && same(undo_.back(), *p)) return; // nothing changed since the last one
-    undo_.push_back({p->id, p->notes, p->length});
+    undo_.push_back({p->id, p->notes, p->length, p->groove});
     if (undo_.size() > kUndoSteps) undo_.erase(undo_.begin());
     redo_.clear(); // a new edit: what was undone stays undone
 }
@@ -150,9 +150,10 @@ bool PianoRollView::Undo()
         undo_.pop_back();
         Pattern* p = State().song.findPattern(s.pattern);
         if (!p || same(s, *p)) continue;
-        redo_.push_back({p->id, p->notes, p->length});
+        redo_.push_back({p->id, p->notes, p->length, p->groove});
         p->notes = std::move(s.notes);
         p->length = s.length;
+        p->groove = std::move(s.groove);
         if (State().currentPattern != p->id) State().selectPattern(p->id); // show what changed
         sel_.clear();
         State().touch();
@@ -169,9 +170,10 @@ bool PianoRollView::Redo()
         redo_.pop_back();
         Pattern* p = State().song.findPattern(s.pattern);
         if (!p || same(s, *p)) continue;
-        undo_.push_back({p->id, p->notes, p->length});
+        undo_.push_back({p->id, p->notes, p->length, p->groove});
         p->notes = std::move(s.notes);
         p->length = s.length;
+        p->groove = std::move(s.groove);
         if (State().currentPattern != p->id) State().selectPattern(p->id);
         sel_.clear();
         State().touch();

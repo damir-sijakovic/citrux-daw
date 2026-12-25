@@ -107,7 +107,7 @@ private:
     std::vector<Orig> orig_;
     int anchorId_ = 0, anchorKey_ = -1;
     float scroll0_ = 0, laneH0_ = 0;
-    struct Snapshot { int pattern; std::vector<Note> notes; double length; };
+    struct Snapshot { int pattern; std::vector<Note> notes; double length; Groove groove; }; // (Commit groove: the groove comes back too)
     std::vector<Snapshot> undo_, redo_;
     static bool same(const Snapshot& s, const Pattern& p);
     std::vector<Note> undoNotes_; // Quantize window undo

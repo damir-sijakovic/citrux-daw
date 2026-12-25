@@ -28,6 +28,7 @@
 #include "ui/EffectsPanel.h"
 #include "ui/InstrumentPanel.h"
 #include "ui/QuantizePanel.h"
+#include "ui/GroovePanel.h"
 #include "ui/ClipsPanel.h"
 #include "ui/SettingsPanel.h"
 #include "ui/ColorScheme.h"
@@ -158,6 +159,7 @@ struct App {
     daw::EffectsPanel effects;
     daw::InstrumentPanel instrument;
     daw::QuantizePanel quantize;
+    daw::GroovePanel groove;
     daw::ClipsPanel clips;
     daw::SettingsPanel settings;
     daw::AutomationPanel automation;
@@ -302,6 +304,17 @@ void setupCallbacks(GLFWwindow* w)
             for (char& c : ext) c = char(std::tolower(static_cast<unsigned char>(c)));
             if (ext == ".sf2") { daw::State().pendingSf = p; break; }
             if (ext == ".wav" || ext == ".flac" || ext == ".ogg") { daw::UseChannel(daw::State().channel); daw::AssignSample(daw::State().channel, p); break; }
+            if (ext == ".syx") { // a Squee program dump: onto the selected Squee channel, else a new one (other .syx: not here)
+                std::vector<daw::SqueeProgram> progs;
+                std::string err;
+                if (!daw::ReadSqueeBank(p, progs, err)) { daw::State().notify(err); break; }
+                int ch = daw::State().channel;
+                if (!daw::Audio().IsSquee(ch)) ch = daw::AddInstrument(daw::Instrument::Squee);
+                if (ch < 0) break;
+                if (!daw::Audio().squee[ch].LoadProgram(p, 0, err)) daw::State().notify(err);
+                else { daw::State().notify("LOADED " + daw::Audio().squee[ch].patchName); daw::State().touch(); }
+                break;
+            }
             if (ext == ".sy1") { // a One patch: onto the selected One channel, else a new One channel
                 int ch = daw::State().channel;
                 if (!daw::Audio().IsOne(ch)) ch = daw::AddInstrument(daw::Instrument::One);
@@ -522,6 +535,7 @@ int main(int argc, char** argv)
     app.effects.Attach(doc);
     app.instrument.Attach(doc);
     app.quantize.Attach(doc);
+    app.groove.Attach(doc);
     app.clips.Attach(doc);
     app.settings.Attach(doc);
     app.automation.Attach(doc);
@@ -573,6 +587,7 @@ int main(int argc, char** argv)
         app.effects.Update();
         app.instrument.Update();
         app.quantize.Update();
+        app.groove.Update();
         app.clips.Update();
         app.settings.Update();
         app.automation.Update();

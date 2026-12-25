@@ -214,6 +214,11 @@ def t_instrument(a):
         words += ["patch=%s" % a["one_patch"]] if a.get("one_patch") else []
         words += ["preset=%s" % a["one"]] if isinstance(a.get("one"), str) else []
         return daw("one", ch, *(words + ["%s=%s" % (k, value(v)) for k, v in (a.get("one_params") or {}).items()]))
+    if a.get("squee") or a.get("squee_params") or a.get("squee_syx"): # Squee: an 80s three-oscillator wavetable synth, plays .syx program dumps
+        words = ["syx=%s" % a["squee_syx"]] if a.get("squee_syx") else []
+        words += ["patch=%s" % a["squee_patch"]] if a.get("squee_patch") else []
+        words += ["preset=%s" % a["squee"]] if isinstance(a.get("squee"), str) else []
+        return daw("squee", ch, *(words + ["%s=%s" % (k, value(v)) for k, v in (a.get("squee_params") or {}).items()]))
     if a.get("pad") or a.get("pad_params"): # Pad: FFT-built wide partials
         words = ["preset=%s" % a["pad"]] if isinstance(a.get("pad"), str) else []
         return daw("pad", ch, *(words + ["%s=%s" % (k, value(v)) for k, v in (a.get("pad_params") or {}).items()]))
@@ -264,7 +269,7 @@ def t_write_pattern(a):
 
 
 def t_get_pattern(a):
-    return daw("pattern", "notecircle", a["pattern_id"])
+    return daw("pattern", a["pattern_id"])
 
 
 def t_delete_pattern(a):
@@ -341,6 +346,24 @@ def t_quantize(a):
             "end": "end", "end_strength_percent": "endstrength", "swing_percent": "swing", "scale": "scale", "root": "root",
             "direction": "dir"}
     return daw("quantize", a["pattern_id"], *opts(a, keys))
+
+
+def t_groove(a):
+    if a.get("global_amount_percent") is not None:
+        daw("grooveamount", a["global_amount_percent"])
+    if a.get("pattern_id") is None:
+        return daw("grooves")
+    words = []
+    if a.get("groove"):
+        words.append(a["groove"])
+    if a.get("midi"):
+        words.append("midi=" + a["midi"])
+    keys = {"base": "base", "quantize_percent": "quantize", "timing_percent": "timing", "random_percent": "random",
+            "velocity_percent": "velocity"}
+    words += opts(a, keys)
+    if a.get("action"):
+        words.append(a["action"])
+    return daw("groove", a["pattern_id"], *words)
 
 
 def t_transport(a):
@@ -552,6 +575,18 @@ TOOLS = [
           "string": {"type": "boolean"}, "string_params": {"type": "object"},
           "guitar": {"type": ["boolean", "string"]}, "guitar_params": {"type": "object"},
           "pad": {"type": ["boolean", "string"]}, "pad_params": {"type": "object"}, "one": {"type": ["boolean", "string"]}, "one_params": {"type": "object"}, "one_sy1": {"type": "string"}, "one_bank": {"type": "string"}, "one_patch": {"type": ["string", "integer"]},
+          "squee": {"type": ["boolean", "string"], "description": "Squee: true, or a preset name (Glass Keys, Digital Strings, Formant Choir, Sync Lead, Thump Bass, Chime Pad, Brass Section, Grit Growl, Kalimba, AM Bells...)"},
+          "squee_syx": {"type": "string", "description": "Squee: a .syx program dump (1 or 40 programs of the classic 80s format) to load"},
+          "squee_patch": {"type": ["string", "integer"], "description": "Squee: the program in that .syx, by name or number (1 = the first)"},
+          "squee_params": {"type": "object", "description": "Squee parameters in the classic units: osc1wave (Saw, Bell, Sine, Square, Pulse, Noise 1-3, Bass, Piano, "
+                           "El piano, Voice 1-3, Kick, Reed, Organ, Synth 1-3, Formant 1-5, String, Brass, Clav, Chime, Mallet, Pluck, Log drum, Snare, Hi-hat...), "
+                           "osc1octave -3..+5, osc1semitone 0..11, osc1fine 0..31, osc1level 0..63, osc1on, osc1pitchmod1source / osc1levelmod1source "
+                           "(LFO 1-3, Env 1-4, Velocity, Velocity 2, Keyboard, Keyboard 2, Mod wheel, Pedal, Breath, Pressure, Off) with "
+                           "osc1pitchmod1amount / osc1levelmod1amount -63..63 (also ...mod2...; osc2..., osc3...); cutoff 0..127 (a note number), "
+                           "resonance 0..31, keytracking 0..63, filtermod1source / filtermod1amount, filtermod2...; env1..env4 l1 l2 l3 -63..63, "
+                           "t1..t4 0..63, velocitylevel, t1velocity, keydecay (env4 is the amp); lfo1..lfo3 wave triangle|saw|square|noise, "
+                           "frequency 0..63, l1, l2, delay, depthsource; finallevel, pan 0..15, sync, am, mono, glide 0..63, cycle, saturation %, "
+                           "bendrange, volume dB"},
           "acid": {"type": "boolean"}, "acid_params": {"type": "object"},
           "oldtimer": {"type": "boolean"}, "oldtimer_params": {"type": "object"},
           "noise": {"type": "boolean"}, "noise_params": {"type": "object"},
@@ -611,6 +646,20 @@ TOOLS = [
          "the lane's points). list_targets_for_channel=N lists what can be automated there; clear=true removes a lane (or all).",
          {"target": {"type": "string"}, "points": {"type": "array", "items": {"type": "array"}},
           "list_targets_for_channel": {"type": "string"}, "clear": {"type": "boolean"}}),
+    tool("daw_groove", t_groove,
+         "A pattern's groove: a feel (timing pushes / drags and accents) it plays with, its notes unchanged. Without "
+         "pattern_id: lists the grooves. groove: a name from the list (e.g. \"Swing 16 58\", \"Head Nod\", \"Laid Back\", "
+         "\"Pushed Hats\", \"Drunk Drummer\", \"Accents 4\") or \"none\"; midi: a MIDI file (a played drum loop) whose "
+         "feel becomes a new groove, saved and used. base 1/4|1/8|1/8t|1/16|1/16t|1/32 (the grid its steps sit on: a 16th "
+         "swing with base 1/8 swings the eighths); quantize_percent (notes first pulled to the grid), timing_percent, "
+         "random_percent (up to 1/4 step, different each loop), velocity_percent (how much of its accents); "
+         "global_amount_percent 0-130 for every pattern. action: extract (a groove from the pattern's notes, saved) or "
+         "commit (the groove written into the notes, then off).",
+         {"pattern_id": {"type": "integer"}, "groove": {"type": "string"}, "midi": {"type": "string"},
+          "base": {"type": "string"}, "quantize_percent": {"type": "number"}, "timing_percent": {"type": "number"},
+          "random_percent": {"type": "number"}, "velocity_percent": {"type": "number"},
+          "global_amount_percent": {"type": "number"}, "action": {"type": "string", "enum": ["extract", "commit"]}},
+         []),
     tool("daw_quantize", t_quantize,
          "Quantize all notes of a pattern: grid like 1/16, 1/12 (triplet) or 1/8d (dotted); start on/off with "
          "strength_percent (100 = exact) and sensitivity_percent (only notes this close to the grid move); end "
@@ -655,7 +704,9 @@ Times: beats (quarter notes), 4 beats = 1 bar, pattern note starts are relative 
 Besides SoundFont presets a channel can be a WAV sampler, the HexWave synth, FM (Dexed), an exact
 Yamaha DX7 playing DX7 voices (daw_set_instrument fm=true, fm_voice), a wavetable synth
 (daw_set_instrument wavetable=true, wavetable_params), Wavetable 2 with warps, two filters and a mod matrix
-(wavetable2=true, wavetable2_params), the Mono bass synth (mono=true, mono_params), or the
+(wavetable2=true, wavetable2_params), Squee, an 80s three-oscillator wavetable synth that also loads
+.syx program dumps of that era (squee=true or a preset, squee_syx, squee_patch, squee_params),
+the Mono bass synth (mono=true, mono_params), or the
 Drum Synth (drums=true, drum_pads): synthesized drums on every General MIDI drum key (35-81).
 Channel 10 is GM drums (bank 128): 36 kick, 38 snare, 37 side stick, 39 clap, 42 closed hat, 44 pedal hat,
 46 open hat, 41/43/45/47/48/50 toms, 49 crash, 51 ride, 54 tambourine, 56 cowbell.
@@ -665,6 +716,8 @@ give an instrument, a pattern, an effect or a mixer setting is added to the rack
 Note effects ("arp" Arpeggiator, "glide" Note Glide) go on channels, before the instrument; daw_effect
 add places them first in the chain automatically; the order is the processing order. For a sliding arp
 add the Arpeggiator first, then Note Glide (arp gate=100, glide mode=Legato).
+Grooves (daw_groove): give a pattern a feel without moving its notes, e.g. "Swing 16 58" on hats, "Head Nod" or
+"Laid Back" on drums; the same groove on the parts that should sit together.
 Sidechain pumping: add a "sidechain" effect on the trigger (e.g. the kick channel; mute=on for a silent
 ghost trigger), note its name "Sidechain #N", then on the ducked channel add a compressor with
 params {"sidechain": N, "threshold": -30, "ratio": 8, "attack": 1, "release": 150}.

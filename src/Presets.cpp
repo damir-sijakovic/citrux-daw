@@ -178,6 +178,7 @@ void startSynth(int ch, const std::string& kind)
     else if (kind == "pad") eng.SetPad(ch);
     else if (kind == "one") eng.SetOne(ch);
     else if (kind == "wavetable2") MakeWt2Synth(ch);
+    else if (kind == "squee") eng.SetSquee(ch);
     else if (kind == "acid") eng.SetAcidSynth(ch);
     else if (kind == "oldtimer") eng.SetOldtimer(ch);
     else if (kind == "noise") eng.SetNoiseGen(ch);
@@ -204,6 +205,7 @@ std::string InstrumentKind(int ch)
     if (eng.IsPad(ch)) return "pad";
     if (eng.IsOne(ch)) return "one";
     if (eng.IsWt2(ch)) return "wavetable2";
+    if (eng.IsSquee(ch)) return "squee";
     if (eng.IsAcid(ch)) return "acid";
     if (eng.IsOldtimer(ch)) return "oldtimer";
     if (eng.IsNoiseGen(ch)) return "noise";
@@ -270,6 +272,9 @@ bool SaveInstrumentPreset(int ch, const std::string& path, std::string& error)
                   << (i == DrumPadParams::kKey ? float(DrumPadParams::KeyOf(kit.Get(p, i))) : kit.Get(p, i)) << "\n";
     } else if (kind == "hexwave") {
         o << paramLines(HexParams::Params(), [&](int i) { return eng.hex[ch].Get(i); });
+    } else if (kind == "squee") {
+        o << paramLines(SqueeParams::Params(), [&](int i) { return eng.squee[ch].Get(i); });
+        o << "patchname=" << eng.squee[ch].patchName << "\n";
     } else if (kind == "wavetable2") {
         for (int k = 0; k < Wt2Params::kOscs; ++k) o << char('a' + k) << "=" << wt2TableToFile(eng.wt2[ch].table[k]) << "\n";
         o << paramLines(Wt2Params::Params(), [&](int i) { return eng.wt2[ch].Get(i); });
@@ -370,6 +375,13 @@ bool LoadInstrumentPreset(int ch, const std::string& path, std::string& error)
         applyParams(HexParams::Params(), v, [&](int i, float x) { if (i != HexParams::kWave) h.Set(i, x); });
         if (auto it = v.find(key(HexParams::Params()[HexParams::kWave].name)); it != v.end()) // last: a wave sets its own shape
             if (int(std::atof(it->second.c_str())) != HexParams::Custom) h.Set(HexParams::kWave, float(std::atof(it->second.c_str())));
+    } else if (kind == "squee") {
+        SqueeParams& q = eng.squee[ch];
+        q.Reset();
+        applyParams(SqueeParams::Params(), v, [&](int i, float x) { q.Set(i, x); });
+        if (auto it = v.find("patchname"); it != v.end()) q.patchName = it->second;
+        q.bankFile.clear();
+        q.program = -1;
     } else if (kind == "wavetable2") {
         Wt2Params& w = eng.wt2[ch];
         w.Reset();
@@ -597,6 +609,55 @@ void RandomizeInstrument(int ch)
         if (!tables.empty())
             for (std::string& t : w.table) t = rnd() < .1f ? DefaultDrawnTableId() : tables[size_t(rndi(0, int(tables.size()) - 1))].id;
         MakeWt2Synth(ch);
+    } else if (kind == "squee") { // another program: waves, pitches, filter, envelopes, LFOs; the voice settings and volume stay
+        using P = SqueeParams;
+        P& q = eng.squee[ch];
+        for (int o = 0; o < 3; ++o) {
+            const int b = P::Osc(o);
+            q.Set(b + P::kWave, float(rnd() < .7f ? rndi(0, 31) : rndi(32, P::kWaves - 1)));
+            q.Set(b + P::kOct, float(rnd() < .6f ? 3 : rndi(2, 4)));
+            q.Set(b + P::kSemi, rnd() < .75f ? 0.f : float(rndi(0, 11)));
+            q.Set(b + P::kFine, rnd() < .5f ? 0.f : float(rndi(0, 8)));
+            q.Set(b + P::kLevel, o == 0 ? float(rndi(50, 63)) : rnd() < .35f ? 0.f : float(rndi(35, 63)));
+            q.Set(b + P::kOn, o == 0 || q.Get(b + P::kLevel) > 0 ? 1.f : 0.f);
+            q.Set(b + P::kPSrc1, rnd() < .5f ? float(P::kSrcOff) : float(rndi(0, 2))); // an LFO now and then
+            q.Set(b + P::kPAmt1, rnd(0, 6));
+            q.Set(b + P::kPSrc2, float(P::kSrcOff));
+            q.Set(b + P::kASrc1, rnd() < .75f ? float(P::kSrcOff) : float(rndi(0, 6)));
+            q.Set(b + P::kAAmt1, rnd(-40, 40));
+            q.Set(b + P::kASrc2, float(P::kSrcOff));
+        }
+        q.Set(P::kSync, rnd() < .15f ? 1.f : 0.f);
+        q.Set(P::kAM, rnd() < .1f ? 1.f : 0.f);
+        q.Set(P::kCutoff, rnd(20, 100));
+        q.Set(P::kRes, rnd() < .5f ? rnd(0, 8) : rnd(8, 26));
+        q.Set(P::kKeyTrack, rnd(20, 63));
+        q.Set(P::kFSrc1, float(rndi(4, 6))); // env 1..3
+        q.Set(P::kFAmt1, rnd(-10, 63));
+        q.Set(P::kFSrc2, rnd() < .7f ? float(P::kSrcOff) : float(rndi(0, 2)));
+        q.Set(P::kFAmt2, rnd(-20, 20));
+        for (int e = 0; e < 4; ++e) {
+            const int b = P::Env(e);
+            q.Set(b + P::kL1, e == 3 ? 63.f : rnd(-20, 63));
+            q.Set(b + P::kL2, rnd(e == 3 ? 20 : -40, 63));
+            q.Set(b + P::kL3, rnd(e == 3 ? 0 : -40, e == 3 ? 63 : 40));
+            q.Set(b + P::kT1, rnd() < .6f ? 0.f : rnd(0, 40));
+            q.Set(b + P::kT2, rnd(10, 45));
+            q.Set(b + P::kT3, rnd(10, 50));
+            q.Set(b + P::kT4, rnd(10, 45));
+            q.Set(b + P::kVelLevel, rnd() < .5f ? 0.f : rnd(5, 40));
+        }
+        for (int l = 0; l < 3; ++l) {
+            const int b = P::Lfo(l);
+            q.Set(b + P::kLWave, float(rndi(0, 3)));
+            q.Set(b + P::kLFreq, rnd(10, 45));
+            q.Set(b + P::kLL1, rnd() < .6f ? 0.f : rnd(0, 30));
+            q.Set(b + P::kLL2, rnd() < .5f ? 0.f : rnd(0, 40));
+            q.Set(b + P::kLDelay, rnd() < .6f ? 0.f : rnd(0, 40));
+            q.Set(b + P::kLMod, rnd() < .5f ? float(P::kSrcOff) : 11.f); // the wheel
+        }
+        q.Set(P::kCycle, 0);
+        q.patchName = "RANDOM";
     } else if (kind == "fm") {
         DexedParams& d = eng.dexed[ch];
         const uint8_t ops = d.voice[155];
@@ -628,6 +689,7 @@ void ResetInstrument(int ch)
     else if (kind == "hexwave") eng.hex[ch].Reset();
     else if (kind == "wavetable") { eng.wt[ch].Reset(); MakeWavetableSynth(ch); }
     else if (kind == "wavetable2") { eng.wt2[ch].Reset(); MakeWt2Synth(ch); }
+    else if (kind == "squee") eng.squee[ch].Reset();
     else if (kind == "fm") { eng.dexed[ch].Reset(); eng.SendDexedVoice(ch); }
     State().touch();
 }

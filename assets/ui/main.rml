@@ -182,9 +182,12 @@
 				<div class="mitem msub">Tools<span class="mcaret">▸</span>
 					<div class="menu submenu metal">
 						<div class="mitem" act="qzopen" title="Grid, strength, swing, scale">Quantize...</div>
+						<div class="mitem" act="groovewin" title="The pattern's groove and its amounts; extract, from MIDI, commit">Groove...</div>
 					</div>
 				</div>
 				<div class="mitem" act="prtrim" title="Move every note to the start (the first one on beat 1, the spacing kept); the pattern shrinks to whole bars around them. Ctrl+Z undoes it.">Trim</div>
+				<div class="mitem" act="grextract" title="Make a groove from this pattern's notes (their timing and accents on the 1/16 grid, or the groove's base), saved in resources/presets/groove for other patterns">Extract groove</div>
+				<div class="mitem" act="grcommit" title="Write the pattern's groove into its notes (they move, their velocities change), then turn the groove off. Ctrl+Z undoes it.">Commit groove</div>
 				<div class="mitem" act="prspread" title="Stretch the selected notes (none selected: all) in time: the first stays, the starts and lengths scale so the last one ends at the end of the pattern. Ctrl+Z undoes it.">Spread</div>
 				<div class="mitem" act="pradapt" title="Guess the selected notes' grid (none selected: all), put them evenly on it and pick the largest musical step (1/32 to 2 beats, triplets, dotted) that fits them into the pattern. Ctrl+Z undoes it.">Adapt</div>
 				<div class="mitem msub">Selection<span class="mcaret">▸</span>
@@ -220,6 +223,9 @@
 					<div class="vnum screen" id="pr-bars">4</div>
 					<div class="arrows"><div class="abtn" act="prbars:+">▲</div><div class="abtn" act="prbars:-">▼</div></div>
 					<div class="btn" act="quantize" title="Quantize the selection (or all notes) to the snap (Ctrl+Q)">Quant</div>
+					<span class="label">Groove</span>
+					<select id="pr-groove" style="width: 120dp;" title="The feel this pattern plays with: timing and accents (its notes stay as they are)"></select>
+					<div class="btn" act="groovewin" title="The Groove window: base, quantize, timing, random, velocity, the global amount; extract, from MIDI, commit">⋯</div>
 					<div class="grow"/>
 					<div class="btn sq" act="przoom:out">−</div>
 					<div class="btn sq" act="przoom:in">+</div>
@@ -252,6 +258,7 @@
 				<div class="mitem" act="rackrep:vocal">Vocal (MBROLA voice)</div>
 				<div class="mitem" act="rackrep:granular">Granular</div>
 				<div class="mitem" act="rackrep:onesynth">One (classic VA, plays .sy1)</div>
+				<div class="mitem" act="rackrep:squee">Squee (80s wavetable, plays .syx)</div>
 				<div class="mitem" act="rackrep:padsynth">Pad (wide FFT partials)</div>
 				<div class="mitem" act="rackrep:additive">Additive (16 partials)</div>
 				<div class="mitem" act="rackrep:spectral">Spectral (paint the sound)</div>
@@ -279,6 +286,7 @@
 						<option value="vocal">Vocal (MBROLA voice)</option>
 						<option value="granular">Granular</option>
 						<option value="onesynth">One (classic VA, plays .sy1)</option>
+						<option value="squee">Squee (80s wavetable, plays .syx)</option>
 						<option value="padsynth">Pad (wide FFT partials)</option>
 						<option value="additive">Additive (16 partials)</option>
 						<option value="spectral">Spectral (paint the sound)</option>
@@ -422,6 +430,23 @@
 				</div>
 			</div>
 			<div class="rs" act="resize:quantize"/>
+		</div>
+		<div class="win" id="win-groove">
+			<div class="wt" act="move:groove"><span class="wtitle">Groove</span><div class="btn" act="close:groove">×</div></div>
+			<div class="wb">
+				<div id="gr-params" class="instbody hexbody"></div>
+				<div class="irow2 qzfoot">
+					<span class="qzinfo" id="gr-info">-</span><div class="grow"/>
+				</div>
+				<div class="irow2 qzfoot">
+					<div class="btn" act="gr:reset" title="Quantize, timing, random and velocity to their defaults">Reset</div>
+					<div class="btn" act="grextract" title="A groove from this pattern's notes, saved for other patterns">Extract</div>
+					<div class="btn" act="gr:midi" title="A groove from a MIDI file (a played drum loop): saved, then used on this pattern">From MIDI...</div>
+					<div class="grow"/>
+					<div class="btn qzapply" id="gr-commit" act="grcommit" title="Write the groove into the notes, then turn it off (Ctrl+Z undoes it)">Commit</div>
+				</div>
+			</div>
+			<div class="rs" act="resize:groove"/>
 		</div>
 		<div class="win" id="win-instrument">
 			<div class="wt" act="move:instrument"><div class="btn tri" id="inst-menu-btn" act="instmenu" title="Presets: load, save, randomize, reset"><div/><div/><div/></div><span class="wtitle" id="inst-title">Instrument</span><div class="btn" act="close:instrument">×</div></div>
@@ -721,6 +746,29 @@
 					<div id="acid-filter"></div>
 					<div class="fmhead">Accent / slide</div>
 					<div id="acid-play"></div>
+				</div>
+				<div id="inst-squee" class="instbody hexbody">
+					<div class="irow2"><span class="label">Program</span><div class="screen ival" id="sq-name">INIT</div>
+						<div class="btn" act="squee:prev" title="The previous program (on into the previous bank)">&lt;</div>
+						<div class="btn" act="squee:next" title="The next program (on into the next bank)">&gt;</div>
+						<div class="btn" act="squee:load" title="Load a .syx program dump (one program or a bank of 40, the classic 80s format)">Load .syx...</div></div>
+					<div class="irow2"><span class="label">Bank</span><select id="sq-bank" title="The .syx banks in Documents/citrux-files/squee (and the one loaded)"></select><select id="sq-patch" title="The bank's programs"></select></div>
+					<div class="vtool metal wrap dxtabs">
+						<div class="btn on" id="sq-tb0" act="itab:sq:0" title="Oscillator 1: wave, pitch, its modulations, its amplifier">Osc 1</div>
+						<div class="btn" id="sq-tb1" act="itab:sq:1" title="Oscillator 2">Osc 2</div>
+						<div class="btn" id="sq-tb2" act="itab:sq:2" title="Oscillator 3">Osc 3</div>
+						<div class="btn" id="sq-tb3" act="itab:sq:3" title="The 4-pole low pass, the final level, pan, saturation">Filter</div>
+						<div class="btn" id="sq-tb4" act="itab:sq:4" title="The four envelopes (3 levels, 4 times; envelope 4 is the amp)">Env</div>
+						<div class="btn" id="sq-tb5" act="itab:sq:5" title="The three LFOs (delay, depth source)">LFO</div>
+						<div class="btn" id="sq-tb6" act="itab:sq:6" title="Sync, AM, mono / glide, restarts, cycle, bend range, volume">Voice</div>
+					</div>
+					<div id="sq-t0"><div id="sq-r0"></div></div>
+					<div id="sq-t1" style="display: none;"><div id="sq-r1"></div></div>
+					<div id="sq-t2" style="display: none;"><div id="sq-r2"></div></div>
+					<div id="sq-t3" style="display: none;"><div id="sq-r3"></div></div>
+					<div id="sq-t4" style="display: none;"><div id="sq-r4"></div></div>
+					<div id="sq-t5" style="display: none;"><div id="sq-r5"></div></div>
+					<div id="sq-t6" style="display: none;"><div id="sq-r6"></div></div>
 				</div>
 				<div id="inst-one" class="instbody hexbody">
 					<div class="irow2"><span class="label">Patch</span><div class="screen ival" id="one-name">INIT</div>

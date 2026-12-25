@@ -14,7 +14,7 @@ with or endorsed by Image-Line.
 or PipeWire support yet).
 
 * **Instruments**: SoundFont (one `.sf2` per channel), Sampler, Drum Sampler, Slicer, Drum Synth,
-  HexWave, Wavetable, Wavetable 2, FM (Dexed, and an exact DX7), Mono, Acid, Oldtimer, Strings, Guitar, Pad, One (plays Synth1 `.sy1` patches), Chip, Granular,
+  HexWave, Wavetable, Wavetable 2, FM (Dexed, and an exact DX7), Mono, Acid, Oldtimer, Strings, Guitar, Pad, One (plays Synth1 `.sy1` patches), Squee (80s wavetable, plays ESQ-1 / SQ-80 `.syx` programs), Chip, Granular,
   Additive, Spectral (paint the sound), Noise and a singing voice (MBROLA).
 * **68 effects**: audio effects (dynamics, filters, delays, reverbs, convolution, distortion,
   spectral and guitar pedals), modulators, and note effects that sit before the instrument
@@ -354,6 +354,38 @@ songs, presets and recordings in `~/Documents/citrux-files`, settings in `~/.con
     Remote: `one <ch> sy1=/path/patch.sy1`, `one <ch> bank=Lunatique patch=3` (a name or a number),
     `sy1_banks` / `sy1_banks Lunatique` (the banks, a bank's patches),
     `one <ch> preset="Acid Bass" cutoff=50 playmode=mono`.
+* **Squee** (Add instrument… > Squee): an 80s digital-wavetable synth in the style of the
+  three-oscillator machines of that era (the ESQ-1 / SQ-80 class), and it **loads their program dumps**
+  (`.syx`, one program or a bank of 40), so the thousands of free programs on the web play. Its 75 waves
+  are made here from their descriptions (single cycles stored as 8-bit, noise loops, one-shot attacks
+  such as plucks, chiffs and drum hits); none is sampled from any instrument. Settings keep the
+  classic numbers (levels -63..63, times 0..63, cutoff 0..127) so programs load as they are. In tabs:
+  - **Osc 1 / 2 / 3**: wave, octave, semitone, fine; two pitch modulations and an amplifier (level, on,
+    two level modulations) each. A modulation is a source (LFO 1-3, Env 1-4, Velocity, Velocity 2,
+    Keyboard, Keyboard 2, Mod wheel, Pedal (CC 4), Breath (CC 2)) and an amount -63..63.
+  - **Filter**: a 4-pole low pass, cutoff (a note number), resonance, key tracking (63 = the cutoff
+    follows the keys), two modulations; the final level, pan and its modulation, saturation, Muffle.
+  - **Env**: four envelopes (three levels, four times, velocity to level, velocity to attack, key to
+    decay, 2nd release: a slower release that ends in a long tail); envelope 4 is the amp. **LFO**: three (triangle / saw / square / noise, rate, depth from L1
+    to L2 over the delay, a depth source such as the mod wheel, reset, humanize).
+  - **Voice**: Waves (Built-in or Sampled, below), sync, AM (osc 1 by osc 2), osc / envelope / voice
+    restart, mono with glide, Cycle (the envelopes loop, no sustain), bend range, volume.
+  - **Sampled waves** (optional, local only; nothing ships): recordings of the 75 waves in
+    `Documents/citrux-files/squee/waves`, read the first time a Squee plays. `wNN-KK-loop.wav` is a loop and
+    `wNN-KK-shot.wav` a one-shot of wave NN played at key KK; `wNN-KK.wav` (1024 frames) is a single cycle.
+    A wave can have several KK: a key plays the one at or below it. With **Waves: Sampled** (the default)
+    a wave with files plays them, any other the built-in one; songs keep the switch, so a song made with
+    a sampled set sounds different where the set is missing.
+  - **Programs**: *Load .syx…* (a dump; a `.syx` dropped on the window also loads into the selected
+    Squee channel, or a new one), and **<** / **>** step through the bank's programs, on into the
+    next bank. The **Bank** list holds every `.syx` under `Documents/citrux-files/squee` (folders too);
+    choosing a program loads it. No programs ship: put your banks there.
+  - 21 presets of our own in `presets/instrument/squee` (keys, strings, choir, leads, basses, plucks,
+    bells, organ, brass, drones); ☰ presets, Randomize (a new sound; voice settings and volume stay),
+    Reset (a plain saw). Every setting can be automated. Songs keep the sound, the program's name, its
+    bank and number.
+    Remote: `squee <ch> syx=/path/bank.syx patch=5` (a name or a number), `squee <ch> patch=6` (the same
+    bank), `squee_bank /path/bank.syx` (its programs), `squee <ch> preset="Glass Keys" cutoff=70 mono=on`.
 * **Guitar** (Add instrument… > Guitar): Revitar 2's physically modelled guitar (by C. Lawrence
   Zitnick III; github.com/SwooshyCueb/Revitar2, MPL-2.0; its synthesis is in
   `src/audio/GuitarSynth.*`). Six strings, each up to 120 masses joined by springs; a pick pulls a
@@ -1057,6 +1089,22 @@ songs, presets and recordings in `~/Documents/citrux-files`, settings in `~/.con
     shuffle); **Scale** quantization (14 scales, root, nearest / up / down). **Apply** works on the
     selected notes, or on all notes of the pattern; **Undo** puts back the notes from before the
     last Apply. The toolbar's Quant button (Ctrl+Q) still snaps to the piano roll's snap at once.
+  - **Grooves** (piano roll toolbar: **Groove** and ⋯; ☰ menu > Tools > Groove…): a pattern plays
+    with a feel, its notes unchanged. A groove is steps on a grid, each a timing offset (earlier or
+    later) and an accent; the time between two steps is warped in proportion, so straight 16ths
+    follow an 8th swing. 24 grooves in `presets/groove` (Swing 16 at 52-66 %, Swing 8 at 54-66 %,
+    Triplet Shuffle, Lazy Backbeat, Pushed Hats, Laid Back, Head Nod, House Shuffle, Drunk Drummer,
+    Rushing, Samba 16, Accents 4 / 8); drag one from the browser onto the piano roll, or pick it in
+    the toolbar. The **Groove window**: **Base** (the grid its steps sit on, 1/4-1/32, triplets),
+    **Quantize** (the notes pulled to the grid first), **Timing**, **Random** (up to a quarter step,
+    different on every loop), **Velocity** (how much of its accents), and the song's **Global
+    amount** (0-130 %, every pattern). **Extract** (also in the ☰ menu) makes a groove from the
+    pattern's notes and saves it for other patterns; **From MIDI…** makes one from a MIDI file (a
+    played drum loop) and uses it; **Commit** (☰ menu: Commit groove) writes the groove into the
+    notes and turns it off (Ctrl+Z undoes it). The song keeps each pattern's groove (it plays on
+    another computer without the file). Remote: `groove <pattern> "Swing 16 58" base=1/8
+    timing=80`, `groove <pattern> extract|commit|none`, `groove <pattern> midi=/path.mid`,
+    `grooves`, `grooveamount 110`.
   - **Patt / Song** (one button, click to switch): Patt loops the current pattern, Song plays the playlist.
   - **Automation** (toolbar curve button, or right-click a parameter's name in the Effects /
     Instrument window, or a Mixer fader / pan knob): a lane moves one parameter over the song in
@@ -1177,7 +1225,9 @@ program (it asks to save an unsaved song first).
     src/main.cpp            window, input, main loop
     src/Remote.*            remote-control socket (commands for the MCP connector)
     tools/ds-daw-mcp.py     MCP server: tools for AI assistants -> Remote socket
-    src/Song.*              song model (patterns, clips, tracks) + song file
+    src/Song.*              song model (patterns, clips, tracks, grooves) + song file
+    src/Groove.*            grooves: played with (time warp, accents), .groove files, extract, from MIDI, commit
+    src/ui/GroovePanel.*    the Groove window
     src/AppState.*          UI state, session file, song -> sequence compiler
     src/audio/Engine.*      SoundFont engine, sequencer, per-channel mixer, ALSA output
     src/audio/Sampler.*     WAV loader + per-channel sampler voices
@@ -1205,6 +1255,7 @@ program (it asks to save an unsaved song first).
     src/audio/WtSynth.*     wavetable synth (two oscillators, unison, filter, envelopes, LFO)
     src/audio/Wt2Synth.*    Wavetable 2 (three oscillators, warps, mod osc, sub / noise, two filters, three envelopes,
                             two LFOs, a stepper, a mod matrix)
+    src/audio/SqueeSynth.*  Squee (three oscillators on 75 waves, 4-pole filter, four envelopes, three LFOs; .syx programs)
     src/ui/WavetableView.*  nanovg 3D frame stack of a wavetable oscillator
     src/ui/Wt2BarsView.*    Wavetable 2's drawn tables: 32 harmonic bars, start and end
     src/ui/Wt2StepsView.*   Wavetable 2's stepper: 16 drawn steps
@@ -1235,6 +1286,8 @@ The One instrument's engine (`vendor/oxo_synth2`) is the EngineCore of
 [oxo_synth2](https://github.com/chab/oxo_synth2) (Francois Chabloz, sl23), MIT. Synth1 is the work of
 Daichi Laboratory; neither oxo_synth2 nor Citrux is affiliated with or endorsed by it, and no Synth1
 code or artwork is included: `.sy1` files are read for compatibility.
+Squee reads ESQ-1 / SQ-80 program dumps for compatibility; Ensoniq is not affiliated with Citrux, and
+no code, wave data or programs of those instruments (or of any recreation of them) are included.
 The `.sy1` banks in `resources/sy1` are the authors' files, unchanged, each with its readme (from the
 synth1_202202 collection on archive.org): AZur Studio 1-3 by AZur Studio (bji.yukihotaru.com),
 CC0 1.0 (public domain); Synthhunter by Christoph Mueller ("feel free to redistribute them and to use
