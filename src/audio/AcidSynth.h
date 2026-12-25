@@ -4,8 +4,9 @@
 // with a soft-saturating feedback path, two envelopes:
 //   - filter: jumps up at each new note and falls over Decay; Env mod sets how far it opens
 //   - amp: a quick attack, held while the key is down, a short release
-// Accent (velocity 100 and up, e.g. Pattern's Accent): louder, and a short, stronger filter sweep
-// that builds up over consecutive accents. Slide: a note that starts while the previous one is
+// Accent (velocity 100 and up, e.g. Pattern's Accent): louder, and a short filter sweep through a
+// capacitor that Resonance shapes: low, a quick bright stab; high, a slower rise peaking some 40 ms
+// into the note (the "wow"), building up over consecutive accents. Slide: a note that starts while the previous one is
 // still held (or a glide from Pattern / Note Glide) slides its pitch over Slide time without
 // restarting the envelopes; releasing it slides back to a key still held. One voice.
 #include "audio/Effects.h" // ParamInfo
@@ -51,7 +52,7 @@ private:
     int nHeld_ = 0;
     int key_ = -1;      // the key sounding
     int stage_ = 0;     // 0 off, 1 attack, 2 held, 3 release
-    float amp_ = 0, fenv_ = 0, accEnv_ = 0, accSmooth_ = 0;
+    float amp_ = 0, fenv_ = 0, accCap_ = 0; // accCap_: the accent sweep's capacitor (0..1)
     bool accent_ = false;
     float pitch_ = 60, target_ = 60, slideSec_ = 0; // MIDI key (fractional)
     double phase_ = 0;

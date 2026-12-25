@@ -46,7 +46,6 @@ void AcidSynth::trigger(bool accent)
     stage_ = 1;
     fenv_ = 1;
     accent_ = accent;
-    if (accent) accEnv_ = 1;
 }
 
 void AcidSynth::NoteOn(int key, float velocity, int from, float glideSec)
@@ -100,7 +99,7 @@ void AcidSynth::Kill()
 {
     nHeld_ = 0;
     stage_ = 0;
-    amp_ = fenv_ = accEnv_ = accSmooth_ = 0;
+    amp_ = fenv_ = accCap_ = 0;
     for (float& s : s_) s = 0;
     dc_ = 0;
 }
@@ -131,9 +130,15 @@ void AcidSynth::Render(float* out, int frames, int rate)
     auto per = [&](float sec) { return std::exp(-1.f / std::max(1.f, sec * sr)); }; // a one-pole fall per sample
     // the filter envelope falls over Decay (an accented note: short and strong)
     const float fdec = per(p.Get(AcidParams::kDecay) / 1000.f / 3), fdecAcc = per(.2f / 3);
-    const float accDec = per(.2f / 3);                 // the accent sweep
-    const float accCharge = 1 - per(.012f);            // ... charges its "capacitor" quickly
-    const float accLeak = 1 - per(.35f);               // ... which empties slowly: accents in a row build up
+    // the accent sweep: an accented note's filter envelope charges a capacitor whose voltage opens
+    // the filter too. Resonance turns it (as on the classic box, where one knob does both): low, the
+    // envelope goes straight through (a quick bright stab); high, through the capacitor, which charges
+    // slowly (the cutoff peaks some 40 ms after the note: the "wow") and drains slowly, so accents in
+    // a row build up.
+    const float reso = p.Get(AcidParams::kResonance) / 100.f;
+    const float accCharge = 1 - per(.004f + .06f * reso);
+    const float accLeak = 1 - per(.1f + .2f * reso), accLeakOff = 1 - per(.03f + .05f * reso); // (after the accent: faster)
+    const float accDirect = accAmt * (1 - reso) * 2, accSweep = accAmt * (1.2f + 4.5f * reso); // octaves
     const float att = 1.f / std::max(1.f, .003f * sr); // 3 ms
     const float rel = per(.008f);                      // 8 ms
     const float slideK = slideSec_ > 0 ? 1 - per(slideSec_ / 3) : 1.f;
@@ -147,8 +152,9 @@ void AcidSynth::Render(float* out, int frames, int rate)
         case 3: amp_ *= rel; if (amp_ < 1e-4f) { Kill(); return; } break;
         }
         fenv_ *= accent_ ? fdecAcc : fdec;
-        accEnv_ *= accDec;
-        accSmooth_ = std::min(1.6f, accSmooth_ + accEnv_ * accCharge - accSmooth_ * accLeak);
+        const float a = accent_ ? fenv_ : 0.f; // what charges the capacitor (through a diode: it only charges up)
+        if (a > accCap_) accCap_ += (a - accCap_) * accCharge;
+        else accCap_ -= accCap_ * (accent_ && stage_ != 3 ? accLeak : accLeakOff); // (released: faster)
         // oscillator (slide: exponential, as a capacitor)
         pitch_ += (target_ - pitch_) * slideK;
         const double hz = 440.0 * std::pow(2.0, (pitch_ + tuning + bend_ - 69) / 12.0);
@@ -162,7 +168,7 @@ void AcidSynth::Render(float* out, int frames, int rate)
         phase_ += dt;
         if (phase_ >= 1) phase_ -= 1;
         // filter: cutoff + envelope + accent sweep; a zero-delay 4-pole ladder, the input saturating
-        const float oct = envMod * (accent_ ? 0.f : fenv_) + (accent_ ? (envMod * .5f + accAmt * 3) * fenv_ : 0.f) + accAmt * 2 * accSmooth_;
+        const float oct = envMod * fenv_ + accDirect * a + accSweep * accCap_;
         const float fc = std::clamp(cutoff * std::exp2(oct), 20.f, sr * .45f);
         const float g = std::tan(3.14159265f * fc / sr), G = g / (1 + g);
         const float S = (G * G * G * s_[0] + G * G * s_[1] + G * s_[2] + s_[3]) / (1 + g);

@@ -158,8 +158,10 @@ songs, presets and recordings in `~/Documents/citrux-files`, settings in `~/.con
   or Square, bandlimited) through a resonant 4-pole low-pass that saturates softly, **Tuning**,
   **Cutoff**, **Resonance**, **Env mod** (how far each note opens the filter), **Decay** (how fast
   it closes), **Accent**, **Slide time**, **Drive**, **Volume**. Velocity 100 and up is an
-  **accent**: louder, with a short, strong filter sweep that builds up over accents in a row (Pattern:
-  Accent vel. 127, Velocity 90). A note that starts while the previous one is held (or a Pattern
+  **accent**: louder, with a short filter sweep that Resonance shapes, as on the classic box: low
+  resonance, a quick bright stab; high, the sweep rises more slowly and peaks some 40 ms into the
+  note (the "wow"), and accents in a row build up, then settle soon after (Pattern: Accent vel. 127,
+  Velocity 90). A note that starts while the previous one is held (or a Pattern
   slide) **slides** without a new attack. Presets in `presets/instrument/acid`.
 * **FM (Dexed).** *Add instrument… → FM (Dexed)*: a Yamaha DX7 — it plays DX7 voices with the sound engine of
   [Dexed](vendor/dexed-master) — the msfa engine, tuned against real DX7s, so everything a voice
