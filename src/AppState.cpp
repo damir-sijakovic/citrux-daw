@@ -918,6 +918,9 @@ void applyInstrument(const Values& v, int c, const std::string& n)
         for (std::string pv; std::getline(ps, pv, ',') && k < WtParams::kCount; ++k) eng.wt[c].Set(k, float(std::atof(pv.c_str())));
         for (int o = 0; o < 2; ++o)
             if (auto tb = v.find(std::string(o ? "wtb" : "wta") + n); tb != v.end() && !tb->second.empty()) eng.wt[c].table[o] = tb->second;
+        auto nv = v.find("wtname" + n);
+        eng.wt[c].presetName = nv != v.end() ? nv->second : "INIT";
+        eng.wt[c].presetFile.clear();
         MakeWavetableSynth(c);
     }
     if (auto sv = v.find("slicer" + n); sv != v.end()) { // slicerN=loop, slicerpN=parameters, slicerrevN=reversed slices
@@ -1334,7 +1337,7 @@ void writeInstrument(std::ostream& out, int c, const std::string& n, bool withSo
     if (eng.IsWavetable(c)) { // wtN=all synth parameters, wtaN / wtbN=the two tables
         out << "wta" << n << "=" << eng.wt[c].table[0] << "\nwtb" << n << "=" << eng.wt[c].table[1] << "\nwt" << n << "=";
         for (int k = 0; k < WtParams::kCount; ++k) out << (k ? "," : "") << eng.wt[c].Get(k);
-        out << "\n";
+        out << "\n" << "wtname" << n << "=" << eng.wt[c].presetName << "\n";
     }
     if (eng.IsSlicer(c)) { // slicerN=the loop, slicerpN=parameters, slicerrevN=reversed slices
         auto sl = eng.Slices(c);

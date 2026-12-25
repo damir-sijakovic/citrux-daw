@@ -237,7 +237,8 @@ void BrowserPanel::render()
                 int n = 0;
                 for (const PresetFile& g : presets_) n += !g.dir && g.rel.rfind(f.rel + "/", 0) == 0;
                 rml += "<div class=\"row cat\" pdir=\"" + esc(f.rel) + "\">" + pad + "<span class=\"tw\">" + (open ? "▾" : "▸") +
-                       "</span><div class=\"ic ic-cat" + (open ? " open" : "") + "\"/><span class=\"nm\">" + NoTr(esc(f.name)) +
+                       "</span><div class=\"ic ic-cat" + (open ? " open" : "") + "\"/><span class=\"nm\">" +
+                       NoTr(esc(f.rel == "instrument/wavetable" ? std::string("effect") : f.name)) + // (the plain Wavetable synth is now called Effect)
                        "</span><span class=\"mt\">" + std::to_string(n) + "</span></div>";
             } else {
                 const std::string top = lower(fs::path(f.path).extension().string()) == ".groove" ? "groove" : f.rel.substr(0, f.rel.find('/')); // (the user's grooves too)

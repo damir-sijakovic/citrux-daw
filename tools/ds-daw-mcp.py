@@ -432,7 +432,7 @@ TOOLS = [
     tool("daw_find_instruments", t_instruments,
          "Search the SoundFont presets by name (returns bank/program), list the WAV samples with samples=true, "
          "or search the DX7 voices for FM (Dexed) with dx7=true (banks = .syx files in resources/dx7; "
-         "use them with daw_set_instrument fm_voice=\"bank/NAME\"), or list the wavetables for the wavetable synth "
+         "use them with daw_set_instrument fm_voice=\"bank/NAME\"), or list the wavetables for the Effect wavetable synth "
          "with wavetables=true.",
          {"query": {"type": "string", "description": "e.g. 'bass', 'piano', 'pad', 'string'"}, "samples": {"type": "boolean"},
           "dx7": {"type": "boolean"}, "wavetables": {"type": "boolean"},
@@ -534,7 +534,7 @@ TOOLS = [
          "\"rom1a/E.PIANO 1\", \"rom1a:11\" (number in the bank), a name, or \"init\"; find voices with "
          "daw_find_instruments dx7=true; fm_params: engine modern|marki|opl (default marki), volume dB, bendrange "
          "semitones, wheelrange 0-99, wheeltopitch / wheeltoamp / wheeltoegbias on|off, op1..op6 on|off). "
-         "Or the wavetable synth (wavetable=true, wavetable_params): a / b = the tables of oscillators A and B "
+         "Or the Effect wavetable synth (wavetable=true, wavetable_params): a / b = the tables of oscillators A and B "
          "(Basic shapes, PWM, Sync, Vowels, Harmonics, Saw stack, Junkyard, Crude Math I / II / III, Nickel, Graphite, or file:NAME), per oscillator (prefix a / b) "
          "position 0-100 %, level %, octave -3..+3, semitone, fine ct, unison 1-8, unisondetune ct, unisonspread %; "
          "positionenv -100..100 %, positiondecay ms, lfowave sine|triangle|saw|square|sampleandhold, lforate Hz, "

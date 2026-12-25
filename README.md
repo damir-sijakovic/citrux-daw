@@ -14,7 +14,7 @@ with or endorsed by Image-Line.
 or PipeWire support yet).
 
 * **Instruments**: SoundFont (one `.sf2` per channel), Sampler, Drum Sampler, Slicer, Drum Synth,
-  HexWave, Wavetable, Wavetable 2, FM (Dexed, and an exact DX7), Mono, Acid, Oldtimer, Strings, Guitar, Pad, One (plays Synth1 `.sy1` patches), Squee (80s wavetable, plays ESQ-1 / SQ-80 `.syx` programs), Chip, Granular,
+  HexWave, Effect (a wavetable synth), Wavetable 2, FM (Dexed, and an exact DX7), Mono, Acid, Oldtimer, Strings, Guitar, Pad, One (plays Synth1 `.sy1` patches), Squee (80s wavetable, plays ESQ-1 / SQ-80 `.syx` programs), Chip, Granular,
   Additive, Spectral (paint the sound), Noise and a singing voice (MBROLA).
 * **68 effects**: audio effects (dynamics, filters, delays, reverbs, convolution, distortion,
   spectral and guitar pedals), modulators, and note effects that sit before the instrument
@@ -89,14 +89,14 @@ songs, presets and recordings in `~/Documents/citrux-files`, settings in `~/.con
   × on a rack row removes the channel together with its patterns (asks first).
   Slot numbers stay fixed (CH 01, 02, 10…), so MIDI channels and saved songs keep matching.
   Right-click a channel's row for **Replace instrument**: pick SoundFont, Sample, HexWave,
-  Wavetable, FM, Mono or Slicer; after a confirmation the channel gets that instrument (fresh
+  Effect, FM, Mono or Slicer; after a confirmation the channel gets that instrument (fresh
   settings) and keeps its patterns, mixer settings and effects.
   Channel 10 is the usual home of GM drums (bank 128). Songs saved before this list existed get
   their channels from their patterns, samples and effects.
 * **HexWave synth.** *Add instrument… → HexWave* adds a polyphonic synth built on
   [stb_hexwave](vendor/stb_hexwave.h) (bandlimited oscillators made of six line segments):
   - **Header**: **Patch** (the preset's name, saved with the song; **<** / **>** step through its
-    bank, **Load preset...**, **Save preset...**) and **Bank** (`presets/instrument/hexwave` and every
+    bank, **Load preset...**, **Save preset...**, **Random**) and **Bank** (`presets/instrument/hexwave` and every
     folder in it, a folder being a bank; then its presets: choosing one loads it).
   - Wave presets Saw, Square, Triangle, Alt saw, Stairs, or a custom shape (Reflect, Peak time,
     Half height, Zero wait; editing them switches the preset to Custom); the Instrument window
@@ -195,7 +195,12 @@ songs, presets and recordings in `~/Documents/citrux-files`, settings in `~/.con
     up to 2 s: a new note slides from the last one, in about that time whatever the interval; the
     DX7's own portamento, msfa). Note effects' glides (Chord's Glide, Pattern's slides) slide too.
   - pitch bend, mod wheel, sustain pedal
-* **Wavetable synth.** *Add instrument… → Wavetable*: two wavetable oscillators (16 voices):
+* **Effect (wavetable synth).** *Add instrument… → Effect* (called Wavetable before; songs and presets
+  from then load as they were): two wavetable oscillators (16 voices):
+  - **Header**: **Patch** (the preset's name, saved with the song; **<** / **>** step through its
+    bank, **Load preset...**, **Save preset...**, **Random**) and **Bank** (`presets/instrument/wavetable`,
+    shown as *effect* in the browser, and every folder in it, a folder being a bank; then its presets:
+    choosing one loads it).
   - **Tables**: built in — Basic shapes (sine → triangle → saw → square), PWM, Sync, Vowels,
     Harmonics, Saw stack, and six harsh ones for dubstep / drum & bass basses: **Junkyard**
     (metallic clang: FM folded harder along the table), **Crude Math I** (a saw in fewer and
@@ -218,11 +223,11 @@ songs, presets and recordings in `~/Documents/citrux-files`, settings in `~/.con
   - band-limited: every frame is kept in per-octave copies (1024 harmonics down to 1), so high
     notes do not alias
 * **Wavetable 2** (*Add instrument… → Wavetable 2*): the wavetable synth grown up; the plain
-  Wavetable above stays as it is. Its window: a header, then tabs.
+  Effect synth above stays as it is. Its window: a header, then tabs.
   - **Header**: **Patch** (the preset's name, saved with the song; **<** / **>** step through its
-    bank, **Load preset...**, **Save preset...**) and **Bank** (`presets/instrument/wavetable2` and every
+    bank, **Load preset...**, **Save preset...**, **Random**) and **Bank** (`presets/instrument/wavetable2` and every
     folder in it, a folder being a bank; then its presets: choosing one loads it).
-  - **Osc A / Osc B / Osc C**: the table (the built-ins and `.wav` tables of Wavetable, *Load...*, **From
+  - **Osc A / Osc B / Osc C**: the table (the built-ins and `.wav` tables of Effect, *Load...*, **From
     audio...**, **Draw**), the 3D frame view, then position, a **warp** and its amount, octave /
     semitone / fine, level, pan, unison 1-8 (detune, spread), start phase and its randomness.
     Warps: **Sync** (up to 8x), **Bend up / down / both** (the cycle squeezed to one side or to the
@@ -256,7 +261,7 @@ songs, presets and recordings in `~/Documents/citrux-files`, settings in `~/.con
     warp, pitch, level, detune; sub and noise level; filter 1 cutoff / resonance / drive, filter 2
     cutoff / resonance; amp; pan; the LFOs' and the stepper's rates; the mod osc's pitch) with an amount of -100..100 %. Slot 1 starts as env 2 ->
     filter 1 cutoff at 0 %: turn it up for a filter envelope.
-  - **Voice**: volume, velocity, bend range, Poly / Legato / Porta time (as on Wavetable).
+  - **Voice**: volume, velocity, bend range, Poly / Legato / Porta time (as on Effect).
   - 22 presets in `presets/instrument/wavetable2` (Bend Lead, Sync Sweep, Wobble Bass, Vowel Pad,
     Comb Pluck, Drawn Organ, PWM Strings, Fold Lead, Mirror Keys, Noise Riser, Sub Bass, Cello
     Morph: a table made from LMMS's cello sample; and on the stepper, osc C and the mod osc: Stepped
@@ -427,7 +432,7 @@ songs, presets and recordings in `~/Documents/citrux-files`, settings in `~/.con
   string and lets go; frets the string slaps against; a pickup reads the strings; a body of 20
   resonances, and the strings and the body ring into each other. Notes 12-96.
   - **Header**: **Patch** (the preset's name, saved with the song; **<** / **>** step through its
-    bank, **Load preset...**, **Save preset...**) and **Bank** (`presets/instrument/guitar` and every
+    bank, **Load preset...**, **Save preset...**, **Random**) and **Bank** (`presets/instrument/guitar` and every
     folder in it, a folder being a bank; then its presets: choosing one loads it).
   - **Pick**: **Pick position** (near the bridge: bright), **Pick width**, **Pick stiffness**,
     **Pick speed**, **Pick noise** (the click of the pick, and a slower pluck), **Pick volume**.
@@ -448,7 +453,7 @@ songs, presets and recordings in `~/Documents/citrux-files`, settings in `~/.con
 * **Mono** (Add instrument… > Mono): a monophonic bass / lead synth, last-note priority, PolyBLEP
   oscillators (clean low notes). Its window: a header, then tabs (Osc, Porta, Amp, Filter, FX).
   - **Header**: **Patch** (the preset's name, saved with the song; **<** / **>** step through its
-    bank, **Load preset...**, **Save preset...**) and **Bank** (`presets/instrument/mono` and every
+    bank, **Load preset...**, **Save preset...**, **Random**) and **Bank** (`presets/instrument/mono` and every
     folder in it, a folder being a bank; then its presets: choosing one loads it).
   - **Oscillator**: Pitch, Wave (saw -> pulse), Width (pulse width), an oscillator LFO (synced
     1/32-4 bars or free) with amounts to pitch / wave / width, Sub osc (square, one octave down),
@@ -734,7 +739,7 @@ songs, presets and recordings in `~/Documents/citrux-files`, settings in `~/.con
     from the one before, every note from a note of it (**Pairing**: By position, lowest to lowest and
     top to top, or Nearest), **Glide time** ms or **Glide sync** (1/32 .. 1 bar); a note both chords
     share keeps sounding; notes within 30 ms count as one chord (with all shifts at 0 it glides the
-    chords you play). Synths that glide per voice slide (HexWave, Mono, Acid, Oldtimer, Wavetable,
+    chords you play). Synths that glide per voice slide (HexWave, Mono, Acid, Oldtimer, Effect,
     SoundFont). Presets: triads, 7ths, sus, power, octaves, strummed guitar, harp roll, wide pad,
     liquid chords, future bass slide, glide only.
   - **Tracker**: one tracker column (1-64 rows) in the spirit of the Amiga trackers, MIDI only,
@@ -1190,7 +1195,7 @@ songs, presets and recordings in `~/Documents/citrux-files`, settings in `~/.con
   - **Automation** (toolbar curve button, or right-click a parameter's name in the Effects /
     Instrument window, or a Mixer fader / pan knob): a lane moves one parameter over the song in
     Song mode: a channel's volume, pan or sends, the master / a bus volume, any effect parameter,
-    any synth parameter (Mono, Wavetable, HexWave, FM, SoundFont envelope, Slicer). In the
+    any synth parameter (Mono, Effect, HexWave, FM, SoundFont envelope, Slicer). In the
     Automation window pick the lane (or **Add** one for the selected channel), click to add points
     (snapped to the playlist snap; Shift: free), drag them, right-click to delete; wheel scrolls,
     Ctrl+wheel zooms; the value under the mouse is shown in the parameter's units. Points are

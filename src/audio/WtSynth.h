@@ -36,6 +36,8 @@ struct WtParams {
     void Reset();
 
     std::string table[2]; // wavetable ids of A and B (UI thread; the audio side gets the data via Engine)
+    std::string presetName = "INIT"; // UI thread: the preset's name (shown, saved with the song)
+    std::string presetFile;          // UI thread: the .preset it came from (< > step through its folder)
 
 private:
     std::atomic<float> p_[kCount];

@@ -242,7 +242,7 @@
 				<div class="mitem" act="rackrep:sf">SoundFont</div>
 				<div class="mitem" act="rackrep:sample">Sample</div>
 				<div class="mitem" act="rackrep:hexwave">HexWave</div>
-				<div class="mitem" act="rackrep:wavetable">Wavetable</div>
+				<div class="mitem" act="rackrep:wavetable">Effect</div>
 				<div class="mitem" act="rackrep:wavetable2">Wavetable 2 (warps, filters, mod matrix)</div>
 				<div class="mitem" act="rackrep:fm">FM (Dexed)</div>
 				<div class="mitem" act="rackrep:mono">Mono (bass synth)</div>
@@ -271,7 +271,7 @@
 						<option value="sf">SoundFont</option>
 						<option value="sample">Sample</option>
 						<option value="hexwave">HexWave</option>
-						<option value="wavetable">Wavetable</option>
+						<option value="wavetable">Effect</option>
 						<option value="wavetable2">Wavetable 2 (warps, filters, mod matrix)</option>
 						<option value="mono">Mono (bass synth)</option>
 						<option value="string">String (plucked)</option>
@@ -511,6 +511,13 @@
 					</div>
 				</div>
 				<div id="inst-wt" class="instbody hexbody">
+					<div class="irow2"><span class="label">Patch</span><div class="screen ival" id="wt-pname">INIT</div>
+						<div class="btn" act="ph:prev" title="The previous preset in the bank">&lt;</div>
+						<div class="btn" act="ph:next" title="The next preset in the bank">&gt;</div>
+						<div class="btn" act="ph:load" title="Load an Effect preset file">Load preset...</div>
+						<div class="btn" act="ph:save" title="Save this sound as a preset (in the bank's folder: it is listed there)">Save preset...</div>
+						<div class="btn" act="ph:random" title="A random sound (from the menu's Randomize)">Random</div></div>
+					<div class="irow2"><span class="label">Bank</span><select id="wt-pbank" title="The preset folders: resources/presets/instrument/wavetable and every folder in it"></select><select id="wt-ppatch" title="The bank's presets"></select></div>
 					<div class="vtool metal wrap dxtabs">
 						<div class="btn on" id="wt-tb0" act="itab:wt:0" title="Oscillator A: its wavetable, position, level, tuning, unison">Osc A</div>
 						<div class="btn" id="wt-tb1" act="itab:wt:1" title="Oscillator B">Osc B</div>
@@ -543,7 +550,8 @@
 						<div class="btn" act="ph:prev" title="The previous preset in the bank">&lt;</div>
 						<div class="btn" act="ph:next" title="The next preset in the bank">&gt;</div>
 						<div class="btn" act="ph:load" title="Load a Wavetable 2 preset file">Load preset...</div>
-						<div class="btn" act="ph:save" title="Save this sound as a preset (in the bank's folder: it is listed there)">Save preset...</div></div>
+						<div class="btn" act="ph:save" title="Save this sound as a preset (in the bank's folder: it is listed there)">Save preset...</div>
+						<div class="btn" act="ph:random" title="A random sound (from the menu's Randomize)">Random</div></div>
 					<div class="irow2"><span class="label">Bank</span><select id="w2-pbank" title="The preset folders: resources/presets/instrument/wavetable2 and every folder in it"></select><select id="w2-ppatch" title="The bank's presets"></select></div>
 					<div class="vtool metal wrap dxtabs">
 						<div class="btn on" id="w2-tb0" act="itab:w2:0" title="Oscillator A: its table, position, warp, tuning, level, pan, unison, start phase, ring / phase modulation">Osc A</div>
@@ -807,7 +815,8 @@
 						<div class="btn" act="ph:prev" title="The previous preset in the bank">&lt;</div>
 						<div class="btn" act="ph:next" title="The next preset in the bank">&gt;</div>
 						<div class="btn" act="ph:load" title="Load a Guitar preset file">Load preset...</div>
-						<div class="btn" act="ph:save" title="Save this sound as a preset (in the bank's folder: it is listed there)">Save preset...</div></div>
+						<div class="btn" act="ph:save" title="Save this sound as a preset (in the bank's folder: it is listed there)">Save preset...</div>
+						<div class="btn" act="ph:random" title="A random sound (from the menu's Randomize)">Random</div></div>
 					<div class="irow2"><span class="label">Bank</span><select id="gtr-pbank" title="The preset folders: resources/presets/instrument/guitar and every folder in it"></select><select id="gtr-ppatch" title="The bank's presets"></select></div>
 					<div class="vtool metal wrap dxtabs">
 						<div class="btn on" id="gtr-tb0" act="itab:gtr:0" title="The pick: where and how the string is plucked">Pick</div>
@@ -835,7 +844,8 @@
 						<div class="btn" act="ph:prev" title="The previous preset in the bank">&lt;</div>
 						<div class="btn" act="ph:next" title="The next preset in the bank">&gt;</div>
 						<div class="btn" act="ph:load" title="Load a Mono preset file">Load preset...</div>
-						<div class="btn" act="ph:save" title="Save this sound as a preset (in the bank's folder: it is listed there)">Save preset...</div></div>
+						<div class="btn" act="ph:save" title="Save this sound as a preset (in the bank's folder: it is listed there)">Save preset...</div>
+						<div class="btn" act="ph:random" title="A random sound (from the menu's Randomize)">Random</div></div>
 					<div class="irow2"><span class="label">Bank</span><select id="mono-pbank" title="The preset folders: resources/presets/instrument/mono and every folder in it"></select><select id="mono-ppatch" title="The bank's presets"></select></div>
 					<div class="vtool metal wrap dxtabs">
 						<div class="btn on" id="mn-tb0" act="itab:mn:0" title="The oscillator, its LFO, the sub oscillator, Saw 2 (detuned)">Osc</div>
@@ -855,9 +865,9 @@
 						<div class="btn" act="ph:prev" title="The previous preset in the bank">&lt;</div>
 						<div class="btn" act="ph:next" title="The next preset in the bank">&gt;</div>
 						<div class="btn" act="ph:load" title="Load a HexWave preset file">Load preset...</div>
-						<div class="btn" act="ph:save" title="Save this sound as a preset (in the bank's folder: it is listed there)">Save preset...</div></div>
+						<div class="btn" act="ph:save" title="Save this sound as a preset (in the bank's folder: it is listed there)">Save preset...</div>
+						<div class="btn" act="ph:random" title="A random sound (from the menu's Randomize)">Random</div></div>
 					<div class="irow2"><span class="label">Bank</span><select id="hex-pbank" title="The preset folders: resources/presets/instrument/hexwave and every folder in it"></select><select id="hex-ppatch" title="The bank's presets"></select></div>
-					<hexwaveview id="inst-hexwave"/>
 					<div class="vtool metal wrap dxtabs">
 						<div class="btn on" id="hex-tb0" act="itab:hex:0" title="Oscillator A: its wave and shape">Osc A</div>
 						<div class="btn" id="hex-tb1" act="itab:hex:1" title="Oscillator B: wave, level, octave, detune">Osc B</div>
@@ -868,6 +878,7 @@
 						<div class="btn" id="hex-tb6" act="itab:hex:6" title="The filter and its envelope">Filter</div>
 						<div class="btn" id="hex-tb7" act="itab:hex:7" title="The amp envelope and volume">Amp</div>
 					</div>
+					<hexwaveview id="inst-hexwave"/>
 					<div id="hex-params"></div>
 				</div>
 				<div id="inst-smp" class="instbody">

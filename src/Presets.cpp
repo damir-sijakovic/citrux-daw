@@ -247,6 +247,7 @@ std::string* PresetNameOf(int ch, std::string** file)
     else if (kind == "wavetable2") { n = &eng.wt2[ch].presetName; f = &eng.wt2[ch].presetFile; }
     else if (kind == "hexwave") { n = &eng.hex[ch].presetName; f = &eng.hex[ch].presetFile; }
     else if (kind == "guitar") { n = &eng.guitar[ch].presetName; f = &eng.guitar[ch].presetFile; }
+    else if (kind == "wavetable") { n = &eng.wt[ch].presetName; f = &eng.wt[ch].presetFile; }
     if (file) *file = f;
     return n;
 }

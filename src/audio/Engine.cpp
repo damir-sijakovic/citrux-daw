@@ -1833,7 +1833,7 @@ std::string Engine::ChannelName(int ch) const
         std::string n = wt[ch].table[0];
         if (n.rfind("builtin:", 0) == 0) n = n.substr(8);
         else n = std::filesystem::path(n).stem().string();
-        return "Wavetable " + n;
+        return "Effect " + n;
     }
     if (IsWt2(ch)) {
         std::string n = wt2[ch].table[0];

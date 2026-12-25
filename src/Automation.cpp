@@ -71,7 +71,7 @@ const std::vector<ParamInfo>& onP() { return OneParams::Params(); }
 const std::vector<ParamInfo>& w2P() { return Wt2Params::Params(); }
 const std::vector<ParamInfo>& sqP() { return SqueeParams::Params(); }
 const Inst kInst[] = {
-    {"mono", "Mono", SeqLane::Mono, &monoP}, {"wt", "Wavetable", SeqLane::Wavetable, &wtP}, {"hex", "HexWave", SeqLane::Hex, &hexP},
+    {"mono", "Mono", SeqLane::Mono, &monoP}, {"wt", "Effect", SeqLane::Wavetable, &wtP}, {"hex", "HexWave", SeqLane::Hex, &hexP},
     {"fm", "FM", SeqLane::Fm, &fmP},         {"sfenv", "SoundFont", SeqLane::SfEnv, &sfP},  {"slicer", "Slicer", SeqLane::Slicer, &slP},
     {"drums", "Drum Synth", SeqLane::Drums, &drP},
     {"string", "String", SeqLane::String, &stP},

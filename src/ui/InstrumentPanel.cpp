@@ -1043,13 +1043,13 @@ void InstrumentPanel::fillSy1Patches(int bank)
 }
 
 namespace {
-const char* phPrefix(int w) { return w == 3 ? "gtr" : w == 2 ? "hex" : w ? "w2" : "mono"; }
-const char* phKind(int w) { return w == 3 ? "guitar" : w == 2 ? "hexwave" : w ? "wavetable2" : "mono"; }
-const char* phLabel(int w) { return w == 3 ? "Guitar" : w == 2 ? "HexWave" : w ? "Wavetable 2" : "Mono"; }
+const char* phPrefix(int w) { static const char* k[] = {"mono", "w2", "hex", "gtr", "wt"}; return k[w]; }
+const char* phKind(int w) { static const char* k[] = {"mono", "wavetable2", "hexwave", "guitar", "wavetable"}; return k[w]; }
+const char* phLabel(int w) { static const char* k[] = {"Mono", "Wavetable 2", "HexWave", "Guitar", "Effect"}; return k[w]; }
 int phOf(int ch) // the preset header of the channel's synth, -1: none
 {
     const Engine& eng = Audio();
-    return eng.IsMono(ch) ? 0 : eng.IsWt2(ch) ? 1 : eng.IsHexSynth(ch) ? 2 : eng.IsGuitar(ch) ? 3 : -1;
+    return eng.IsMono(ch) ? 0 : eng.IsWt2(ch) ? 1 : eng.IsHexSynth(ch) ? 2 : eng.IsGuitar(ch) ? 3 : eng.IsWavetable(ch) ? 4 : -1;
 }
 } // namespace
 
@@ -1376,6 +1376,7 @@ void InstrumentPanel::refreshWt(bool sliders)
             if (auto* sel = dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById(o ? "wt-table-b" : "wt-table-a"))) sel->SetValue(value);
         }
     syncing_ = false;
+    syncPresetHead(4);
 }
 
 void InstrumentPanel::refreshHex(bool sliders)
@@ -2971,7 +2972,11 @@ void InstrumentPanel::ProcessEvent(Rml::Event& e)
         std::string* file = nullptr;
         if (!PresetNameOf(ch, &file)) return;
         if (rest == "prev" || rest == "next") stepPreset(rest == "next" ? 1 : -1);
-        else if (rest == "load" || rest == "save") {
+        else if (rest == "random") {
+            RandomizeInstrument(ch);
+            hexChannel_ = wtChannel_ = -1; // rows and sliders from the new values
+            wtTableShown_[0] = wtTableShown_[1] = "\x01";
+        } else if (rest == "load" || rest == "save") {
             const int w = phOf(ch);
             const PresetHead& h = ph_[w];
             st.presetDialog = rest == "load" ? "instload" : "instsave";

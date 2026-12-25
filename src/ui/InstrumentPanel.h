@@ -31,7 +31,7 @@ private:
     void showDexedTab();
     void showTab(const std::string& group, int n); // a tab row: <group>-t<n> shown, its button <group>-tb<n> lit
     void refreshMono(bool sliders);
-    // the preset header (Mono: 0, Wavetable 2: 1, HexWave: 2, Guitar: 3): name, < >, load / save, the bank and preset lists
+    // the preset header (Mono: 0, Wavetable 2: 1, HexWave: 2, Guitar: 3, Effect: 4): name, < >, load / save, the bank and preset lists
     void fillPresetBanks(int w);
     void fillPresetPatches(int w, int bank);
     void syncPresetHead(int w);
@@ -102,7 +102,7 @@ private:
         std::string fileShown = "\x01", nameShown = "\x01";
         int revision = -1;                               // the preset files scanned at (State().presetRevision)
     };
-    PresetHead ph_[4]; // Mono, Wavetable 2, HexWave, Guitar
+    PresetHead ph_[5]; // Mono, Wavetable 2, HexWave, Guitar, Effect
     std::vector<std::string> guitarShown_, padShown_;
     int padChannel_ = -1;
     int guitarChannel_ = -1;
